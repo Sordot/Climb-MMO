@@ -2,7 +2,7 @@ class_name PlayerVisuals
 extends Node2D
 ## Client-only greybox Human placeholder visuals (ColorRect / Polygon2D).
 ## Works both when attached to a local PlayerController or a RemotePlayerProxy.
-## Standing silhouette: 24x48 px; crouching/rolling silhouette: 24x28 px (foot-anchored).
+## Renders 6 modular visible equipment slot overlays + translucent Ghost state.
 
 const STANDING_SIZE: Vector2 = Vector2(24.0, 48.0)
 const CROUCHING_SIZE: Vector2 = Vector2(24.0, 28.0)
@@ -17,7 +17,9 @@ const COLOR_CLIMB: Color = Color(0.86, 0.62, 0.40, 1.0)
 const COLOR_MANTLE: Color = Color(0.32, 0.95, 0.92, 1.0)
 const COLOR_DODGE: Color = Color(0.96, 0.42, 0.48, 1.0)
 
+const GHOST_MODULATE: Color = Color(0.62, 0.94, 1.0, 0.48)
 const RECONCILE_DECAY_SPEED: float = 18.0
+const SLOT_ORDER: Array[String] = ["boots", "legs", "chest", "helm", "offhand", "weapon"]
 
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
@@ -29,6 +31,11 @@ var _controller: PlayerController = null
 var _reconcile_offset: Vector2 = Vector2.ZERO
 var _remote_tint: Color = Color.WHITE
 var _facing: int = 1
+var _is_crouched: bool = false
+var _is_ghost: bool = false
+var _equipped_ids: Dictionary = {}
+## slot_key -> ColorRect
+var _equip_rects: Dictionary = {}
 
 
 func _ready() -> void:
@@ -36,6 +43,8 @@ func _ready() -> void:
 		visible = false
 		set_process(false)
 		return
+
+	_create_equip_slot_rects()
 
 	var parent_node: Node = get_parent()
 	if parent_node is PlayerController:
@@ -55,6 +64,19 @@ func _ready() -> void:
 		_shield_bar.visible = false
 
 
+func _create_equip_slot_rects() -> void:
+	var container: Node2D = Node2D.new()
+	container.name = "EquipSlots"
+	add_child(container)
+	for slot_key: String in SLOT_ORDER:
+		var rect: ColorRect = ColorRect.new()
+		rect.name = "Slot_%s" % slot_key
+		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rect.visible = false
+		container.add_child(rect)
+		_equip_rects[slot_key] = rect
+
+
 func _process(delta: float) -> void:
 	if _reconcile_offset.length_squared() > 0.01:
 		_reconcile_offset = _reconcile_offset.lerp(Vector2.ZERO, minf(1.0, RECONCILE_DECAY_SPEED * delta))
@@ -63,7 +85,6 @@ func _process(delta: float) -> void:
 		position = _reconcile_offset
 
 
-## Adds a temporary visual offset that smoothly decays to zero after a server correction.
 func add_reconciliation_offset(offset: Vector2) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -73,24 +94,40 @@ func add_reconciliation_offset(offset: Vector2) -> void:
 
 func set_remote_tint(tint: Color) -> void:
 	_remote_tint = tint
-	if _body_rect != null:
-		_body_rect.modulate = _remote_tint
+	_apply_overall_modulate()
 
 
 func set_blocking_visual(blocking: bool) -> void:
 	if _shield_bar != null and DisplayServer.get_name() != "headless":
-		_shield_bar.visible = blocking
+		_shield_bar.visible = blocking and not _is_ghost
 		_shield_bar.position.x = 13.0 if _facing >= 0 else -19.0
 
 
-## Drives visuals directly from replicated snapshot data (used by RemotePlayerProxy).
+func set_ghost_visual(ghost: bool) -> void:
+	if _is_ghost == ghost:
+		return
+	_is_ghost = ghost
+	if _shield_bar != null and _is_ghost:
+		_shield_bar.visible = false
+	_apply_overall_modulate()
+
+
+func apply_equipped_visuals(equipped_ids: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_equipped_ids = equipped_ids.duplicate()
+	_refresh_equip_slot_visuals()
+
+
 func apply_external_state(
 	state: PlayerController.MoveState,
 	direction: int,
 	dodge_cd: float,
 	dodge_total: float,
 	ledge_opp: bool,
-	blocking: bool = false
+	blocking: bool = false,
+	ghost: bool = false,
+	equipped_ids: Dictionary = {}
 ) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -98,7 +135,9 @@ func apply_external_state(
 	_apply_facing(direction)
 	_on_dodge_cooldown_changed(dodge_cd, dodge_total)
 	_on_ledge_opportunity_changed(ledge_opp)
+	set_ghost_visual(ghost)
 	set_blocking_visual(blocking)
+	apply_equipped_visuals(equipped_ids)
 
 
 func _on_state_changed(_previous_state: PlayerController.MoveState, new_state: PlayerController.MoveState) -> void:
@@ -131,17 +170,17 @@ func _apply_facing(direction: int) -> void:
 		_ledge_indicator.position.x = 12.0 if _facing > 0 else -18.0
 	if _shield_bar != null:
 		_shield_bar.position.x = 13.0 if _facing > 0 else -19.0
+	_refresh_equip_slot_visuals()
 
 
 func _apply_state_visual(state: PlayerController.MoveState) -> void:
 	if _body_rect == null:
 		return
 
-	var crouched: bool = state == PlayerController.MoveState.CROUCH or state == PlayerController.MoveState.DODGE_ROLL
-	var target_size: Vector2 = CROUCHING_SIZE if crouched else STANDING_SIZE
+	_is_crouched = state == PlayerController.MoveState.CROUCH or state == PlayerController.MoveState.DODGE_ROLL
+	var target_size: Vector2 = CROUCHING_SIZE if _is_crouched else STANDING_SIZE
 	_body_rect.size = target_size
 	_body_rect.position = Vector2(-target_size.x * 0.5, -target_size.y)
-	_body_rect.modulate = _remote_tint
 
 	if _facing_marker != null:
 		_facing_marker.position = Vector2(0.0, -target_size.y + 10.0)
@@ -165,3 +204,34 @@ func _apply_state_visual(state: PlayerController.MoveState) -> void:
 			_body_rect.color = COLOR_MANTLE
 		PlayerController.MoveState.DODGE_ROLL:
 			_body_rect.color = COLOR_DODGE
+
+	_apply_overall_modulate()
+	_refresh_equip_slot_visuals()
+
+
+func _apply_overall_modulate() -> void:
+	modulate = GHOST_MODULATE if _is_ghost else _remote_tint
+
+
+func _refresh_equip_slot_visuals() -> void:
+	var crouch_shift_y: float = 14.0 if _is_crouched else 0.0
+	for slot_key: String in SLOT_ORDER:
+		var rect: ColorRect = _equip_rects.get(slot_key, null) as ColorRect
+		if rect == null:
+			continue
+		var item_id: String = str(_equipped_ids.get(slot_key, ""))
+		if item_id.is_empty():
+			rect.visible = false
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+		if cfg == null:
+			rect.visible = false
+			continue
+		rect.visible = true
+		rect.color = cfg.visual_color
+		rect.size = cfg.visual_size
+		var center_offset: Vector2 = Vector2(cfg.visual_offset.x * float(_facing), cfg.visual_offset.y + crouch_shift_y)
+		if _is_crouched and slot_key == "chest":
+			rect.size.y = minf(cfg.visual_size.y, 12.0)
+			center_offset.y = -14.0
+		rect.position = center_offset - rect.size * 0.5

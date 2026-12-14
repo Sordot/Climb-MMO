@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "spider_fang"
+display_name = "Spider Fang"
+description = "Venomous subterranean fang valued by Sanctuary merchants."
+rarity = 0
+item_type = 3
+equip_slot = 0
+bind_type = 0
+bonus_hp = 0.0
+bonus_damage = 0.0
+bonus_defense = 0.0
+heal_amount = 0.0
+max_durability = 0
+buy_price = 0
+sell_value = 6
+max_stack = 20
+visual_color = Color(0.86, 0.84, 0.78, 1)
+visual_size = Vector2(8, 8)
+visual_offset = Vector2(0, 0)

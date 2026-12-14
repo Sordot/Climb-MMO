@@ -22,6 +22,8 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _server_telemetry_label: Label = $UILayer/ServerTelemetryMargin/Panel/TelemetryLabel
 @onready var _debug_overlay: DevDebugOverlay = $DevDebugOverlay
 @onready var _combat_hud: CombatHud = $CombatHud
+@onready var _inventory_panel: InventoryPanel = $InventoryPanel
+@onready var _vendor_panel: VendorPanel = $VendorPanel
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -42,6 +44,9 @@ func _ready() -> void:
 	_session.local_party_updated.connect(_on_local_party_updated)
 	_session.local_class_updated.connect(_on_local_class_updated)
 	_session.local_combat_snapshot_updated.connect(_on_local_combat_snapshot_updated)
+	_session.local_inventory_updated.connect(_on_local_inventory_updated)
+	_session.vendor_opened.connect(_on_vendor_opened)
+	_session.vendor_closed.connect(_on_vendor_closed)
 	_session.server_notice_received.connect(_on_server_notice_received)
 	_session.server_telemetry_updated.connect(_on_server_telemetry_updated)
 
@@ -52,12 +57,23 @@ func _ready() -> void:
 			_debug_overlay.queue_free()
 		if is_instance_valid(_combat_hud):
 			_combat_hud.queue_free()
+		if is_instance_valid(_inventory_panel):
+			_inventory_panel.queue_free()
+		if is_instance_valid(_vendor_panel):
+			_vendor_panel.queue_free()
 	else:
 		_host_button.pressed.connect(_on_host_button_pressed)
 		_join_button.pressed.connect(_on_join_button_pressed)
 		_debug_overlay.level_up_requested.connect(_session.request_dev_level_up)
 		_debug_overlay.party_toggle_requested.connect(_session.request_party_toggle)
 		_debug_overlay.class_switch_requested.connect(_session.request_class_switch)
+		_combat_hud.toggle_inventory_requested.connect(_toggle_inventory_panel)
+		_inventory_panel.equip_requested.connect(_session.request_equip_item)
+		_inventory_panel.unequip_requested.connect(_session.request_unequip_slot)
+		_inventory_panel.use_potion_requested.connect(_session.request_use_potion)
+		_vendor_panel.repair_all_requested.connect(_session.request_vendor_repair)
+		_vendor_panel.buy_item_requested.connect(_session.request_vendor_buy)
+		_vendor_panel.sell_item_requested.connect(_session.request_vendor_sell)
 		_server_telemetry_panel.visible = false
 
 	var args: Dictionary = _parse_cli_args()
@@ -73,6 +89,23 @@ func _ready() -> void:
 	elif bool(args["client"]):
 		_auto_client_mode = true
 		_launch_client(_target_host, _target_port)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_headless or not _session.is_client_mode:
+		return
+	if event.is_action_pressed(&"toggle_inventory"):
+		_toggle_inventory_panel()
+	elif event.is_action_pressed(&"ui_cancel"):
+		if is_instance_valid(_vendor_panel) and _vendor_panel.visible:
+			_vendor_panel.close_panel()
+		if is_instance_valid(_inventory_panel) and _inventory_panel.visible:
+			_inventory_panel.visible = false
+
+
+func _toggle_inventory_panel() -> void:
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.visible = not _inventory_panel.visible
 
 
 func _process(delta: float) -> void:
@@ -173,6 +206,10 @@ func _on_client_disconnected(reason: String) -> void:
 		return
 	_debug_overlay.visible = false
 	_combat_hud.visible = false
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.visible = false
+	if is_instance_valid(_vendor_panel):
+		_vendor_panel.visible = false
 	_launcher_panel.visible = true
 
 	if _auto_client_mode and _retry_count < CLIENT_MAX_RETRIES:
@@ -206,6 +243,25 @@ func _on_local_class_updated(class_id: String) -> void:
 func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
 	if not _is_headless and is_instance_valid(_combat_hud):
 		_combat_hud.apply_snapshot(snap)
+
+
+func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
+	if _is_headless:
+		return
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.update_inventory(payload)
+	if is_instance_valid(_vendor_panel):
+		_vendor_panel.update_inventory(payload, repair_cost)
+
+
+func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int) -> void:
+	if not _is_headless and is_instance_valid(_vendor_panel):
+		_vendor_panel.open_vendor(vendor_name, catalog_ids, repair_cost)
+
+
+func _on_vendor_closed() -> void:
+	if not _is_headless and is_instance_valid(_vendor_panel):
+		_vendor_panel.close_panel()
 
 
 func _on_server_notice_received(message: String, is_error: bool) -> void:

@@ -10,6 +10,7 @@ const DEFAULT_DODGE_COOLDOWN: float = 1.1
 var peer_id: int = 0
 var _snapshots: Array[Dictionary] = []
 var _is_party_member: bool = false
+var _is_ghost: bool = false
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
@@ -44,6 +45,10 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 	while _snapshots.size() > MAX_SNAPSHOT_BUFFER:
 		_snapshots.remove_at(0)
 
+	if _is_ghost != snap.is_ghost:
+		_is_ghost = snap.is_ghost
+		_refresh_label()
+
 	if _visuals != null:
 		_visuals.apply_external_state(
 			snap.state as PlayerController.MoveState,
@@ -51,7 +56,9 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 			snap.dodge_cooldown,
 			DEFAULT_DODGE_COOLDOWN,
 			snap.ledge_opportunity,
-			snap.is_blocking
+			snap.is_blocking,
+			snap.is_ghost,
+			snap.equipped_item_ids
 		)
 
 
@@ -82,5 +89,9 @@ func _refresh_label() -> void:
 	if _name_label == null:
 		return
 	var prefix: String = "[Party] " if _is_party_member else ""
-	_name_label.text = "%sP%d" % [prefix, peer_id]
-	_name_label.modulate = Color(0.45, 0.96, 0.62, 1.0) if _is_party_member else Color(0.85, 0.88, 0.95, 0.9)
+	var ghost_tag: String = " [GHOST]" if _is_ghost else ""
+	_name_label.text = "%sP%d%s" % [prefix, peer_id, ghost_tag]
+	if _is_ghost:
+		_name_label.modulate = Color(0.62, 0.94, 1.0, 0.85)
+	else:
+		_name_label.modulate = Color(0.45, 0.96, 0.62, 1.0) if _is_party_member else Color(0.85, 0.88, 0.95, 0.9)

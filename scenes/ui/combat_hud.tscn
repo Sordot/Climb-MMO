@@ -11,14 +11,14 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -146.0
-offset_bottom = -10.0
+offset_top = -192.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="BottomCenter"]
-custom_minimum_size = Vector2(450, 0)
+custom_minimum_size = Vector2(460, 0)
 layout_mode = 2
 mouse_filter = 2
 
@@ -48,7 +48,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-modulate = Color(1, 1, 1, 1)
 theme_override_font_sizes/font_size = 11
 text = "HP: 140 / 140"
 horizontal_alignment = 1
@@ -75,6 +74,26 @@ text = "Mana: 100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="XpBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+mouse_filter = 2
+modulate = Color(0.68, 0.48, 0.98, 1)
+value = 0.0
+show_percentage = false
+
+[node name="XpLabel" type="Label" parent="BottomCenter/Panel/VBox/XpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 10
+text = "Lv 1  XP: 0 / 100"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="CastBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
 visible = false
 custom_minimum_size = Vector2(0, 10)
@@ -90,7 +109,7 @@ alignment = 1
 mouse_filter = 2
 
 [node name="Slot0" type="Panel" parent="BottomCenter/Panel/VBox/Hotbar"]
-custom_minimum_size = Vector2(102, 54)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -105,7 +124,7 @@ text = "LMB"
 [node name="NameLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot0"]
 offset_left = 4.0
 offset_top = 16.0
-offset_right = 98.0
+offset_right = 100.0
 offset_bottom = 52.0
 theme_override_font_sizes/font_size = 11
 text = "Skill 1"
@@ -114,14 +133,14 @@ autowrap_mode = 2
 
 [node name="CooldownFill" type="ColorRect" parent="BottomCenter/Panel/VBox/Hotbar/Slot0"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 mouse_filter = 2
 color = Color(0.05, 0.06, 0.09, 0.72)
 
 [node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot0"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 theme_override_font_sizes/font_size = 16
 text = "0.0"
@@ -129,7 +148,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Slot1" type="Panel" parent="BottomCenter/Panel/VBox/Hotbar"]
-custom_minimum_size = Vector2(102, 54)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -144,7 +163,7 @@ text = "RMB"
 [node name="NameLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot1"]
 offset_left = 4.0
 offset_top = 16.0
-offset_right = 98.0
+offset_right = 100.0
 offset_bottom = 52.0
 theme_override_font_sizes/font_size = 11
 text = "Skill 2"
@@ -153,14 +172,14 @@ autowrap_mode = 2
 
 [node name="CooldownFill" type="ColorRect" parent="BottomCenter/Panel/VBox/Hotbar/Slot1"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 mouse_filter = 2
 color = Color(0.05, 0.06, 0.09, 0.72)
 
 [node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot1"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 theme_override_font_sizes/font_size = 16
 text = "0.0"
@@ -168,7 +187,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Slot2" type="Panel" parent="BottomCenter/Panel/VBox/Hotbar"]
-custom_minimum_size = Vector2(102, 54)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -183,7 +202,7 @@ text = "1"
 [node name="NameLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot2"]
 offset_left = 4.0
 offset_top = 16.0
-offset_right = 98.0
+offset_right = 100.0
 offset_bottom = 52.0
 theme_override_font_sizes/font_size = 11
 text = "Skill 3"
@@ -192,14 +211,14 @@ autowrap_mode = 2
 
 [node name="CooldownFill" type="ColorRect" parent="BottomCenter/Panel/VBox/Hotbar/Slot2"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 mouse_filter = 2
 color = Color(0.05, 0.06, 0.09, 0.72)
 
 [node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot2"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 theme_override_font_sizes/font_size = 16
 text = "0.0"
@@ -207,7 +226,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Slot3" type="Panel" parent="BottomCenter/Panel/VBox/Hotbar"]
-custom_minimum_size = Vector2(102, 54)
+custom_minimum_size = Vector2(104, 54)
 layout_mode = 2
 mouse_filter = 2
 
@@ -222,7 +241,7 @@ text = "2"
 [node name="NameLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot3"]
 offset_left = 4.0
 offset_top = 16.0
-offset_right = 98.0
+offset_right = 100.0
 offset_bottom = 52.0
 theme_override_font_sizes/font_size = 11
 text = "Skill 4"
@@ -231,16 +250,39 @@ autowrap_mode = 2
 
 [node name="CooldownFill" type="ColorRect" parent="BottomCenter/Panel/VBox/Hotbar/Slot3"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 mouse_filter = 2
 color = Color(0.05, 0.06, 0.09, 0.72)
 
 [node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot3"]
 visible = false
-offset_right = 102.0
+offset_right = 104.0
 offset_bottom = 54.0
 theme_override_font_sizes/font_size = 16
 text = "0.0"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="UtilityRow" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+mouse_filter = 2
+
+[node name="PotionLabel" type="Label" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+text = "[Q] Potion x2"
+
+[node name="GoldLabel" type="Label" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+modulate = Color(1, 0.86, 0.3, 1)
+text = "Gold: 25g"
+
+[node name="BagButton" type="Button" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Bag (I)"

@@ -4,6 +4,8 @@
 [ext_resource type="Script" uid="uid://cv1koqleg6eu8" path="res://src/net/network_session.gd" id="2_session"]
 [ext_resource type="PackedScene" path="res://scenes/ui/dev_debug_overlay.tscn" id="3_overlay"]
 [ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="4_combat_hud"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inventory_panel.tscn" id="5_inv_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/vendor_panel.tscn" id="6_vendor_panel"]
 
 [node name="Boot" type="Node" unique_id=1237600501]
 script = ExtResource("1_boot")
@@ -100,3 +102,7 @@ text = "Starting server..."
 [node name="DevDebugOverlay" parent="." unique_id=459600705 instance=ExtResource("3_overlay")]
 
 [node name="CombatHud" parent="." unique_id=1351634740 instance=ExtResource("4_combat_hud")]
+
+[node name="InventoryPanel" parent="." unique_id=835550075 instance=ExtResource("5_inv_panel")]
+
+[node name="VendorPanel" parent="." unique_id=322798589 instance=ExtResource("6_vendor_panel")]

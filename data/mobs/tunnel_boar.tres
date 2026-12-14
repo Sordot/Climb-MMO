@@ -1,6 +1,39 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+[ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="3_cleaver"]
+[ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="4_cuirass"]
+[ext_resource type="Resource" path="res://data/items/wooden_buckler.tres" id="5_buckler"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="6_potion"]
+
+[sub_resource type="Resource" id="LootDropEntry_cleaver"]
+script = ExtResource("2_entry")
+item = ExtResource("3_cleaver")
+drop_chance = 0.5
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_cuirass"]
+script = ExtResource("2_entry")
+item = ExtResource("4_cuirass")
+drop_chance = 0.4
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_buckler"]
+script = ExtResource("2_entry")
+item = ExtResource("5_buckler")
+drop_chance = 0.4
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_potion"]
+script = ExtResource("2_entry")
+item = ExtResource("6_potion")
+drop_chance = 0.35
+min_quantity = 1
+max_quantity = 1
 
 [resource]
 script = ExtResource("1_mob")
@@ -34,5 +67,9 @@ attack_knockback = Vector2(320, -140)
 attack_speed = 360.0
 attack_hitbox_size = Vector2(40, 30)
 attack_range_travel = 240.0
+xp_reward = 60
+gold_min = 6
+gold_max = 12
+loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_cleaver"), SubResource("LootDropEntry_cuirass"), SubResource("LootDropEntry_buckler"), SubResource("LootDropEntry_potion")])
 body_color = Color(0.58, 0.34, 0.24, 1)
 telegraph_color = Color(0.98, 0.24, 0.24, 1)

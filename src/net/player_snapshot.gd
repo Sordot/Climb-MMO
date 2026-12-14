@@ -1,8 +1,8 @@
 class_name PlayerSnapshot
 extends RefCounted
 ## Authoritative server-to-client state snapshot for a single player inside a zone layer.
-## Includes displacement_epoch so combat teleports/impulses (Blink, Lunge, Knockback)
-## synchronize cleanly without fighting client movement prediction.
+## Includes displacement_epoch, Ghost flag, XP/Gold, potion status, and equipped_item_ids
+## for modular visible equipment rendering on local and remote peers.
 
 var peer_id: int = 0
 var ack_seq: int = 0
@@ -22,7 +22,11 @@ var mantle_start_pos: Vector2 = Vector2.ZERO
 var mantle_target_pos: Vector2 = Vector2.ZERO
 var crouched: bool = false
 var ledge_opportunity: bool = false
+var is_ghost: bool = false
 var level: int = 1
+var xp: int = 0
+var xp_to_next: int = 100
+var gold: int = 0
 
 var class_id: String = "knight"
 var hp: float = 140.0
@@ -33,6 +37,9 @@ var in_combat: bool = false
 var is_blocking: bool = false
 var cast_progress: float = 0.0
 var skill_cooldowns: Array = [0.0, 0.0, 0.0, 0.0]
+var potion_cooldown: float = 0.0
+var potion_count: int = 0
+var equipped_item_ids: Dictionary = {}
 
 
 func to_packet() -> Array:
@@ -47,6 +54,8 @@ func to_packet() -> Array:
 		flags |= 1 << 3
 	if is_blocking:
 		flags |= 1 << 4
+	if is_ghost:
+		flags |= 1 << 5
 
 	return [
 		peer_id,
@@ -77,12 +86,18 @@ func to_packet() -> Array:
 		max_mana,
 		cast_progress,
 		skill_cooldowns,
+		xp,
+		xp_to_next,
+		gold,
+		potion_cooldown,
+		potion_count,
+		equipped_item_ids,
 	]
 
 
 static func from_packet(data: Array) -> PlayerSnapshot:
 	var snap: PlayerSnapshot = PlayerSnapshot.new()
-	if data.size() < 28:
+	if data.size() < 34:
 		return snap
 
 	snap.peer_id = int(data[0])
@@ -98,6 +113,7 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.ledge_opportunity = (flags & (1 << 2)) != 0
 	snap.in_combat = (flags & (1 << 3)) != 0
 	snap.is_blocking = (flags & (1 << 4)) != 0
+	snap.is_ghost = (flags & (1 << 5)) != 0
 	snap.auto_run_timer = float(data[10])
 	snap.dodge_timer = float(data[11])
 	snap.dodge_cooldown = float(data[12])
@@ -114,4 +130,10 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.max_mana = float(data[25])
 	snap.cast_progress = float(data[26])
 	snap.skill_cooldowns = data[27] as Array
+	snap.xp = int(data[28])
+	snap.xp_to_next = int(data[29])
+	snap.gold = int(data[30])
+	snap.potion_cooldown = float(data[31])
+	snap.potion_count = int(data[32])
+	snap.equipped_item_ids = data[33] as Dictionary
 	return snap

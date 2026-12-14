@@ -28,6 +28,8 @@ var max_hp: float = 85.0
 var facing: int = -1
 var ai_state: AIState = AIState.IDLE_PATROL
 var target_peer_id: int = 0
+## Cumulative damage dealt per peer_id since spawn/last Evade reset (for 15% tag credit).
+var damage_by_peer: Dictionary = {}
 
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
@@ -134,9 +136,11 @@ func apply_hit(
 		return {"outcome": "evade", "damage": 0.0, "killed": false}
 
 	var dmg: float = roundf(damage)
+	var actual_dmg: float = minf(hp, dmg)
 	hp = maxf(0.0, hp - dmg)
 
 	if attacker_peer_id > 0:
+		damage_by_peer[attacker_peer_id] = float(damage_by_peer.get(attacker_peer_id, 0.0)) + actual_dmg
 		target_peer_id = attacker_peer_id
 		if ai_state == AIState.IDLE_PATROL:
 			_enter_chase()
@@ -241,10 +245,10 @@ func _tick_timers(delta: float) -> void:
 
 
 func _resolve_target(players_by_peer: Dictionary) -> PlayerController:
-	# Keep current aggro target if valid and within leash range of camp.
+	# Keep current aggro target if alive (non-ghost) and within leash range of camp.
 	if target_peer_id > 0 and players_by_peer.has(target_peer_id):
 		var existing: PlayerController = players_by_peer[target_peer_id] as PlayerController
-		if is_instance_valid(existing):
+		if is_instance_valid(existing) and not existing.is_ghost:
 			if existing.global_position.distance_to(home_position) <= config.leash_range:
 				return existing
 			return null
@@ -254,7 +258,7 @@ func _resolve_target(players_by_peer: Dictionary) -> PlayerController:
 	var closest_dist: float = config.aggro_range
 	for p_val: Variant in players_by_peer.values():
 		var p: PlayerController = p_val as PlayerController
-		if not is_instance_valid(p):
+		if not is_instance_valid(p) or p.is_ghost:
 			continue
 		var d: float = global_position.distance_to(p.global_position)
 		if d <= closest_dist and p.global_position.distance_to(home_position) <= config.leash_range:
@@ -274,6 +278,7 @@ func _enter_chase() -> void:
 func _enter_evade_reset() -> void:
 	ai_state = AIState.EVADE_RESET
 	target_peer_id = 0
+	damage_by_peer.clear()
 	hp = max_hp
 	_slow_timer = 0.0
 	_slow_multiplier = 1.0
@@ -297,6 +302,7 @@ func _respawn_at_camp() -> void:
 	global_position = home_position
 	velocity = Vector2.ZERO
 	hp = max_hp
+	damage_by_peer.clear()
 	_slow_timer = 0.0
 	_slow_multiplier = 1.0
 	_attack_cooldown = 0.5

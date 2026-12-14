@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "wooden_buckler"
+display_name = "Timber Buckler"
+description = "Salvaged mine-timber shield strapped to the offhand."
+rarity = 0
+item_type = 1
+equip_slot = 2
+bind_type = 1
+bonus_hp = 12.0
+bonus_damage = 0.0
+bonus_defense = 2.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 20
+sell_value = 8
+max_stack = 1
+visual_color = Color(0.68, 0.46, 0.24, 1)
+visual_size = Vector2(6, 18)
+visual_offset = Vector2(-14, -24)

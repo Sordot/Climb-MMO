@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_01_sanctuary.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/greybox/greybox_tileset.tres" id="2_tileset"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
 [ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="6_spider"]
 [ext_resource type="Resource" path="res://data/mobs/tunnel_boar.tres" id="7_boar"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/vendor_npc.tscn" id="8_vendor"]
 
 [node name="Floor01Sanctuary" type="Node2D"]
 script = ExtResource("1_script")
@@ -114,5 +115,13 @@ mob_config = ExtResource("7_boar")
 position = Vector2(1312, 0)
 script = ExtResource("5_mob_spawn")
 mob_config = ExtResource("6_spider")
+
+[node name="Npcs" type="Node2D" parent="."]
+
+[node name="Quartermaster" parent="Npcs" instance=ExtResource("8_vendor")]
+position = Vector2(-384, 0)
+vendor_id = "sanctuary_quartermaster"
+display_name = "Quartermaster"
+prompt_text = "[E] Talk / Trade"
 
 [node name="Entities" type="Node2D" parent="."]

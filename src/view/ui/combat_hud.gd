@@ -1,8 +1,10 @@
 class_name CombatHud
 extends CanvasLayer
-## Client-only compact combat HUD (Slice 0.3).
-## Displays HP bar, Mana bar (hidden for Knight), combat indicator, mobile cast bar,
-## and 4-slot skill hotbar (LMB, RMB, 1, 2) with live cooldown sweeps.
+## Client-only compact combat HUD (Slice 0.4a).
+## Displays HP bar, Mana bar (hidden for Knight), XP bar, quick Health Potion [Q],
+## Bag [I] shortcut, mobile cast bar, Ghost banner, and 4-slot skill hotbar.
+
+signal toggle_inventory_requested()
 
 var _class_config: ClassConfig = null
 
@@ -11,8 +13,13 @@ var _class_config: ClassConfig = null
 @onready var _hp_label: Label = $BottomCenter/Panel/VBox/HpBar/HpLabel
 @onready var _mana_bar: ProgressBar = $BottomCenter/Panel/VBox/ManaBar
 @onready var _mana_label: Label = $BottomCenter/Panel/VBox/ManaBar/ManaLabel
+@onready var _xp_bar: ProgressBar = $BottomCenter/Panel/VBox/XpBar
+@onready var _xp_label: Label = $BottomCenter/Panel/VBox/XpBar/XpLabel
 @onready var _cast_bar: ProgressBar = $BottomCenter/Panel/VBox/CastBar
 @onready var _hotbar_box: HBoxContainer = $BottomCenter/Panel/VBox/Hotbar
+@onready var _potion_label: Label = $BottomCenter/Panel/VBox/UtilityRow/PotionLabel
+@onready var _gold_label: Label = $BottomCenter/Panel/VBox/UtilityRow/GoldLabel
+@onready var _bag_button: Button = $BottomCenter/Panel/VBox/UtilityRow/BagButton
 
 var _slot_names: Array[Label] = []
 var _slot_keys: Array[Label] = []
@@ -27,6 +34,8 @@ func _ready() -> void:
 
 	visible = false
 	_cast_bar.visible = false
+	_bag_button.focus_mode = Control.FOCUS_NONE
+	_bag_button.pressed.connect(_on_bag_button_pressed)
 	_cache_hotbar_nodes()
 
 
@@ -63,10 +72,14 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		return
 
 	var cls_name: String = _class_config.display_name if _class_config != null else snap.class_id.capitalize()
-	var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
-	var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
-	_header_label.text = "%s%s%s" % [cls_name, combat_tag, block_tag]
-	_header_label.modulate = Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0)
+	if snap.is_ghost:
+		_header_label.text = "%s  [GHOST — Return to Corpse & Press E]" % cls_name
+		_header_label.modulate = Color(0.58, 0.94, 1.0, 1.0)
+	else:
+		var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
+		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
+		_header_label.text = "%s%s%s" % [cls_name, combat_tag, block_tag]
+		_header_label.modulate = Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0)
 
 	_hp_bar.max_value = maxf(1.0, snap.max_hp)
 	_hp_bar.value = clampf(snap.hp, 0.0, snap.max_hp)
@@ -78,6 +91,20 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_mana_bar.max_value = maxf(1.0, snap.max_mana)
 		_mana_bar.value = clampf(snap.mana, 0.0, snap.max_mana)
 		_mana_label.text = "Mana: %d / %d" % [int(roundf(snap.mana)), int(roundf(snap.max_mana))]
+
+	if snap.xp_to_next > 0:
+		_xp_bar.max_value = float(snap.xp_to_next)
+		_xp_bar.value = clampf(float(snap.xp), 0.0, float(snap.xp_to_next))
+		_xp_label.text = "Lv %d  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
+	else:
+		_xp_bar.max_value = 1.0
+		_xp_bar.value = 1.0
+		_xp_label.text = "Lv %d  MAX LEVEL" % snap.level
+
+	var pot_cd_str: String = " (%.1fs)" % snap.potion_cooldown if snap.potion_cooldown > 0.05 else ""
+	_potion_label.text = "[Q] Potion x%d%s" % [snap.potion_count, pot_cd_str]
+	_potion_label.modulate = Color(0.65, 0.65, 0.72, 1.0) if (snap.potion_count <= 0 or snap.potion_cooldown > 0.05) else Color(0.45, 0.96, 0.56, 1.0)
+	_gold_label.text = "Gold: %dg" % snap.gold
 
 	_cast_bar.visible = snap.cast_progress > 0.001
 	_cast_bar.value = snap.cast_progress * 100.0
@@ -92,3 +119,8 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_slot_cd_fills[i].position.y = 54.0 - _slot_cd_fills[i].size.y
 		_slot_cd_labels[i].visible = rem > 0.05
 		_slot_cd_labels[i].text = "%.1f" % rem
+
+
+func _on_bag_button_pressed() -> void:
+	_bag_button.release_focus()
+	toggle_inventory_requested.emit()

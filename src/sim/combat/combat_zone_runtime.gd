@@ -13,6 +13,7 @@ var layer_id: String = "hub"
 var enemies: Array[EnemyController] = []
 var projectiles: Array[ProjectileBody] = []
 var pending_events: Array = []
+var pending_kills: Array[Dictionary] = []
 
 var _next_mob_uid: int = 1
 var _next_proj_uid: int = 1
@@ -245,7 +246,7 @@ func _check_enemy_attack_rect(
 			continue
 		var player: PlayerController = players_by_peer[peer_id] as PlayerController
 		var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
-		if not is_instance_valid(player) or cstate == null:
+		if not is_instance_valid(player) or player.is_ghost or cstate == null:
 			continue
 		if rect.intersects(_get_player_aabb(player)):
 			hit_peers[peer_id] = true
@@ -301,7 +302,7 @@ func _step_projectiles(
 					continue
 				var player: PlayerController = players_by_peer[peer_id] as PlayerController
 				var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
-				if not is_instance_valid(player) or cstate == null:
+				if not is_instance_valid(player) or player.is_ghost or cstate == null:
 					continue
 				if proj_rect.intersects(_get_player_aabb(player)):
 					proj.hit_targets[peer_id] = true
@@ -361,7 +362,7 @@ func _step_bump_damage(
 			var peer_id: int = int(peer_val)
 			var player: PlayerController = players_by_peer[peer_id] as PlayerController
 			var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
-			if not is_instance_valid(player) or cstate == null:
+			if not is_instance_valid(player) or player.is_ghost or cstate == null:
 				continue
 			if not cstate.can_take_bump_from(enemy.mob_uid):
 				continue
@@ -402,6 +403,12 @@ func _apply_player_hit_to_enemy(
 			_queue_text("STAGGER!", text_pos + Vector2(0.0, -14.0), Color(1.0, 0.62, 0.22, 1.0))
 		if slow_sec > 0.0 and slow_mult < 1.0:
 			_queue_text("SLOWED", text_pos + Vector2(0.0, -14.0), Color(0.55, 0.92, 1.0, 1.0))
+		if bool(res.get("killed", false)):
+			pending_kills.append({
+				"mob_config": enemy.config,
+				"death_pos": enemy.global_position,
+				"damage_by_peer": enemy.damage_by_peer.duplicate(),
+			})
 
 
 func _apply_enemy_hit_to_player(
@@ -450,6 +457,16 @@ func consume_pending_events() -> Array:
 	var out: Array = pending_events.duplicate()
 	pending_events.clear()
 	return out
+
+
+func consume_pending_kills() -> Array[Dictionary]:
+	var out: Array[Dictionary] = pending_kills.duplicate()
+	pending_kills.clear()
+	return out
+
+
+func queue_floating_text(text: String, world_pos: Vector2, color: Color) -> void:
+	_queue_text(text, world_pos, color)
 
 
 func _queue_text(text: String, world_pos: Vector2, color: Color) -> void:

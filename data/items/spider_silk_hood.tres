@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "spider_silk_hood"
+display_name = "Spider-Silk Hood"
+description = "Supple violet hood woven from Cave Spider silk."
+rarity = 1
+item_type = 1
+equip_slot = 3
+bind_type = 1
+bonus_hp = 20.0
+bonus_damage = 2.0
+bonus_defense = 2.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 16
+max_stack = 1
+visual_color = Color(0.68, 0.36, 0.88, 1)
+visual_size = Vector2(26, 12)
+visual_offset = Vector2(0, -45)

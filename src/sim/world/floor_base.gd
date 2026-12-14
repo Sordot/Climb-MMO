@@ -13,6 +13,7 @@ extends Node2D
 @onready var _entities_container: Node2D = $Entities
 @onready var _props_container: Node2D = get_node_or_null("Props") as Node2D
 @onready var _mob_spawns_container: Node2D = get_node_or_null("MobSpawns") as Node2D
+@onready var _npcs_container: Node2D = get_node_or_null("Npcs") as Node2D
 @onready var _visual_markers: Node2D = get_node_or_null("VisualMarkers") as Node2D
 
 
@@ -71,6 +72,23 @@ func get_mob_spawn_markers() -> Array[MobSpawnMarker]:
 		if child is MobSpawnMarker:
 			result.append(child as MobSpawnMarker)
 	return result
+
+
+func get_vendors() -> Array[VendorNpc]:
+	var result: Array[VendorNpc] = []
+	if _npcs_container == null:
+		return result
+	for child: Node in _npcs_container.get_children():
+		if child is VendorNpc:
+			result.append(child as VendorNpc)
+	return result
+
+
+func find_vendor_at(feet_pos: Vector2) -> VendorNpc:
+	for vendor: VendorNpc in get_vendors():
+		if vendor.is_position_in_range(feet_pos):
+			return vendor
+	return null
 
 
 func get_entities_container() -> Node2D:

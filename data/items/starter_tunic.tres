@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "starter_tunic"
+display_name = "Expedition Tunic"
+description = "Reinforced cloth tunic worn by new climbers."
+rarity = 0
+item_type = 1
+equip_slot = 4
+bind_type = 0
+bonus_hp = 10.0
+bonus_damage = 0.0
+bonus_defense = 1.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 15
+sell_value = 4
+max_stack = 1
+visual_color = Color(0.42, 0.48, 0.56, 1)
+visual_size = Vector2(24, 18)
+visual_offset = Vector2(0, -25)

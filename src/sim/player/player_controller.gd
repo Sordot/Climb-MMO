@@ -36,6 +36,7 @@ signal ledge_opportunity_changed(available: bool)
 
 var peer_id: int = 0
 var displacement_epoch: int = 0
+var is_ghost: bool = false
 var current_state: MoveState = MoveState.IDLE
 var facing: int = 1
 var is_auto_running: bool = false
@@ -223,7 +224,11 @@ func force_sync_sensors() -> void:
 		_solid_floor_cast.force_shapecast_update()
 
 
-func export_snapshot(ack_seq: int, level: int = 1, combat_state: PlayerCombatState = null) -> PlayerSnapshot:
+func export_snapshot(
+	ack_seq: int,
+	record: CharacterRecord = null,
+	combat_state: PlayerCombatState = null
+) -> PlayerSnapshot:
 	var snap: PlayerSnapshot = PlayerSnapshot.new()
 	snap.peer_id = peer_id
 	snap.ack_seq = ack_seq
@@ -243,7 +248,14 @@ func export_snapshot(ack_seq: int, level: int = 1, combat_state: PlayerCombatSta
 	snap.mantle_target_pos = _mantle_target_pos
 	snap.crouched = _is_crouch_collider_active
 	snap.ledge_opportunity = ledge_opportunity_active
-	snap.level = level
+	snap.is_ghost = is_ghost
+	if record != null:
+		snap.level = record.level
+		snap.xp = record.xp
+		snap.xp_to_next = CharacterRecord.get_xp_for_next_level(record.level)
+		snap.gold = record.gold
+		snap.equipped_item_ids = InventoryService.get_equipped_visual_ids(record)
+		snap.potion_count = InventoryService.count_item_in_bag(record, "health_potion")
 	if combat_state != null:
 		snap.class_id = combat_state.class_config.class_id if combat_state.class_config != null else "knight"
 		snap.hp = combat_state.hp
@@ -254,6 +266,7 @@ func export_snapshot(ack_seq: int, level: int = 1, combat_state: PlayerCombatSta
 		snap.is_blocking = combat_state.is_blocking()
 		snap.cast_progress = combat_state.get_cast_progress()
 		snap.skill_cooldowns = combat_state.get_cooldowns_packet()
+		snap.potion_cooldown = combat_state.potion_cooldown
 	else:
 		snap.in_combat = in_combat
 	return snap
@@ -262,6 +275,7 @@ func export_snapshot(ack_seq: int, level: int = 1, combat_state: PlayerCombatSta
 func apply_authoritative_state(snap: PlayerSnapshot) -> void:
 	displacement_epoch = snap.displacement_epoch
 	in_combat = snap.in_combat
+	is_ghost = snap.is_ghost
 	global_position = snap.position
 	velocity = snap.velocity
 

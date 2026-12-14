@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "health_potion"
+display_name = "Health Potion"
+description = "Restores 55 HP instantly (3s cooldown)."
+rarity = 0
+item_type = 2
+equip_slot = 0
+bind_type = 0
+bonus_hp = 0.0
+bonus_damage = 0.0
+bonus_defense = 0.0
+heal_amount = 55.0
+max_durability = 0
+buy_price = 12
+sell_value = 4
+max_stack = 20
+visual_color = Color(0.92, 0.24, 0.30, 1)
+visual_size = Vector2(8, 8)
+visual_offset = Vector2(0, 0)

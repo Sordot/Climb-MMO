@@ -1,0 +1,266 @@
+class_name InventoryService
+extends RefCounted
+## Pure server-authoritative inventory, equipment, durability, potion, and vendor service.
+
+const EQUIP_SLOT_ORDER: Array[String] = ["weapon", "offhand", "helm", "chest", "legs", "boots"]
+const DEATH_DURABILITY_LOSS_RATIO: float = 0.20
+const DURABILITY_PER_GOLD: float = 5.0
+
+
+static func grant_starter_kit(record: CharacterRecord) -> void:
+	var blade_cfg: ItemConfig = ItemRegistry.get_item("starter_blade")
+	if blade_cfg != null:
+		var blade: ItemInstance = ItemInstance.new()
+		blade.instance_uid = record.allocate_item_uid()
+		blade.item_id = blade_cfg.item_id
+		blade.quantity = 1
+		blade.durability = blade_cfg.max_durability
+		record.equipped["weapon"] = blade
+
+	var tunic_cfg: ItemConfig = ItemRegistry.get_item("starter_tunic")
+	if tunic_cfg != null:
+		var tunic: ItemInstance = ItemInstance.new()
+		tunic.instance_uid = record.allocate_item_uid()
+		tunic.item_id = tunic_cfg.item_id
+		tunic.quantity = 1
+		tunic.durability = tunic_cfg.max_durability
+		record.equipped["chest"] = tunic
+
+	add_item(record, "health_potion", 2)
+
+
+## Adds up to `quantity` of `item_id` into `record.bag`, stacking where allowed.
+## Returns the actual quantity added.
+static func add_item(record: CharacterRecord, item_id: String, quantity: int = 1) -> int:
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null or quantity <= 0:
+		return 0
+
+	var remaining: int = quantity
+	var added: int = 0
+
+	# 1. Fill existing stacks first for stackable items.
+	if cfg.max_stack > 1:
+		for inst: ItemInstance in record.bag:
+			if inst.item_id == item_id and inst.quantity < cfg.max_stack:
+				var space: int = cfg.max_stack - inst.quantity
+				var to_add: int = mini(space, remaining)
+				inst.quantity += to_add
+				remaining -= to_add
+				added += to_add
+				if remaining <= 0:
+					return added
+
+	# 2. Create new stacks/instances in free bag slots.
+	while remaining > 0 and record.bag.size() < record.bag_capacity:
+		var chunk: int = mini(cfg.max_stack, remaining)
+		var inst: ItemInstance = ItemInstance.new()
+		inst.instance_uid = record.allocate_item_uid()
+		inst.item_id = item_id
+		inst.quantity = chunk
+		inst.durability = cfg.max_durability
+		record.bag.append(inst)
+		remaining -= chunk
+		added += chunk
+
+	return added
+
+
+static func equip_from_bag(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_equippable():
+		return {"ok": false, "reason": "Item cannot be equipped"}
+
+	var slot_key: String = cfg.get_slot_key()
+	var prev_equipped: ItemInstance = record.equipped.get(slot_key, null) as ItemInstance
+	record.bag.remove_at(bag_idx)
+	record.equipped[slot_key] = inst
+
+	if prev_equipped != null:
+		record.bag.insert(bag_idx, prev_equipped)
+
+	return {"ok": true, "item_name": cfg.display_name, "slot": slot_key}
+
+
+static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionary:
+	if not record.equipped.has(slot_key):
+		return {"ok": false, "reason": "Slot is empty"}
+	if record.bag.size() >= record.bag_capacity:
+		return {"ok": false, "reason": "Bag is full"}
+
+	var inst: ItemInstance = record.equipped[slot_key] as ItemInstance
+	record.equipped.erase(slot_key)
+	record.bag.append(inst)
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	return {"ok": true, "item_name": cfg.display_name if cfg != null else inst.item_id}
+
+
+## Consumes one Health Potion (either by preferred UID or first consumable in bag).
+static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> Dictionary:
+	var bag_idx: int = -1
+	if preferred_uid > 0:
+		bag_idx = _find_bag_index(record, preferred_uid)
+	else:
+		for i: int in range(record.bag.size()):
+			var cfg_check: ItemConfig = ItemRegistry.get_item(record.bag[i].item_id)
+			if cfg_check != null and cfg_check.item_type == ItemConfig.ItemType.CONSUMABLE and cfg_check.heal_amount > 0.0:
+				bag_idx = i
+				break
+
+	if bag_idx < 0:
+		return {"ok": false, "reason": "No Health Potion in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or cfg.item_type != ItemConfig.ItemType.CONSUMABLE or cfg.heal_amount <= 0.0:
+		return {"ok": false, "reason": "Item is not a healing consumable"}
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+
+	return {"ok": true, "heal_amount": cfg.heal_amount, "item_name": cfg.display_name}
+
+
+## Applies 20% max-durability loss to all equipped gear on death.
+static func apply_death_durability_loss(record: CharacterRecord) -> Dictionary:
+	var damaged_count: int = 0
+	var broken_names: Array[String] = []
+	for slot_key_val: Variant in record.equipped.keys():
+		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
+		if inst == null:
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null or cfg.max_durability <= 0:
+			continue
+		var loss: int = maxi(1, int(roundf(float(cfg.max_durability) * DEATH_DURABILITY_LOSS_RATIO)))
+		inst.durability = maxi(0, inst.durability - loss)
+		damaged_count += 1
+		if inst.durability == 0:
+			broken_names.append(cfg.display_name)
+	return {"damaged_count": damaged_count, "broken_names": broken_names}
+
+
+static func compute_repair_all_cost(record: CharacterRecord) -> int:
+	var missing_total: int = 0
+	for slot_key_val: Variant in record.equipped.keys():
+		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
+		if inst == null:
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null or cfg.max_durability <= 0:
+			continue
+		if inst.durability < cfg.max_durability:
+			missing_total += cfg.max_durability - inst.durability
+	if missing_total <= 0:
+		return 0
+	return maxi(1, int(ceilf(float(missing_total) / DURABILITY_PER_GOLD)))
+
+
+static func repair_all_equipped(record: CharacterRecord) -> Dictionary:
+	var cost: int = compute_repair_all_cost(record)
+	if cost <= 0:
+		return {"ok": false, "reason": "All equipped gear is already at full durability"}
+	if record.gold < cost:
+		return {"ok": false, "reason": "Not enough Gold (need %dg, have %dg)" % [cost, record.gold]}
+
+	record.gold -= cost
+	for slot_key_val: Variant in record.equipped.keys():
+		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
+		if inst == null:
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg != null and cfg.max_durability > 0:
+			inst.durability = cfg.max_durability
+
+	return {"ok": true, "cost": cost}
+
+
+static func buy_item(record: CharacterRecord, item_id: String) -> Dictionary:
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null or cfg.buy_price <= 0:
+		return {"ok": false, "reason": "Item is not for sale"}
+	if record.gold < cfg.buy_price:
+		return {"ok": false, "reason": "Not enough Gold (need %dg)" % cfg.buy_price}
+
+	var added: int = add_item(record, item_id, 1)
+	if added <= 0:
+		return {"ok": false, "reason": "Bag is full"}
+
+	record.gold -= cfg.buy_price
+	return {"ok": true, "item_name": cfg.display_name, "cost": cfg.buy_price}
+
+
+static func sell_bag_item(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	var value: int = cfg.sell_value if cfg != null else 1
+	var item_name: String = cfg.display_name if cfg != null else inst.item_id
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+
+	record.gold += value
+	return {"ok": true, "item_name": item_name, "gold_gained": value}
+
+
+## Sums equipment stat bonuses from all equipped items that have > 0 durability.
+## Broken items (durability == 0) grant zero stat bonuses until repaired.
+static func compute_equipment_bonuses(record: CharacterRecord) -> Dictionary:
+	var bonus_hp: float = 0.0
+	var bonus_damage: float = 0.0
+	var bonus_defense: float = 0.0
+
+	for slot_key_val: Variant in record.equipped.keys():
+		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
+		if inst == null:
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null:
+			continue
+		if cfg.max_durability > 0 and inst.durability <= 0:
+			continue
+		bonus_hp += cfg.bonus_hp
+		bonus_damage += cfg.bonus_damage
+		bonus_defense += cfg.bonus_defense
+
+	return {
+		"hp": bonus_hp,
+		"damage": bonus_damage,
+		"defense": bonus_defense,
+	}
+
+
+static func get_equipped_visual_ids(record: CharacterRecord) -> Dictionary:
+	var ids: Dictionary = {}
+	for slot_key: String in EQUIP_SLOT_ORDER:
+		if record.equipped.has(slot_key):
+			var inst: ItemInstance = record.equipped[slot_key] as ItemInstance
+			if inst != null and not inst.item_id.is_empty():
+				ids[slot_key] = inst.item_id
+	return ids
+
+
+static func count_item_in_bag(record: CharacterRecord, item_id: String) -> int:
+	var total: int = 0
+	for inst: ItemInstance in record.bag:
+		if inst.item_id == item_id:
+			total += inst.quantity
+	return total
+
+
+static func _find_bag_index(record: CharacterRecord, instance_uid: int) -> int:
+	for i: int in range(record.bag.size()):
+		if record.bag[i].instance_uid == instance_uid:
+			return i
+	return -1

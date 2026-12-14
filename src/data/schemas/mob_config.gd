@@ -46,6 +46,12 @@ enum MobAttackType {
 @export var attack_hitbox_size: Vector2 = Vector2(26.0, 14.0)
 @export var attack_range_travel: float = 260.0
 
+@export_group("Rewards & Loot")
+@export var xp_reward: int = 35
+@export var gold_min: int = 4
+@export var gold_max: int = 9
+@export var loot_table: Array[LootDropEntry] = []
+
 @export_group("Greybox Visuals")
 @export var body_color: Color = Color(0.45, 0.28, 0.54, 1.0)
 @export var telegraph_color: Color = Color(0.98, 0.58, 0.16, 1.0)

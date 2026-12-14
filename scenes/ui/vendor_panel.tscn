@@ -1,0 +1,73 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/vendor_panel.gd" id="1_vendor_ui"]
+
+[node name="VendorPanel" type="CanvasLayer"]
+layer = 15
+script = ExtResource("1_vendor_ui")
+
+[node name="Panel" type="PanelContainer" parent="."]
+offset_left = 12.0
+offset_top = 204.0
+offset_right = 348.0
+offset_bottom = 524.0
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Quartermaster"
+
+[node name="GoldLabel" type="Label" parent="Panel/VBox/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+modulate = Color(1, 0.86, 0.3, 1)
+text = "Gold: 25g"
+
+[node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+layout_mode = 2
+focus_mode = 0
+text = "X"
+
+[node name="RepairButton" type="Button" parent="Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Repair All Equipped Gear"
+
+[node name="Sep1" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="BuyHeader" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+modulate = Color(0.75, 0.85, 0.95, 1)
+text = "Buy Supplies:"
+
+[node name="BuyBox" type="VBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Sep2" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="SellHeader" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+modulate = Color(0.75, 0.85, 0.95, 1)
+text = "Sell Bag Items:"
+
+[node name="SellScroll" type="ScrollContainer" parent="Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SellBox" type="VBoxContainer" parent="Panel/VBox/SellScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3

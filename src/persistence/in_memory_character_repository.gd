@@ -12,9 +12,16 @@ func load_or_create(character_id: String) -> CharacterRecord:
 
 	var created: CharacterRecord = CharacterRecord.new()
 	created.character_id = character_id
+	created.class_id = "knight"
 	created.level = 1
+	created.xp = 0
+	created.gold = 25
 	created.floor_id = "floor_01"
 	created.spawn_id = "center"
+
+	# Equip starter gear and grant 2 Health Potions so durability/repair and consumables are immediately testable.
+	InventoryService.grant_starter_kit(created)
+
 	_records[character_id] = created.duplicate_record()
 	return created
 

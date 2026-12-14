@@ -1,7 +1,9 @@
 class_name ClientWorldController
 extends Node
 ## Client-only world renderer, local input prediction, server reconciliation replay,
-## remote peer/enemy/projectile interpolation, and combat VFX layer.
+## remote peer/enemy/projectile interpolation, corpse marker, and combat VFX layer.
+
+signal vendor_range_exited()
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
 const REMOTE_PROXY_SCENE: PackedScene = preload("res://scenes/entities/player/remote_player_proxy.tscn")
@@ -14,6 +16,7 @@ const FLOOR_CONFIG_PATHS: Array[String] = [
 const MAX_PENDING_INPUTS: int = 120
 const REDUNDANT_INPUT_SEND_COUNT: int = 3
 const RECONCILE_POS_TOLERANCE: float = 4.0
+const VENDOR_AUTO_CLOSE_RADIUS: float = 96.0
 
 var _floor_configs: Dictionary = {}
 var _floor_scenes: Dictionary = {}
@@ -23,6 +26,12 @@ var _current_floor: FloorBase = null
 var _local_player: PlayerController = null
 var _camera: FollowCamera = null
 var _vfx_layer: CombatVfxLayer = null
+var _corpse_marker: CorpseMarker = null
+
+var _is_ghost: bool = false
+var _corpse_floor_id: String = ""
+var _corpse_pos: Vector2 = Vector2.ZERO
+var _was_near_vendor: bool = false
 
 ## peer_id -> RemotePlayerProxy
 var _remote_proxies: Dictionary = {}
@@ -35,7 +44,6 @@ var _party_member_ids: Array[int] = []
 var _next_input_seq: int = 1
 var _last_displacement_epoch: int = -1
 var _pending_inputs: Array[PlayerInputFrame] = []
-## seq (int) -> predicted Vector2 position at end of that seq tick
 var _predicted_positions: Dictionary = {}
 
 
@@ -59,6 +67,8 @@ func clear_world() -> void:
 	_local_player = null
 	_camera = null
 	_vfx_layer = null
+	_corpse_marker = null
+	_was_near_vendor = false
 	_current_floor_id = ""
 	_last_displacement_epoch = -1
 	if is_instance_valid(_current_floor):
@@ -88,6 +98,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 	_local_player.use_local_input = false
 	_current_floor.get_entities_container().add_child(_local_player)
 	_local_player.reset_for_zone_transfer(spawn_pos)
+	_local_player.is_ghost = _is_ghost
 
 	_camera = FollowCamera.new()
 	_camera.name = "FollowCamera"
@@ -96,9 +107,39 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 	_camera.set_target(_local_player)
 	_camera.make_current()
 
+	_sync_corpse_marker()
+
+
+func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2) -> void:
+	_is_ghost = is_ghost
+	_corpse_floor_id = corpse_floor_id
+	_corpse_pos = corpse_pos
+	if is_instance_valid(_local_player):
+		_local_player.is_ghost = _is_ghost
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			(visuals_node as PlayerVisuals).set_ghost_visual(_is_ghost)
+	_sync_corpse_marker()
+
+
+func _sync_corpse_marker() -> void:
+	if is_instance_valid(_corpse_marker):
+		_corpse_marker.queue_free()
+		_corpse_marker = null
+
+	if not _is_ghost or _corpse_floor_id.is_empty() or _corpse_floor_id != _current_floor_id:
+		return
+	if not is_instance_valid(_current_floor):
+		return
+
+	_corpse_marker = CorpseMarker.new()
+	_corpse_marker.name = "LocalCorpseMarker"
+	_corpse_marker.global_position = _corpse_pos
+	_current_floor.add_child(_corpse_marker)
+
 
 func on_phase_changed() -> void:
-	# Seamless mid-stride phasing: keep floor and local player intact; swap layer-scoped proxies.
+	# Seamless mid-stride phasing: keep floor, local player, and CorpseMarker intact; swap layer proxies.
 	for proxy_val: Variant in _remote_proxies.values():
 		var proxy: RemotePlayerProxy = proxy_val as RemotePlayerProxy
 		if is_instance_valid(proxy):
@@ -143,10 +184,8 @@ func sample_and_predict(delta: float) -> Array:
 	var aim_vec: Vector2 = mouse_world - player_center
 	var aim_dir: Vector2 = aim_vec.normalized() if aim_vec.length_squared() > 1.0 else Vector2(float(_local_player.facing), 0.0)
 
-	# Prevent LMB/RMB attacks from firing only when hovering interactive UI controls (not world ColorRects).
-	var hovered_ui: Control = get_viewport().gui_get_hovered_control()
-	var over_interactive_ui: bool = hovered_ui is BaseButton or hovered_ui is LineEdit
-	var allow_mouse_skills: bool = not over_interactive_ui
+	# Suppress LMB/RMB attacks whenever hovering or clicking anywhere inside UI panels (Inventory, Vendor, Dev Overlay).
+	var allow_mouse_skills: bool = not _is_pointer_over_interactive_ui()
 
 	var frame: PlayerInputFrame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills)
 	_local_player.step_simulation(frame, delta)
@@ -158,7 +197,7 @@ func sample_and_predict(delta: float) -> Array:
 		var dropped: PlayerInputFrame = _pending_inputs.pop_front() as PlayerInputFrame
 		_predicted_positions.erase(dropped.seq)
 
-	_update_portal_prompts()
+	_update_world_prompts()
 
 	var batch: Array = []
 	var start_idx: int = maxi(0, _pending_inputs.size() - REDUNDANT_INPUT_SEND_COUNT)
@@ -167,7 +206,20 @@ func sample_and_predict(delta: float) -> Array:
 	return batch
 
 
-## Applies an interest-managed world snapshot and returns the local PlayerSnapshot for HUD updates.
+func _is_pointer_over_interactive_ui() -> bool:
+	var hovered: Control = get_viewport().gui_get_hovered_control()
+	if hovered == null:
+		return false
+	if hovered is BaseButton or hovered is LineEdit:
+		return true
+	var curr: Node = hovered
+	while curr != null:
+		if curr is CanvasLayer:
+			return true
+		curr = curr.get_parent()
+	return false
+
+
 func apply_world_snapshot(
 	local_peer_id: int,
 	player_packets: Array,
@@ -212,11 +264,14 @@ func play_combat_events(events: Array) -> void:
 
 
 func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
-	# Always sync authoritative combat status & Shield Block visuals cleanly.
 	_local_player.in_combat = snap.in_combat
+	_local_player.is_ghost = snap.is_ghost
 	var visuals_node: Node = _local_player.get_node_or_null("Visuals")
 	if visuals_node is PlayerVisuals:
-		(visuals_node as PlayerVisuals).set_blocking_visual(snap.is_blocking)
+		var pvis: PlayerVisuals = visuals_node as PlayerVisuals
+		pvis.set_blocking_visual(snap.is_blocking)
+		pvis.set_ghost_visual(snap.is_ghost)
+		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
 	var has_predicted_at_ack: bool = _predicted_positions.has(snap.ack_seq)
 	var predicted_at_ack: Vector2 = _local_player.global_position
@@ -227,8 +282,6 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		var acked: PlayerInputFrame = _pending_inputs.pop_front() as PlayerInputFrame
 		_predicted_positions.erase(acked.seq)
 
-	# Authoritative combat displacement (Arcane Blink, Vanguard Lunge, Enemy Knockback):
-	# Sync cleanly on epoch change without rubber-banding against pre-displacement predictions.
 	var epoch_changed: bool = _last_displacement_epoch >= 0 and snap.displacement_epoch != _last_displacement_epoch
 	if _last_displacement_epoch < 0:
 		_last_displacement_epoch = snap.displacement_epoch
@@ -335,9 +388,26 @@ func _sync_projectiles(proj_packets: Array) -> void:
 			proxy.queue_free()
 
 
-func _update_portal_prompts() -> void:
+func _update_world_prompts() -> void:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
 		return
+
 	var feet_pos: Vector2 = _local_player.global_position
+
+	# Ghosts see Corpse reclaim prompt and NEVER see Portal or Vendor prompts.
+	if is_instance_valid(_corpse_marker):
+		_corpse_marker.update_proximity(feet_pos)
+
 	for portal: ZonePortal in _current_floor.get_portals():
-		portal.set_prompt_visible(portal.is_position_in_range(feet_pos))
+		portal.set_prompt_visible(not _is_ghost and portal.is_position_in_range(feet_pos))
+
+	var near_any_vendor: bool = false
+	for vendor: VendorNpc in _current_floor.get_vendors():
+		var in_prompt_range: bool = not _is_ghost and vendor.is_position_in_range(feet_pos)
+		vendor.set_prompt_visible(in_prompt_range)
+		if not _is_ghost and feet_pos.distance_to(vendor.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
+			near_any_vendor = true
+
+	if _was_near_vendor and not near_any_vendor:
+		vendor_range_exited.emit()
+	_was_near_vendor = near_any_vendor
