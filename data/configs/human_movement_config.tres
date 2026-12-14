@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="MovementConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/movement_config.gd" id="1_movement_config"]
+
+[resource]
+script = ExtResource("1_movement_config")
+walk_speed = 165.0
+run_speed = 255.0
+crouch_speed = 95.0
+ground_acceleration = 1800.0
+ground_deceleration = 2000.0
+air_acceleration = 1200.0
+air_deceleration = 650.0
+auto_run_delay = 2.0
+auto_run_distance = 0.0
+jump_velocity = -540.0
+jump_cut_multiplier = 0.5
+gravity = 1350.0
+fall_gravity_multiplier = 1.25
+max_fall_speed = 680.0
+coyote_time = 0.1
+jump_buffer_time = 0.12
+drop_through_duration = 0.2
+drop_through_nudge_velocity = 60.0
+ledge_probe_distance = 20.0
+ledge_min_height_from_feet = 16.0
+ledge_max_height_from_feet = 56.0
+ledge_clearance_height_from_feet = 60.0
+mantle_input_window = 0.16
+mantle_duration = 0.16
+mantle_forward_offset = 18.0
+mantle_post_jump_lockout = 0.08
+climb_speed = 145.0
+climb_horizontal_speed = 75.0
+ladder_center_snap_speed = 12.0
+ladder_jump_multiplier = 0.85
+ladder_regrab_cooldown = 0.22
+allow_air_dodge = false
+dodge_speed = 380.0
+dodge_duration = 0.26
+dodge_cooldown = 1.1
+dodge_iframe_duration = 0.22

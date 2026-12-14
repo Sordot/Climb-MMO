@@ -1,0 +1,591 @@
+class_name PlayerController
+extends CharacterBody2D
+## Authoritative simulation controller for the player movement kit (Phase 2 / Slice 0.1).
+## Origin (0, 0) is anchored at the player's feet (bottom-center) so crouch swaps and
+## foot-anchored ledge-mantle rays remain identical across all future racial silhouettes.
+
+enum MoveState {
+	IDLE,
+	WALK,
+	RUN,
+	JUMP,
+	FALL,
+	CROUCH,
+	CLIMB,
+	MANTLE,
+	DODGE_ROLL,
+}
+
+const LAYER_WORLD_SOLID: int = 1
+const LAYER_ONE_WAY_PLATFORM: int = 2
+const LAYER_LADDER: int = 3
+const LAYER_PLAYER: int = 4
+
+const STANDING_CLEARANCE_SIZE: Vector2 = Vector2(20.0, 44.0)
+
+signal state_changed(previous_state: MoveState, new_state: MoveState)
+signal facing_changed(new_facing: int)
+signal dodge_cooldown_changed(remaining: float, total: float)
+signal ledge_opportunity_changed(available: bool)
+
+@export var config: MovementConfig
+## When true, samples local keyboard input each physics tick. Disable on authoritative server.
+@export var use_local_input: bool = true
+## Debug toggle to verify that out-of-combat auto-run is suppressed while in combat.
+@export var debug_in_combat: bool = false
+
+var current_state: MoveState = MoveState.IDLE
+var facing: int = 1
+var is_auto_running: bool = false
+var is_dodge_invulnerable: bool = false
+var ledge_opportunity_active: bool = false
+
+var _auto_run_timer: float = 0.0
+var _auto_run_distance: float = 0.0
+var _auto_run_direction: int = 0
+
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
+var _post_jump_lockout_timer: float = 0.0
+var _mantle_buffer_timer: float = 0.0
+var _drop_through_timer: float = 0.0
+var _ladder_regrab_timer: float = 0.0
+
+var _dodge_timer: float = 0.0
+var _dodge_cooldown_remaining: float = 0.0
+var _dodge_direction: int = 1
+
+var _mantle_elapsed: float = 0.0
+var _mantle_start_pos: Vector2 = Vector2.ZERO
+var _mantle_target_pos: Vector2 = Vector2.ZERO
+
+var _overlapping_ladders: Array[ClimbableLadder] = []
+var _active_ladder: ClimbableLadder = null
+var _is_crouch_collider_active: bool = false
+
+@onready var _standing_collision: CollisionShape2D = $StandingCollision
+@onready var _crouching_collision: CollisionShape2D = $CrouchingCollision
+@onready var _ledge_top_ray: RayCast2D = $Sensors/LedgeTopRay
+@onready var _ledge_edge_check_ray: RayCast2D = $Sensors/LedgeEdgeCheckRay
+@onready var _ledge_clearance_ray: RayCast2D = $Sensors/LedgeClearanceRay
+@onready var _stand_clearance_cast: ShapeCast2D = $Sensors/StandClearanceCast
+@onready var _solid_floor_cast: ShapeCast2D = $Sensors/SolidFloorCast
+@onready var _ladder_detector: Area2D = $LadderDetector
+
+
+func _ready() -> void:
+	if config == null:
+		config = MovementConfig.new()
+
+	collision_layer = 1 << (LAYER_PLAYER - 1)
+	collision_mask = (1 << (LAYER_WORLD_SOLID - 1)) | (1 << (LAYER_ONE_WAY_PLATFORM - 1))
+
+	_ladder_detector.area_entered.connect(_on_ladder_detector_area_entered)
+	_ladder_detector.area_exited.connect(_on_ladder_detector_area_exited)
+
+	_set_crouch_collider(false)
+	_sync_ledge_rays()
+
+
+func _physics_process(delta: float) -> void:
+	if not use_local_input:
+		return
+	var frame: PlayerInputFrame = PlayerInputFrame.sample_local()
+	step_simulation(frame, delta)
+
+
+func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
+	_tick_timers(delta)
+
+	match current_state:
+		MoveState.MANTLE:
+			_step_mantle(delta)
+			return
+		MoveState.DODGE_ROLL:
+			_step_dodge_roll(delta)
+			return
+		MoveState.CLIMB:
+			_step_climb(frame, delta)
+			return
+		_:
+			pass
+
+	_update_facing(frame.move_axis)
+
+	# Check dodge roll trigger (pure cooldown, ground-only when allow_air_dodge == false).
+	if frame.dodge_just_pressed and _can_start_dodge():
+		_start_dodge_roll(frame.move_axis)
+		return
+
+	# Check ladder entry (W climbs up; S at top of a ladder climbs down).
+	if _try_enter_ladder(frame):
+		return
+
+	# Buffer jumps and timed airborne ledge-mantle presses.
+	if frame.jump_just_pressed:
+		if is_on_floor() or _coyote_timer > 0.0:
+			_jump_buffer_timer = config.jump_buffer_time
+		elif _post_jump_lockout_timer <= 0.0:
+			_jump_buffer_timer = config.jump_buffer_time
+			_mantle_buffer_timer = config.mantle_input_window
+
+	# Probe ledge mantle opportunity while airborne.
+	var ledge_target: Variant = null
+	if not is_on_floor():
+		ledge_target = _probe_ledge_target()
+	_set_ledge_opportunity(ledge_target != null)
+
+	if ledge_target != null and _mantle_buffer_timer > 0.0 and _post_jump_lockout_timer <= 0.0:
+		_start_mantle(ledge_target as Vector2)
+		return
+
+	# Handle S drop-through on one-way platforms (never drops through world_solid).
+	if frame.drop_just_pressed and is_on_floor() and not _is_standing_on_solid():
+		_start_drop_through()
+
+	# Determine crouch state (anchored at feet; ceiling clearance prevents premature stand-up).
+	var wants_crouch: bool = frame.crouch_held and is_on_floor()
+	var must_stay_crouched: bool = _is_crouch_collider_active and not _can_stand_up()
+	var crouching: bool = wants_crouch or must_stay_crouched
+	_set_crouch_collider(crouching)
+
+	# Execute buffered jump (ground or coyote time) when not trapped under a low ceiling.
+	var jumped_this_tick: bool = false
+	if _jump_buffer_timer > 0.0 and (is_on_floor() or _coyote_timer > 0.0) and _can_stand_up():
+		_set_crouch_collider(false)
+		crouching = false
+		velocity.y = config.jump_velocity
+		_coyote_timer = 0.0
+		_jump_buffer_timer = 0.0
+		_mantle_buffer_timer = 0.0
+		_post_jump_lockout_timer = config.mantle_post_jump_lockout
+		jumped_this_tick = true
+
+	# Variable jump cut when releasing Space early on the way up.
+	if frame.jump_just_released and velocity.y < 0.0:
+		velocity.y *= config.jump_cut_multiplier
+
+	# Update out-of-combat auto-run state.
+	_update_auto_run(frame.move_axis, crouching, delta)
+
+	# Horizontal acceleration / deceleration.
+	var target_speed: float = _get_target_horizontal_speed(crouching)
+	var target_vx: float = frame.move_axis * target_speed
+	if is_on_floor() and not jumped_this_tick:
+		var accel: float = config.ground_acceleration if absf(target_vx) > 0.01 else config.ground_deceleration
+		velocity.x = move_toward(velocity.x, target_vx, accel * delta)
+	else:
+		var accel: float = config.air_acceleration if absf(target_vx) > 0.01 else config.air_deceleration
+		velocity.x = move_toward(velocity.x, target_vx, accel * delta)
+
+	# Apply gravity.
+	if not is_on_floor() or jumped_this_tick:
+		var grav: float = config.gravity
+		if velocity.y > 0.0:
+			grav *= config.fall_gravity_multiplier
+		velocity.y = minf(velocity.y + grav * delta, config.max_fall_speed)
+
+	var pre_move_x: float = global_position.x
+	move_and_slide()
+
+	if is_on_floor() and not crouching and absf(frame.move_axis) > 0.1 and not debug_in_combat:
+		_auto_run_distance += absf(global_position.x - pre_move_x)
+
+	if is_on_floor():
+		_coyote_timer = config.coyote_time
+		_mantle_buffer_timer = 0.0
+
+	_update_locomotion_state(crouching)
+
+
+func _tick_timers(delta: float) -> void:
+	if _coyote_timer > 0.0:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+	if _jump_buffer_timer > 0.0:
+		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+	if _post_jump_lockout_timer > 0.0:
+		_post_jump_lockout_timer = maxf(0.0, _post_jump_lockout_timer - delta)
+	if _mantle_buffer_timer > 0.0:
+		_mantle_buffer_timer = maxf(0.0, _mantle_buffer_timer - delta)
+	if _ladder_regrab_timer > 0.0:
+		_ladder_regrab_timer = maxf(0.0, _ladder_regrab_timer - delta)
+
+	if _drop_through_timer > 0.0:
+		_drop_through_timer = maxf(0.0, _drop_through_timer - delta)
+		if _drop_through_timer <= 0.0 and current_state != MoveState.CLIMB:
+			set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+
+	if _dodge_cooldown_remaining > 0.0:
+		_dodge_cooldown_remaining = maxf(0.0, _dodge_cooldown_remaining - delta)
+		dodge_cooldown_changed.emit(_dodge_cooldown_remaining, config.dodge_cooldown)
+
+
+func _update_facing(move_axis: float) -> void:
+	var next_facing: int = facing
+	if move_axis > 0.1:
+		next_facing = 1
+	elif move_axis < -0.1:
+		next_facing = -1
+
+	if next_facing != facing:
+		facing = next_facing
+		_sync_ledge_rays()
+		facing_changed.emit(facing)
+
+
+func _sync_ledge_rays() -> void:
+	if _ledge_top_ray == null or config == null:
+		return
+
+	var f: float = float(facing)
+	# All ledge raycast offsets are strictly measured upward from the player's feet (y = 0).
+	var probe_span: float = maxf(4.0, config.ledge_max_height_from_feet - config.ledge_min_height_from_feet)
+
+	_ledge_top_ray.position = Vector2(f * config.ledge_probe_distance, -config.ledge_max_height_from_feet)
+	_ledge_top_ray.target_position = Vector2(0.0, probe_span)
+
+	_ledge_edge_check_ray.position = Vector2(0.0, -config.ledge_max_height_from_feet)
+	_ledge_edge_check_ray.target_position = Vector2(0.0, probe_span)
+
+	_ledge_clearance_ray.position = Vector2(0.0, -config.ledge_clearance_height_from_feet)
+	_ledge_clearance_ray.target_position = Vector2(f * (config.ledge_probe_distance + 4.0), 0.0)
+
+
+func _probe_ledge_target() -> Variant:
+	_sync_ledge_rays()
+	_ledge_top_ray.force_raycast_update()
+	_ledge_edge_check_ray.force_raycast_update()
+	_ledge_clearance_ray.force_raycast_update()
+
+	if not _ledge_top_ray.is_colliding():
+		return null
+	if _ledge_edge_check_ray.is_colliding():
+		return null
+	if _ledge_clearance_ray.is_colliding():
+		return null
+
+	var hit_normal: Vector2 = _ledge_top_ray.get_collision_normal()
+	if hit_normal.y > -0.7:
+		return null
+
+	var hit_point: Vector2 = _ledge_top_ray.get_collision_point()
+	var landing_pos: Vector2 = Vector2(
+		global_position.x + float(facing) * config.mantle_forward_offset,
+		hit_point.y
+	)
+
+	if not _has_standing_room_at(landing_pos):
+		return null
+
+	return landing_pos
+
+
+func _has_standing_room_at(feet_pos: Vector2) -> bool:
+	var space_state: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+	var shape: RectangleShape2D = RectangleShape2D.new()
+	shape.size = STANDING_CLEARANCE_SIZE
+
+	var params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	params.shape = shape
+	params.transform = Transform2D(0.0, feet_pos + Vector2(0.0, -STANDING_CLEARANCE_SIZE.y * 0.5 - 2.0))
+	params.collision_mask = 1 << (LAYER_WORLD_SOLID - 1)
+	params.exclude = [get_rid()]
+
+	var hits: Array[Dictionary] = space_state.intersect_shape(params, 1)
+	return hits.is_empty()
+
+
+func _start_mantle(target_pos: Vector2) -> void:
+	_mantle_start_pos = global_position
+	_mantle_target_pos = target_pos
+	_mantle_elapsed = 0.0
+	_mantle_buffer_timer = 0.0
+	_jump_buffer_timer = 0.0
+	_coyote_timer = 0.0
+	velocity = Vector2.ZERO
+	_reset_auto_run()
+	_set_crouch_collider(false)
+	_set_ledge_opportunity(false)
+	_set_state(MoveState.MANTLE)
+
+
+func _step_mantle(delta: float) -> void:
+	_mantle_elapsed += delta
+	var duration: float = maxf(0.01, config.mantle_duration)
+	var t: float = clampf(_mantle_elapsed / duration, 0.0, 1.0)
+
+	# Two-phase L-curve: lift over the ledge corner first, then pull forward onto the surface.
+	var vertical_t: float = clampf(t / 0.65, 0.0, 1.0)
+	var horizontal_t: float = clampf((t - 0.35) / 0.65, 0.0, 1.0)
+	var eased_y: float = 1.0 - pow(1.0 - vertical_t, 2.0)
+	var eased_x: float = horizontal_t * horizontal_t * (3.0 - 2.0 * horizontal_t)
+
+	global_position = Vector2(
+		lerpf(_mantle_start_pos.x, _mantle_target_pos.x, eased_x),
+		lerpf(_mantle_start_pos.y, _mantle_target_pos.y, eased_y)
+	)
+	velocity = Vector2.ZERO
+
+	if t >= 1.0:
+		global_position = _mantle_target_pos
+		_set_state(MoveState.IDLE)
+
+
+func _can_start_dodge() -> bool:
+	if _dodge_cooldown_remaining > 0.0:
+		return false
+	if not config.allow_air_dodge and not is_on_floor():
+		return false
+	return true
+
+
+func _start_dodge_roll(move_axis: float) -> void:
+	if absf(move_axis) > 0.1:
+		_dodge_direction = 1 if move_axis > 0.0 else -1
+		_update_facing(move_axis)
+	else:
+		_dodge_direction = facing
+
+	_dodge_timer = config.dodge_duration
+	_dodge_cooldown_remaining = config.dodge_cooldown
+	is_dodge_invulnerable = config.dodge_iframe_duration > 0.0
+	_reset_auto_run()
+	_set_crouch_collider(true)
+	_set_ledge_opportunity(false)
+	velocity = Vector2(float(_dodge_direction) * config.dodge_speed, 0.0)
+	dodge_cooldown_changed.emit(_dodge_cooldown_remaining, config.dodge_cooldown)
+	_set_state(MoveState.DODGE_ROLL)
+
+
+func _step_dodge_roll(delta: float) -> void:
+	_dodge_timer = maxf(0.0, _dodge_timer - delta)
+	var elapsed: float = config.dodge_duration - _dodge_timer
+	is_dodge_invulnerable = elapsed < config.dodge_iframe_duration
+
+	velocity.x = float(_dodge_direction) * config.dodge_speed
+	if not is_on_floor():
+		velocity.y = minf(velocity.y + config.gravity * delta, config.max_fall_speed)
+	else:
+		velocity.y = 0.0
+
+	move_and_slide()
+
+	if _dodge_timer <= 0.0:
+		is_dodge_invulnerable = false
+		var must_crouch: bool = not _can_stand_up()
+		_set_crouch_collider(must_crouch)
+		velocity.x *= 0.45
+		if must_crouch:
+			_set_state(MoveState.CROUCH)
+		elif is_on_floor():
+			_set_state(MoveState.IDLE)
+		else:
+			_set_state(MoveState.FALL)
+
+
+func _try_enter_ladder(frame: PlayerInputFrame) -> bool:
+	if _ladder_regrab_timer > 0.0 or _overlapping_ladders.is_empty():
+		return false
+
+	var ladder: ClimbableLadder = _find_nearest_ladder()
+	if ladder == null:
+		return false
+
+	var climb_up_intent: bool = frame.climb_up_held and ladder.can_climb_up_from(global_position.y)
+	var climb_down_intent: bool = frame.drop_held and ladder.can_climb_down_from(global_position.y)
+	if not climb_up_intent and not climb_down_intent:
+		return false
+
+	_active_ladder = ladder
+	_reset_auto_run()
+	_set_crouch_collider(false)
+	_set_ledge_opportunity(false)
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, false)
+	velocity = Vector2.ZERO
+
+	if climb_down_intent and is_on_floor() and not _is_standing_on_solid():
+		global_position.y += 4.0
+
+	_set_state(MoveState.CLIMB)
+	return true
+
+
+func _step_climb(frame: PlayerInputFrame, delta: float) -> void:
+	if _active_ladder == null or not _overlapping_ladders.has(_active_ladder):
+		_exit_ladder()
+		return
+
+	if frame.jump_just_pressed:
+		_exit_ladder()
+		velocity.y = config.jump_velocity * config.ladder_jump_multiplier
+		velocity.x = frame.move_axis * config.walk_speed
+		_ladder_regrab_timer = config.ladder_regrab_cooldown
+		_post_jump_lockout_timer = config.mantle_post_jump_lockout
+		_set_state(MoveState.JUMP)
+		return
+
+	var climb_dir: float = 0.0
+	if frame.climb_up_held:
+		climb_dir -= 1.0
+	if frame.drop_held:
+		climb_dir += 1.0
+
+	velocity.y = climb_dir * config.climb_speed
+
+	if absf(frame.move_axis) > 0.1:
+		_update_facing(frame.move_axis)
+		velocity.x = frame.move_axis * config.climb_horizontal_speed
+	else:
+		velocity.x = 0.0
+		global_position.x = lerpf(
+			global_position.x,
+			_active_ladder.get_center_x(),
+			minf(1.0, config.ladder_center_snap_speed * delta)
+		)
+
+	move_and_slide()
+
+	# Reached the top platform cleanly (0.5px safety margin above one-way surface).
+	if climb_dir < 0.0 and global_position.y <= _active_ladder.get_top_y():
+		global_position.y = _active_ladder.get_top_y() - 0.5
+		velocity = Vector2.ZERO
+		_exit_ladder()
+		_set_state(MoveState.IDLE)
+		return
+
+	# Reached solid ground at the bottom of the ladder.
+	if climb_dir > 0.0 and is_on_floor():
+		_exit_ladder()
+		_set_state(MoveState.IDLE)
+		return
+
+
+func _exit_ladder() -> void:
+	_active_ladder = null
+	if _drop_through_timer <= 0.0:
+		set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+	if not is_on_floor():
+		_set_state(MoveState.FALL)
+	else:
+		_set_state(MoveState.IDLE)
+
+
+func _start_drop_through() -> void:
+	_drop_through_timer = config.drop_through_duration
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, false)
+	velocity.y = maxf(velocity.y, config.drop_through_nudge_velocity)
+	_coyote_timer = 0.0
+
+
+func _update_auto_run(move_axis: float, crouching: bool, delta: float) -> void:
+	if debug_in_combat or crouching or absf(move_axis) < 0.1:
+		_reset_auto_run()
+		return
+
+	var input_dir: int = 1 if move_axis > 0.0 else -1
+	if input_dir != _auto_run_direction:
+		_reset_auto_run()
+		_auto_run_direction = input_dir
+
+	# Preserve active auto-run across jumps while holding the same direction; accumulate only on floor.
+	if is_on_floor():
+		_auto_run_timer += delta
+		var time_met: bool = _auto_run_timer >= config.auto_run_delay
+		var distance_met: bool = config.auto_run_distance <= 0.0 or _auto_run_distance >= config.auto_run_distance
+		if time_met and distance_met:
+			is_auto_running = true
+
+
+func _reset_auto_run() -> void:
+	is_auto_running = false
+	_auto_run_timer = 0.0
+	_auto_run_distance = 0.0
+	_auto_run_direction = 0
+
+
+func _get_target_horizontal_speed(crouching: bool) -> float:
+	if crouching:
+		return config.crouch_speed
+	if is_auto_running and not debug_in_combat:
+		return config.run_speed
+	return config.walk_speed
+
+
+func _update_locomotion_state(crouching: bool) -> void:
+	if not is_on_floor():
+		_set_state(MoveState.JUMP if velocity.y < 0.0 else MoveState.FALL)
+	elif crouching:
+		_set_state(MoveState.CROUCH)
+	elif absf(velocity.x) > 8.0:
+		_set_state(MoveState.RUN if is_auto_running else MoveState.WALK)
+	else:
+		_set_state(MoveState.IDLE)
+
+
+func _set_crouch_collider(crouched: bool) -> void:
+	if _is_crouch_collider_active == crouched:
+		return
+	_is_crouch_collider_active = crouched
+	_standing_collision.disabled = crouched
+	_crouching_collision.disabled = not crouched
+
+
+func _can_stand_up() -> bool:
+	if not _is_crouch_collider_active:
+		return true
+	_stand_clearance_cast.force_shapecast_update()
+	return not _stand_clearance_cast.is_colliding()
+
+
+func _is_standing_on_solid() -> bool:
+	_solid_floor_cast.force_shapecast_update()
+	return _solid_floor_cast.is_colliding()
+
+
+func _find_nearest_ladder() -> ClimbableLadder:
+	var best: ClimbableLadder = null
+	var best_dist: float = INF
+	for ladder: ClimbableLadder in _overlapping_ladders:
+		var dist: float = absf(global_position.x - ladder.get_center_x())
+		if dist < best_dist:
+			best_dist = dist
+			best = ladder
+	return best
+
+
+func _set_state(next_state: MoveState) -> void:
+	if next_state == current_state:
+		return
+	var prev: MoveState = current_state
+	current_state = next_state
+	state_changed.emit(prev, next_state)
+
+
+func _set_ledge_opportunity(available: bool) -> void:
+	if available == ledge_opportunity_active:
+		return
+	ledge_opportunity_active = available
+	ledge_opportunity_changed.emit(available)
+
+
+func _on_ladder_detector_area_entered(area: Area2D) -> void:
+	if area is ClimbableLadder:
+		var ladder: ClimbableLadder = area as ClimbableLadder
+		if not _overlapping_ladders.has(ladder):
+			_overlapping_ladders.append(ladder)
+
+
+func _on_ladder_detector_area_exited(area: Area2D) -> void:
+	if area is ClimbableLadder:
+		var ladder: ClimbableLadder = area as ClimbableLadder
+		_overlapping_ladders.erase(ladder)
+
+
+func get_dodge_cooldown_remaining() -> float:
+	return _dodge_cooldown_remaining
+
+
+func get_auto_run_progress() -> float:
+	if config == null or config.auto_run_delay <= 0.0:
+		return 0.0
+	return clampf(_auto_run_timer / config.auto_run_delay, 0.0, 1.0)

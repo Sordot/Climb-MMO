@@ -1,0 +1,108 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://src/sim/player/player_controller.gd" id="1_controller"]
+[ext_resource type="Resource" path="res://data/configs/human_movement_config.tres" id="2_config"]
+[ext_resource type="Script" path="res://src/view/player/player_visuals.gd" id="3_visuals"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_standing"]
+size = Vector2(24, 48)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_crouching"]
+size = Vector2(24, 28)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_stand_clearance"]
+size = Vector2(20, 20)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_solid_floor"]
+size = Vector2(20, 4)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ladder_detector"]
+size = Vector2(18, 52)
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 8
+collision_mask = 3
+floor_snap_length = 4.0
+script = ExtResource("1_controller")
+config = ExtResource("2_config")
+
+[node name="StandingCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -24)
+shape = SubResource("RectangleShape2D_standing")
+
+[node name="CrouchingCollision" type="CollisionShape2D" parent="."]
+position = Vector2(0, -14)
+shape = SubResource("RectangleShape2D_crouching")
+disabled = true
+
+[node name="Sensors" type="Node2D" parent="."]
+
+[node name="LedgeTopRay" type="RayCast2D" parent="Sensors"]
+position = Vector2(20, -56)
+target_position = Vector2(0, 40)
+collision_mask = 3
+hit_from_inside = false
+
+[node name="LedgeEdgeCheckRay" type="RayCast2D" parent="Sensors"]
+position = Vector2(0, -56)
+target_position = Vector2(0, 40)
+collision_mask = 3
+hit_from_inside = true
+
+[node name="LedgeClearanceRay" type="RayCast2D" parent="Sensors"]
+position = Vector2(0, -60)
+target_position = Vector2(24, 0)
+collision_mask = 1
+hit_from_inside = true
+
+[node name="StandClearanceCast" type="ShapeCast2D" parent="Sensors"]
+position = Vector2(0, -38)
+shape = SubResource("RectangleShape2D_stand_clearance")
+target_position = Vector2(0, 0)
+collision_mask = 1
+
+[node name="SolidFloorCast" type="ShapeCast2D" parent="Sensors"]
+position = Vector2(0, 2)
+shape = SubResource("RectangleShape2D_solid_floor")
+target_position = Vector2(0, 0)
+collision_mask = 1
+
+[node name="LadderDetector" type="Area2D" parent="."]
+collision_layer = 0
+collision_mask = 4
+monitorable = false
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="LadderDetector"]
+position = Vector2(0, -22)
+shape = SubResource("RectangleShape2D_ladder_detector")
+
+[node name="Visuals" type="Node2D" parent="."]
+script = ExtResource("3_visuals")
+
+[node name="BodyRect" type="ColorRect" parent="Visuals"]
+offset_left = -12.0
+offset_top = -48.0
+offset_right = 12.0
+offset_bottom = 0.0
+color = Color(0.82, 0.84, 0.88, 1)
+
+[node name="FacingMarker" type="Polygon2D" parent="Visuals"]
+position = Vector2(0, -38)
+color = Color(0.12, 0.14, 0.18, 1)
+polygon = PackedVector2Array(4, -4, 12, 0, 4, 4)
+
+[node name="LedgeIndicator" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = 12.0
+offset_top = -44.0
+offset_right = 18.0
+offset_bottom = -38.0
+color = Color(0.32, 0.95, 0.92, 1)
+
+[node name="DodgeCooldownPip" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = -12.0
+offset_top = -54.0
+offset_right = 12.0
+offset_bottom = -51.0
+color = Color(0.96, 0.42, 0.48, 1)
