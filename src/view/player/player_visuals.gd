@@ -1,7 +1,7 @@
 class_name PlayerVisuals
 extends Node2D
 ## Client-only greybox Human placeholder visuals (ColorRect / Polygon2D).
-## Strictly observes PlayerController signals so simulation remains headless-safe.
+## Works both when attached to a local PlayerController or a RemotePlayerProxy.
 ## Standing silhouette: 24x48 px; crouching/rolling silhouette: 24x28 px (foot-anchored).
 
 const STANDING_SIZE: Vector2 = Vector2(24.0, 48.0)
@@ -17,12 +17,16 @@ const COLOR_CLIMB: Color = Color(0.86, 0.62, 0.40, 1.0)
 const COLOR_MANTLE: Color = Color(0.32, 0.95, 0.92, 1.0)
 const COLOR_DODGE: Color = Color(0.96, 0.42, 0.48, 1.0)
 
+const RECONCILE_DECAY_SPEED: float = 18.0
+
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
 @onready var _ledge_indicator: ColorRect = $LedgeIndicator
 @onready var _dodge_cd_pip: ColorRect = $DodgeCooldownPip
 
 var _controller: PlayerController = null
+var _reconcile_offset: Vector2 = Vector2.ZERO
+var _remote_tint: Color = Color.WHITE
 
 
 func _ready() -> void:
@@ -45,6 +49,44 @@ func _ready() -> void:
 		_ledge_indicator.visible = false
 	if _dodge_cd_pip != null:
 		_dodge_cd_pip.visible = false
+
+
+func _process(delta: float) -> void:
+	if _reconcile_offset.length_squared() > 0.01:
+		_reconcile_offset = _reconcile_offset.lerp(Vector2.ZERO, minf(1.0, RECONCILE_DECAY_SPEED * delta))
+		if _reconcile_offset.length_squared() <= 0.04:
+			_reconcile_offset = Vector2.ZERO
+		position = _reconcile_offset
+
+
+## Adds a temporary visual offset that smoothly decays to zero after a server correction.
+func add_reconciliation_offset(offset: Vector2) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_reconcile_offset = (_reconcile_offset + offset).limit_length(48.0)
+	position = _reconcile_offset
+
+
+func set_remote_tint(tint: Color) -> void:
+	_remote_tint = tint
+	if _body_rect != null:
+		_body_rect.modulate = _remote_tint
+
+
+## Drives visuals directly from replicated snapshot data (used by RemotePlayerProxy).
+func apply_external_state(
+	state: PlayerController.MoveState,
+	direction: int,
+	dodge_cd: float,
+	dodge_total: float,
+	ledge_opp: bool
+) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_apply_state_visual(state)
+	_apply_facing(direction)
+	_on_dodge_cooldown_changed(dodge_cd, dodge_total)
+	_on_ledge_opportunity_changed(ledge_opp)
 
 
 func _on_state_changed(_previous_state: PlayerController.MoveState, new_state: PlayerController.MoveState) -> void:
@@ -84,6 +126,7 @@ func _apply_state_visual(state: PlayerController.MoveState) -> void:
 	var target_size: Vector2 = CROUCHING_SIZE if crouched else STANDING_SIZE
 	_body_rect.size = target_size
 	_body_rect.position = Vector2(-target_size.x * 0.5, -target_size.y)
+	_body_rect.modulate = _remote_tint
 
 	if _facing_marker != null:
 		_facing_marker.position = Vector2(0.0, -target_size.y + 10.0)

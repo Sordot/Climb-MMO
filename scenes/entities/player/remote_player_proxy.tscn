@@ -1,0 +1,47 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/view/player/remote_player_proxy.gd" id="1_proxy"]
+[ext_resource type="Script" path="res://src/view/player/player_visuals.gd" id="2_visuals"]
+
+[node name="RemotePlayerProxy" type="Node2D"]
+script = ExtResource("1_proxy")
+
+[node name="Visuals" type="Node2D" parent="."]
+script = ExtResource("2_visuals")
+
+[node name="BodyRect" type="ColorRect" parent="Visuals"]
+offset_left = -12.0
+offset_top = -48.0
+offset_right = 12.0
+offset_bottom = 0.0
+color = Color(0.82, 0.84, 0.88, 1)
+
+[node name="FacingMarker" type="Polygon2D" parent="Visuals"]
+position = Vector2(0, -38)
+color = Color(0.12, 0.14, 0.18, 1)
+polygon = PackedVector2Array(4, -4, 12, 0, 4, 4)
+
+[node name="LedgeIndicator" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = 12.0
+offset_top = -44.0
+offset_right = 18.0
+offset_bottom = -38.0
+color = Color(0.32, 0.95, 0.92, 1)
+
+[node name="DodgeCooldownPip" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = -12.0
+offset_top = -54.0
+offset_right = 12.0
+offset_bottom = -51.0
+color = Color(0.96, 0.42, 0.48, 1)
+
+[node name="NameLabel" type="Label" parent="."]
+offset_left = -40.0
+offset_top = -72.0
+offset_right = 40.0
+offset_bottom = -54.0
+theme_override_font_sizes/font_size = 11
+text = "P?"
+horizontal_alignment = 1

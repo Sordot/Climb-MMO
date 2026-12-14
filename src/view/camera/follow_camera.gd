@@ -32,8 +32,13 @@ func _ready() -> void:
 	if not target_path.is_empty():
 		var node: Node = get_node_or_null(target_path)
 		if node is Node2D:
-			_target = node as Node2D
-			global_position = _target.global_position + follow_offset
+			set_target(node as Node2D)
+
+
+func set_target(node: Node2D) -> void:
+	_target = node
+	if _target != null:
+		global_position = _target.global_position + follow_offset
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -1,0 +1,85 @@
+class_name RemotePlayerProxy
+extends Node2D
+## Lightweight client-side representation of a remote peer inside the same (floor_id, layer_id).
+## Uses snapshot interpolation (no local physics simulation) and shares PlayerVisuals.
+
+const INTERPOLATION_DELAY_SEC: float = 0.085
+const MAX_SNAPSHOT_BUFFER: int = 20
+const DEFAULT_DODGE_COOLDOWN: float = 1.1
+
+var peer_id: int = 0
+var _snapshots: Array[Dictionary] = []
+var _is_party_member: bool = false
+
+@onready var _visuals: PlayerVisuals = $Visuals
+@onready var _name_label: Label = $NameLabel
+
+
+func _ready() -> void:
+	if _visuals != null:
+		_visuals.set_remote_tint(Color(0.92, 0.94, 1.0, 0.92))
+	_refresh_label()
+
+
+func configure(remote_peer_id: int, initial_snap: PlayerSnapshot, in_same_party: bool) -> void:
+	peer_id = remote_peer_id
+	_is_party_member = in_same_party
+	global_position = initial_snap.position
+	_snapshots.clear()
+	push_snapshot(initial_snap)
+	_refresh_label()
+
+
+func set_party_member(in_same_party: bool) -> void:
+	_is_party_member = in_same_party
+	_refresh_label()
+
+
+func push_snapshot(snap: PlayerSnapshot) -> void:
+	var now_sec: float = float(Time.get_ticks_msec()) * 0.001
+	_snapshots.append({
+		"time": now_sec,
+		"snap": snap,
+	})
+	while _snapshots.size() > MAX_SNAPSHOT_BUFFER:
+		_snapshots.remove_at(0)
+
+	if _visuals != null:
+		_visuals.apply_external_state(
+			snap.state as PlayerController.MoveState,
+			snap.facing,
+			snap.dodge_cooldown,
+			DEFAULT_DODGE_COOLDOWN,
+			snap.ledge_opportunity
+		)
+
+
+func _process(_delta: float) -> void:
+	if _snapshots.is_empty():
+		return
+
+	var render_time: float = float(Time.get_ticks_msec()) * 0.001 - INTERPOLATION_DELAY_SEC
+
+	# Prune older frames while retaining at least one bracketing frame before render_time.
+	while _snapshots.size() >= 2 and float(_snapshots[1]["time"]) <= render_time:
+		_snapshots.remove_at(0)
+
+	if _snapshots.size() >= 2:
+		var t0: float = float(_snapshots[0]["time"])
+		var t1: float = float(_snapshots[1]["time"])
+		var s0: PlayerSnapshot = _snapshots[0]["snap"] as PlayerSnapshot
+		var s1: PlayerSnapshot = _snapshots[1]["snap"] as PlayerSnapshot
+		var span: float = maxf(0.001, t1 - t0)
+		var alpha: float = clampf((render_time - t0) / span, 0.0, 1.0)
+		global_position = s0.position.lerp(s1.position, alpha)
+	else:
+		var latest: PlayerSnapshot = _snapshots[0]["snap"] as PlayerSnapshot
+		global_position = global_position.lerp(latest.position, 0.35)
+
+
+func _refresh_label() -> void:
+	if _name_label == null:
+		return
+	var prefix: String = "[Party] " if _is_party_member else ""
+	_name_label.text = "%sP%d" % [prefix, peer_id]
+	_name_label.modulate = Color(0.45, 0.96, 0.62, 1.0) if _is_party_member else Color(0.85, 0.88, 0.95, 0.9)

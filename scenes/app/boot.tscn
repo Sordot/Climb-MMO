@@ -1,0 +1,99 @@
+[gd_scene format=3 uid="uid://d2mxmtugu3n25"]
+
+[ext_resource type="Script" uid="uid://c7cxwe15myetd" path="res://src/app/boot.gd" id="1_boot"]
+[ext_resource type="Script" uid="uid://cv1koqleg6eu8" path="res://src/net/network_session.gd" id="2_session"]
+[ext_resource type="PackedScene" path="res://scenes/ui/dev_debug_overlay.tscn" id="3_overlay"]
+
+[node name="Boot" type="Node" unique_id=1237600501]
+script = ExtResource("1_boot")
+
+[node name="NetworkSession" type="Node" parent="." unique_id=2127013139]
+script = ExtResource("2_session")
+
+[node name="UILayer" type="CanvasLayer" parent="." unique_id=1900422654]
+layer = 5
+
+[node name="LauncherCenter" type="CenterContainer" parent="UILayer" unique_id=379082075]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="UILayer/LauncherCenter" unique_id=1167722848]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="UILayer/LauncherCenter/Panel" unique_id=307435803]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=48950758]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Climb MMO — Slice 0.2 Dev Launcher"
+horizontal_alignment = 1
+
+[node name="AddressRow" type="HBoxContainer" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=115904108]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HostLabel" type="Label" parent="UILayer/LauncherCenter/Panel/VBox/AddressRow" unique_id=121688274]
+layout_mode = 2
+text = "Host:"
+
+[node name="HostInput" type="LineEdit" parent="UILayer/LauncherCenter/Panel/VBox/AddressRow" unique_id=77809254]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "127.0.0.1"
+
+[node name="PortLabel" type="Label" parent="UILayer/LauncherCenter/Panel/VBox/AddressRow" unique_id=1218519147]
+layout_mode = 2
+text = "Port:"
+
+[node name="PortInput" type="LineEdit" parent="UILayer/LauncherCenter/Panel/VBox/AddressRow" unique_id=727954007]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+text = "7777"
+
+[node name="ButtonRow" type="HBoxContainer" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=1291983583]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HostServerButton" type="Button" parent="UILayer/LauncherCenter/Panel/VBox/ButtonRow" unique_id=1468541780]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Host Server"
+
+[node name="JoinClientButton" type="Button" parent="UILayer/LauncherCenter/Panel/VBox/ButtonRow" unique_id=1376600884]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Join Localhost"
+
+[node name="StatusLabel" type="Label" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=1706154680]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Ready (CLI flags: --server, --client, --host=, --port=)"
+horizontal_alignment = 1
+
+[node name="ServerTelemetryMargin" type="MarginContainer" parent="UILayer" unique_id=1978703896]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="UILayer/ServerTelemetryMargin" unique_id=262715546]
+layout_mode = 2
+
+[node name="TelemetryLabel" type="Label" parent="UILayer/ServerTelemetryMargin/Panel" unique_id=1143523049]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Starting server..."
+
+[node name="DevDebugOverlay" parent="." unique_id=459600705 instance=ExtResource("3_overlay")]

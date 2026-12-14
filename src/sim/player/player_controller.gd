@@ -1,6 +1,6 @@
 class_name PlayerController
 extends CharacterBody2D
-## Authoritative simulation controller for the player movement kit (Phase 2 / Slice 0.1).
+## Authoritative simulation controller for the player movement kit (Phase 2 / Slice 0.1+).
 ## Origin (0, 0) is anchored at the player's feet (bottom-center) so crouch swaps and
 ## foot-anchored ledge-mantle rays remain identical across all future racial silhouettes.
 
@@ -29,11 +29,12 @@ signal dodge_cooldown_changed(remaining: float, total: float)
 signal ledge_opportunity_changed(available: bool)
 
 @export var config: MovementConfig
-## When true, samples local keyboard input each physics tick. Disable on authoritative server.
+## When true, samples local keyboard input each physics tick. Disable when driven by networking.
 @export var use_local_input: bool = true
 ## Debug toggle to verify that out-of-combat auto-run is suppressed while in combat.
 @export var debug_in_combat: bool = false
 
+var peer_id: int = 0
 var current_state: MoveState = MoveState.IDLE
 var facing: int = 1
 var is_auto_running: bool = false
@@ -198,6 +199,127 @@ func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
 	_update_locomotion_state(crouching)
 
 
+## Replays an unacknowledged input frame during client reconciliation with forced sensor updates.
+func replay_input_frame(frame: PlayerInputFrame, delta: float) -> void:
+	force_sync_sensors()
+	step_simulation(frame, delta)
+
+
+## Forces global transform propagation and updates all raycasts/shapecasts immediately.
+## Essential when replaying multiple ticks inside one physics frame during reconciliation.
+func force_sync_sensors() -> void:
+	force_update_transform()
+	_sync_ledge_rays()
+	if _ledge_top_ray != null:
+		_ledge_top_ray.force_raycast_update()
+	if _ledge_edge_check_ray != null:
+		_ledge_edge_check_ray.force_raycast_update()
+	if _ledge_clearance_ray != null:
+		_ledge_clearance_ray.force_raycast_update()
+	if _stand_clearance_cast != null:
+		_stand_clearance_cast.force_shapecast_update()
+	if _solid_floor_cast != null:
+		_solid_floor_cast.force_shapecast_update()
+
+
+func export_snapshot(ack_seq: int, level: int = 1) -> PlayerSnapshot:
+	var snap: PlayerSnapshot = PlayerSnapshot.new()
+	snap.peer_id = peer_id
+	snap.ack_seq = ack_seq
+	snap.position = global_position
+	snap.velocity = velocity
+	snap.state = int(current_state)
+	snap.facing = facing
+	snap.is_auto_running = is_auto_running
+	snap.auto_run_timer = _auto_run_timer
+	snap.dodge_timer = _dodge_timer
+	snap.dodge_cooldown = _dodge_cooldown_remaining
+	snap.dodge_direction = _dodge_direction
+	snap.drop_through_timer = _drop_through_timer
+	snap.mantle_elapsed = _mantle_elapsed
+	snap.mantle_start_pos = _mantle_start_pos
+	snap.mantle_target_pos = _mantle_target_pos
+	snap.crouched = _is_crouch_collider_active
+	snap.ledge_opportunity = ledge_opportunity_active
+	snap.level = level
+	return snap
+
+
+func apply_authoritative_state(snap: PlayerSnapshot) -> void:
+	global_position = snap.position
+	velocity = snap.velocity
+
+	if snap.facing != facing and (snap.facing == 1 or snap.facing == -1):
+		facing = snap.facing
+		facing_changed.emit(facing)
+
+	is_auto_running = snap.is_auto_running
+	_auto_run_timer = snap.auto_run_timer
+	_auto_run_direction = facing if is_auto_running or _auto_run_timer > 0.0 else 0
+
+	_dodge_timer = snap.dodge_timer
+	_dodge_cooldown_remaining = snap.dodge_cooldown
+	_dodge_direction = snap.dodge_direction
+	is_dodge_invulnerable = (
+		snap.state == int(MoveState.DODGE_ROLL)
+		and (config.dodge_duration - _dodge_timer) < config.dodge_iframe_duration
+	)
+	dodge_cooldown_changed.emit(_dodge_cooldown_remaining, config.dodge_cooldown)
+
+	_drop_through_timer = snap.drop_through_timer
+	_mantle_elapsed = snap.mantle_elapsed
+	_mantle_start_pos = snap.mantle_start_pos
+	_mantle_target_pos = snap.mantle_target_pos
+
+	_set_crouch_collider(snap.crouched)
+	var one_way_enabled: bool = _drop_through_timer <= 0.0 and snap.state != int(MoveState.CLIMB)
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, one_way_enabled)
+	_set_ledge_opportunity(snap.ledge_opportunity)
+	var restored_state: MoveState = snap.state as MoveState
+	if (
+		restored_state == MoveState.IDLE
+		or restored_state == MoveState.WALK
+		or restored_state == MoveState.RUN
+		or restored_state == MoveState.CROUCH
+	):
+		_coyote_timer = config.coyote_time
+	_set_state(restored_state)
+
+	force_sync_sensors()
+
+
+## Resets transient traversal state cleanly when transferring between discrete floors.
+func reset_for_zone_transfer(new_pos: Vector2) -> void:
+	global_position = new_pos
+	velocity = Vector2.ZERO
+	_reset_auto_run()
+	_coyote_timer = 0.0
+	_jump_buffer_timer = 0.0
+	_post_jump_lockout_timer = 0.0
+	_mantle_buffer_timer = 0.0
+	_drop_through_timer = 0.0
+	_ladder_regrab_timer = 0.0
+	_dodge_timer = 0.0
+	is_dodge_invulnerable = false
+	_active_ladder = null
+	_overlapping_ladders.clear()
+	_set_crouch_collider(false)
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+	_set_ledge_opportunity(false)
+	_set_state(MoveState.IDLE)
+	force_sync_sensors()
+
+
+## Clears stale ladder references when reparented across isolated SubViewport World2Ds.
+func on_reparented_layer() -> void:
+	_overlapping_ladders.clear()
+	if current_state == MoveState.CLIMB:
+		_active_ladder = null
+		set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, _drop_through_timer <= 0.0)
+		_set_state(MoveState.FALL if not is_on_floor() else MoveState.IDLE)
+	force_sync_sensors()
+
+
 func _tick_timers(delta: float) -> void:
 	if _coyote_timer > 0.0:
 		_coyote_timer = maxf(0.0, _coyote_timer - delta)
@@ -252,6 +374,7 @@ func _sync_ledge_rays() -> void:
 
 
 func _probe_ledge_target() -> Variant:
+	force_update_transform()
 	_sync_ledge_rays()
 	_ledge_top_ray.force_raycast_update()
 	_ledge_edge_check_ray.force_raycast_update()
@@ -533,11 +656,13 @@ func _set_crouch_collider(crouched: bool) -> void:
 func _can_stand_up() -> bool:
 	if not _is_crouch_collider_active:
 		return true
+	force_update_transform()
 	_stand_clearance_cast.force_shapecast_update()
 	return not _stand_clearance_cast.is_colliding()
 
 
 func _is_standing_on_solid() -> bool:
+	force_update_transform()
 	_solid_floor_cast.force_shapecast_update()
 	return _solid_floor_cast.is_colliding()
 
@@ -546,6 +671,8 @@ func _find_nearest_ladder() -> ClimbableLadder:
 	var best: ClimbableLadder = null
 	var best_dist: float = INF
 	for ladder: ClimbableLadder in _overlapping_ladders:
+		if not is_instance_valid(ladder):
+			continue
 		var dist: float = absf(global_position.x - ladder.get_center_x())
 		if dist < best_dist:
 			best_dist = dist

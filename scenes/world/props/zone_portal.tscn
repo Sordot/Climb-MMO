@@ -1,0 +1,42 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/zone_portal.gd" id="1_portal"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_portal"]
+size = Vector2(64, 72)
+
+[node name="ZonePortal" type="Area2D"]
+collision_layer = 16
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("1_portal")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+position = Vector2(0, -36)
+shape = SubResource("RectangleShape2D_portal")
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="ArchRect" type="ColorRect" parent="Visuals"]
+offset_left = -26.0
+offset_top = -72.0
+offset_right = 26.0
+offset_bottom = 0.0
+color = Color(0.24, 0.72, 0.78, 0.85)
+
+[node name="InnerRect" type="ColorRect" parent="Visuals"]
+offset_left = -18.0
+offset_top = -64.0
+offset_right = 18.0
+offset_bottom = 0.0
+color = Color(0.06, 0.18, 0.22, 0.9)
+
+[node name="PromptLabel" type="Label" parent="Visuals"]
+offset_left = -120.0
+offset_top = -102.0
+offset_right = 120.0
+offset_bottom = -78.0
+theme_override_font_sizes/font_size = 12
+text = "[E] Interact"
+horizontal_alignment = 1

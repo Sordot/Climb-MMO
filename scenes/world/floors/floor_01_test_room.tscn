@@ -1,7 +1,7 @@
 [gd_scene format=4 uid="uid://bj645l2gaf1cd"]
 
 [ext_resource type="Script" uid="uid://b667ilf0hnf7o" path="res://src/sim/world/floor_01_test_room.gd" id="1_room_script"]
-[ext_resource type="TileSet" path="res://assets/greybox/greybox_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" uid="uid://cvsllw8trwfdp" path="res://assets/greybox/greybox_tileset.tres" id="2_tileset"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
 [ext_resource type="PackedScene" path="res://scenes/entities/player/player.tscn" id="4_player"]
 [ext_resource type="Script" uid="uid://dmb8je3eo7bp5" path="res://src/view/camera/follow_camera.gd" id="5_camera"]

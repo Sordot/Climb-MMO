@@ -1,0 +1,195 @@
+class_name Boot
+extends Node
+## Slice 0.2 App Bootstrapper & Dev Launcher.
+## Supports:
+##   - Headless / CLI server:  --headless --server [--port=7777]
+##   - Windowed CLI server:    --server [--port=7777]
+##   - Auto-join CLI client:   --client [--host=127.0.0.1] [--port=7777]
+##   - Interactive Dev Launcher UI when launched without --server or --client.
+
+const CLIENT_RETRY_INTERVAL_SEC: float = 0.5
+const CLIENT_MAX_RETRIES: int = 10
+
+@onready var _session: NetworkSession = $NetworkSession
+@onready var _ui_layer: CanvasLayer = $UILayer
+@onready var _launcher_panel: Control = $UILayer/LauncherCenter
+@onready var _host_input: LineEdit = $UILayer/LauncherCenter/Panel/VBox/AddressRow/HostInput
+@onready var _port_input: LineEdit = $UILayer/LauncherCenter/Panel/VBox/AddressRow/PortInput
+@onready var _host_button: Button = $UILayer/LauncherCenter/Panel/VBox/ButtonRow/HostServerButton
+@onready var _join_button: Button = $UILayer/LauncherCenter/Panel/VBox/ButtonRow/JoinClientButton
+@onready var _status_label: Label = $UILayer/LauncherCenter/Panel/VBox/StatusLabel
+@onready var _server_telemetry_panel: Control = $UILayer/ServerTelemetryMargin
+@onready var _server_telemetry_label: Label = $UILayer/ServerTelemetryMargin/Panel/TelemetryLabel
+@onready var _debug_overlay: DevDebugOverlay = $DevDebugOverlay
+
+var _is_headless: bool = false
+var _auto_client_mode: bool = false
+var _target_host: String = "127.0.0.1"
+var _target_port: int = NetworkSession.DEFAULT_PORT
+var _retry_count: int = 0
+var _retry_timer: float = 0.0
+var _waiting_for_retry: bool = false
+
+
+func _ready() -> void:
+	_is_headless = DisplayServer.get_name() == "headless"
+
+	_session.server_started.connect(_on_server_started)
+	_session.client_connected.connect(_on_client_connected)
+	_session.client_disconnected.connect(_on_client_disconnected)
+	_session.local_zone_updated.connect(_on_local_zone_updated)
+	_session.local_party_updated.connect(_on_local_party_updated)
+	_session.server_notice_received.connect(_on_server_notice_received)
+	_session.server_telemetry_updated.connect(_on_server_telemetry_updated)
+
+	if _is_headless:
+		if is_instance_valid(_ui_layer):
+			_ui_layer.queue_free()
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.queue_free()
+	else:
+		_host_button.pressed.connect(_on_host_button_pressed)
+		_join_button.pressed.connect(_on_join_button_pressed)
+		_debug_overlay.level_up_requested.connect(_session.request_dev_level_up)
+		_debug_overlay.party_toggle_requested.connect(_session.request_party_toggle)
+		_server_telemetry_panel.visible = false
+
+	var args: Dictionary = _parse_cli_args()
+	_target_host = str(args["host"])
+	_target_port = int(args["port"])
+
+	if not _is_headless:
+		_host_input.text = _target_host
+		_port_input.text = str(_target_port)
+
+	if bool(args["server"]) or _is_headless:
+		_launch_server(_target_port)
+	elif bool(args["client"]):
+		_auto_client_mode = true
+		_launch_client(_target_host, _target_port)
+
+
+func _process(delta: float) -> void:
+	if not _waiting_for_retry:
+		return
+	_retry_timer -= delta
+	if _retry_timer <= 0.0:
+		_waiting_for_retry = false
+		_launch_client(_target_host, _target_port)
+
+
+func _parse_cli_args() -> Dictionary:
+	var combined: PackedStringArray = OS.get_cmdline_args()
+	combined.append_array(OS.get_cmdline_user_args())
+
+	var is_server: bool = false
+	var is_client: bool = false
+	var host: String = "127.0.0.1"
+	var port: int = NetworkSession.DEFAULT_PORT
+
+	for raw_arg: String in combined:
+		var arg: String = raw_arg.strip_edges()
+		if arg == "--server":
+			is_server = true
+		elif arg == "--client":
+			is_client = true
+		elif arg.begins_with("--host="):
+			host = arg.trim_prefix("--host=")
+		elif arg.begins_with("--port="):
+			var parsed_port: int = int(arg.trim_prefix("--port="))
+			if parsed_port > 0 and parsed_port <= 65535:
+				port = parsed_port
+
+	return {
+		"server": is_server,
+		"client": is_client,
+		"host": host,
+		"port": port,
+	}
+
+
+func _launch_server(port: int) -> void:
+	var err: Error = _session.start_server(port)
+	if err != OK:
+		if not _is_headless and _status_label != null:
+			_status_label.text = "Failed to bind port %d (err %d)" % [port, err]
+		return
+
+	if not _is_headless:
+		_launcher_panel.visible = false
+		_server_telemetry_panel.visible = true
+		_debug_overlay.visible = false
+		DisplayServer.window_set_title("Climb MMO — Authoritative Server (:%d)" % port)
+
+
+func _launch_client(host: String, port: int) -> void:
+	if not _is_headless and _status_label != null:
+		_status_label.text = "Connecting to %s:%d..." % [host, port]
+	var err: Error = _session.start_client(host, port)
+	if err != OK and not _is_headless and _status_label != null:
+		_status_label.text = "Failed to start client (err %d)" % err
+
+
+func _on_host_button_pressed() -> void:
+	var port: int = int(_port_input.text) if _port_input.text.is_valid_int() else NetworkSession.DEFAULT_PORT
+	_launch_server(port)
+
+
+func _on_join_button_pressed() -> void:
+	_auto_client_mode = false
+	_target_host = _host_input.text.strip_edges()
+	if _target_host.is_empty():
+		_target_host = "127.0.0.1"
+	_target_port = int(_port_input.text) if _port_input.text.is_valid_int() else NetworkSession.DEFAULT_PORT
+	_launch_client(_target_host, _target_port)
+
+
+func _on_server_started(_port: int) -> void:
+	pass
+
+
+func _on_client_connected(peer_id: int) -> void:
+	_retry_count = 0
+	_waiting_for_retry = false
+	if _is_headless:
+		return
+	_launcher_panel.visible = false
+	_server_telemetry_panel.visible = false
+	_debug_overlay.visible = true
+	_debug_overlay.set_peer_id(peer_id)
+	DisplayServer.window_set_title("Climb MMO — Client P%d" % peer_id)
+
+
+func _on_client_disconnected(reason: String) -> void:
+	if _is_headless:
+		return
+	_debug_overlay.visible = false
+	_launcher_panel.visible = true
+
+	if _auto_client_mode and _retry_count < CLIENT_MAX_RETRIES:
+		_retry_count += 1
+		_waiting_for_retry = true
+		_retry_timer = CLIENT_RETRY_INTERVAL_SEC
+		_status_label.text = "%s — retrying (%d/%d)..." % [reason, _retry_count, CLIENT_MAX_RETRIES]
+	else:
+		_status_label.text = reason
+
+
+func _on_local_zone_updated(floor_id: String, layer_id: String, level: int) -> void:
+	if not _is_headless and is_instance_valid(_debug_overlay):
+		_debug_overlay.set_zone_state(floor_id, layer_id, level)
+
+
+func _on_local_party_updated(party_id: int, member_ids: Array[int]) -> void:
+	if not _is_headless and is_instance_valid(_debug_overlay):
+		_debug_overlay.set_party_state(party_id, member_ids)
+
+
+func _on_server_notice_received(message: String, is_error: bool) -> void:
+	if not _is_headless and is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice(message, is_error)
+
+
+func _on_server_telemetry_updated(summary_text: String) -> void:
+	if not _is_headless and is_instance_valid(_server_telemetry_label):
+		_server_telemetry_label.text = summary_text
