@@ -1,0 +1,15 @@
+# Godot 4+ specific ignores
+.godot/
+
+# Godot-specific ignores
+*.translation
+
+# Imported textures and samples (regenerated automatically)
+.import/
+export.cfg
+export_presets.cfg
+
+# OS & IDE clutter
+.DS_Store
+Thumbs.db
+*.tmp
