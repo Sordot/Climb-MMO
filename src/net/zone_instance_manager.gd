@@ -11,6 +11,7 @@ class ZoneInstance extends RefCounted:
 	var floor_id: String = ""
 	var layer_id: String = ""
 	var peers: Array[int] = []
+	var combat_runtime: CombatZoneRuntime = null
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
 const FLOOR_CONFIG_PATHS: Array[String] = [
@@ -84,6 +85,8 @@ func ensure_instance(floor_id: String, layer_id: String) -> ZoneInstance:
 	entry.floor_node = floor_node
 	entry.floor_id = floor_id
 	entry.layer_id = layer_id
+	entry.combat_runtime = CombatZoneRuntime.new()
+	entry.combat_runtime.setup(floor_node, layer_id)
 	_instances[key] = entry
 	return entry
 
@@ -151,6 +154,13 @@ func get_peer_layer_id(peer_id: int) -> String:
 	if _instances.has(key):
 		return (_instances[key] as ZoneInstance).layer_id
 	return ""
+
+
+func get_peer_instance(peer_id: int) -> ZoneInstance:
+	var key: String = get_peer_instance_key(peer_id)
+	if _instances.has(key):
+		return _instances[key] as ZoneInstance
+	return null
 
 
 func get_peer_floor_node(peer_id: int) -> FloorBase:
@@ -338,5 +348,10 @@ func get_status_summary() -> String:
 	keys.sort()
 	for key_val: Variant in keys:
 		var inst: ZoneInstance = _instances[key_val] as ZoneInstance
-		lines.append("  • %s  | Peers (%d): %s" % [inst.key, inst.peers.size(), str(inst.peers)])
+		var alive_mobs: int = 0
+		if inst.combat_runtime != null:
+			for enemy: EnemyController in inst.combat_runtime.enemies:
+				if is_instance_valid(enemy) and enemy.is_alive():
+					alive_mobs += 1
+		lines.append("  • %s  | Peers (%d): %s  | Mobs: %d" % [inst.key, inst.peers.size(), str(inst.peers), alive_mobs])
 	return "\n".join(lines)

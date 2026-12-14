@@ -33,15 +33,15 @@ func _populate_layout(force: bool) -> void:
 	_solid_layer.clear()
 	_one_way_layer.clear()
 
-	# Ground floor spanning Central Safe Zone (x = -18..-1) and Combat Wing (x = 0..38).
-	for x: int in range(-18, 39):
+	# Ground floor spanning Central Safe Zone (x = -18..-1) and Combat Wing (x = 0..52).
+	for x: int in range(-18, 53):
 		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, TILE_SOLID)
 		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_SOLID)
 
 	# Hard left and right boundary walls.
 	for y: int in range(-13, 2):
 		_solid_layer.set_cell(Vector2i(-18, y), SOURCE_ID, TILE_SOLID)
-		_solid_layer.set_cell(Vector2i(38, y), SOURCE_ID, TILE_SOLID)
+		_solid_layer.set_cell(Vector2i(52, y), SOURCE_ID, TILE_SOLID)
 
 	# Combat Wing features (right of phase_threshold_x = 0):
 	# Low-ceiling crouch tunnel (32px opening above ground).
@@ -54,19 +54,19 @@ func _populate_layout(force: bool) -> void:
 			_solid_layer.set_cell(Vector2i(x, y), SOURCE_ID, TILE_SOLID)
 
 	# Tier 1 one-way platforms (y = -3 -> top at y = -96).
-	for x: int in range(14, 27):
+	for x: int in range(18, 32):
 		_one_way_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_ONE_WAY)
-	for x: int in range(29, 35):
+	for x: int in range(36, 44):
 		_one_way_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_ONE_WAY)
 
-	# Tier 2 one-way platform (y = -6 -> top at y = -192; ladder at x = 20 tops out here).
-	for x: int in range(16, 26):
+	# Tier 2 one-way platform (y = -6 -> top at y = -192; ladder at x = 24 tops out here).
+	for x: int in range(20, 30):
 		_one_way_layer.set_cell(Vector2i(x, -6), SOURCE_ID, TILE_ONE_WAY)
 
 	# One-way ledge-mantle test (y = -7 -> top at y = -224; 4 tiles above Tier 1 Right).
-	for x: int in range(31, 37):
+	for x: int in range(39, 46):
 		_one_way_layer.set_cell(Vector2i(x, -7), SOURCE_ID, TILE_ONE_WAY)
 
 	# Tier 3 one-way platform (y = -9 -> top at y = -288; stacked for S drop-through chains).
-	for x: int in range(17, 28):
+	for x: int in range(21, 32):
 		_one_way_layer.set_cell(Vector2i(x, -9), SOURCE_ID, TILE_ONE_WAY)

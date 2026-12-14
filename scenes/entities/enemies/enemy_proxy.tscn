@@ -1,0 +1,54 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/enemies/enemy_proxy.gd" id="1_enemy_proxy"]
+
+[node name="EnemyProxy" type="Node2D"]
+script = ExtResource("1_enemy_proxy")
+
+[node name="TelegraphBar" type="ColorRect" parent="."]
+visible = false
+offset_left = 16.0
+offset_top = -12.0
+offset_right = 140.0
+offset_bottom = -2.0
+mouse_filter = 2
+color = Color(0.98, 0.45, 0.16, 0.7)
+
+[node name="BodyRect" type="ColorRect" parent="."]
+offset_left = -16.0
+offset_top = -22.0
+offset_right = 16.0
+offset_bottom = 0.0
+mouse_filter = 2
+color = Color(0.48, 0.28, 0.58, 1)
+
+[node name="FacingMarker" type="Polygon2D" parent="."]
+position = Vector2(0, -12)
+color = Color(0.95, 0.92, 0.9, 1)
+polygon = PackedVector2Array(6, -4, 14, 0, 6, 4)
+
+[node name="HpBg" type="ColorRect" parent="."]
+offset_left = -20.0
+offset_top = -32.0
+offset_right = 20.0
+offset_bottom = -27.0
+mouse_filter = 2
+color = Color(0.1, 0.1, 0.12, 0.9)
+
+[node name="HpFill" type="ColorRect" parent="."]
+offset_left = -19.0
+offset_top = -31.0
+offset_right = 19.0
+offset_bottom = -28.0
+mouse_filter = 2
+color = Color(0.9, 0.26, 0.28, 1)
+
+[node name="StateLabel" type="Label" parent="."]
+visible = false
+offset_left = -48.0
+offset_top = -50.0
+offset_right = 48.0
+offset_bottom = -34.0
+theme_override_font_sizes/font_size = 11
+text = "!"
+horizontal_alignment = 1

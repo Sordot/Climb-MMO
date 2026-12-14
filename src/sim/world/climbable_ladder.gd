@@ -54,12 +54,14 @@ func _apply_dimensions() -> void:
 
 	var left_rail: ColorRect = ColorRect.new()
 	left_rail.color = rail_color
+	left_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left_rail.position = Vector2(-width_px * 0.5 + 3.0, -height_px)
 	left_rail.size = Vector2(rail_width, height_px)
 	_visuals.add_child(left_rail)
 
 	var right_rail: ColorRect = ColorRect.new()
 	right_rail.color = rail_color
+	right_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right_rail.position = Vector2(width_px * 0.5 - 3.0 - rail_width, -height_px)
 	right_rail.size = Vector2(rail_width, height_px)
 	_visuals.add_child(right_rail)
@@ -68,6 +70,7 @@ func _apply_dimensions() -> void:
 	while rung_y > -height_px:
 		var rung: ColorRect = ColorRect.new()
 		rung.color = rung_color
+		rung.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rung.position = Vector2(-width_px * 0.5 + 5.0, rung_y - 2.0)
 		rung.size = Vector2(width_px - 10.0, 4.0)
 		_visuals.add_child(rung)

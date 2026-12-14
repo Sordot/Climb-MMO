@@ -1,0 +1,465 @@
+class_name CombatZoneRuntime
+extends RefCounted
+## Authoritative server-side combat simulation scoped to ONE isolated (floor_id, layer_id) SubViewport.
+## Manages wing-only enemy spawns, player skill execution, projectiles, bump damage,
+## Arcane Blink terrain/bounds clamping, and scoped combat VFX/floating-text events.
+
+const ENEMY_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/enemy_body.tscn")
+const LAYER_WORLD_SOLID_MASK: int = 1
+const BLINK_CLEARANCE_SIZE: Vector2 = Vector2(22.0, 44.0)
+
+var floor_node: FloorBase = null
+var layer_id: String = "hub"
+var enemies: Array[EnemyController] = []
+var projectiles: Array[ProjectileBody] = []
+var pending_events: Array = []
+
+var _next_mob_uid: int = 1
+var _next_proj_uid: int = 1
+var _ladders: Array[ClimbableLadder] = []
+
+
+func setup(floor_scene: FloorBase, zone_layer_id: String) -> void:
+	floor_node = floor_scene
+	layer_id = zone_layer_id
+	_ladders = floor_node.get_ladders()
+
+	# Strictly keep Central Safe Zone (hub) enemy-free; spawn camps only in Combat Wing layers.
+	if layer_id != "hub":
+		_spawn_wing_camps()
+
+
+func _spawn_wing_camps() -> void:
+	var markers: Array[MobSpawnMarker] = floor_node.get_mob_spawn_markers()
+	var container: Node2D = floor_node.get_entities_container()
+	for marker: MobSpawnMarker in markers:
+		if marker.mob_config == null:
+			continue
+		var enemy: EnemyController = ENEMY_BODY_SCENE.instantiate() as EnemyController
+		var uid: int = _next_mob_uid
+		_next_mob_uid += 1
+		enemy.name = "Enemy_%s_%d" % [marker.mob_config.mob_id, uid]
+		container.add_child(enemy)
+		enemy.configure(uid, marker.mob_config, marker.global_position)
+		enemies.append(enemy)
+
+
+func execute_player_skill(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	skill: SkillConfig,
+	aim_dir: Vector2
+) -> void:
+	var resolved: Dictionary = combat_state.resolve_skill_stats(skill)
+	var damage: float = float(resolved["damage"])
+	var stagger: float = float(resolved["stagger"])
+	var knockback: Vector2 = resolved["knockback"] as Vector2
+	var dir_x: int = 1 if aim_dir.x >= 0.0 else -1
+	if absf(aim_dir.x) < 0.05:
+		dir_x = player.facing
+
+	match skill.delivery_type:
+		SkillConfig.DeliveryType.SELF_BUFF_BLOCK:
+			combat_state.activate_shield_block(skill, dir_x)
+			_queue_event("block_start", player.global_position + Vector2(float(dir_x) * 16.0, -24.0), skill.tint_color, float(dir_x), skill.active_duration)
+
+		SkillConfig.DeliveryType.MELEE_ARC:
+			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+
+		SkillConfig.DeliveryType.DASH_MELEE:
+			var impulse: Vector2 = Vector2(float(dir_x) * skill.dash_impulse.x, skill.dash_impulse.y)
+			player.apply_combat_impulse(impulse, true)
+			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+
+		SkillConfig.DeliveryType.PROJECTILE:
+			var origin: Vector2 = player.global_position + Vector2(0.0, -26.0) + aim_dir.normalized() * 14.0
+			_spawn_player_projectile(peer_id, origin, aim_dir.normalized(), skill, damage, knockback, stagger)
+
+		SkillConfig.DeliveryType.TELEPORT_BLINK:
+			_execute_arcane_blink(player, aim_dir, skill)
+
+		SkillConfig.DeliveryType.GROUND_AOE:
+			_execute_ground_aoe(peer_id, player, combat_state, skill, damage, knockback, stagger)
+
+
+func _execute_melee_box(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	skill: SkillConfig,
+	dir_x: int,
+	damage: float,
+	knockback: Vector2,
+	stagger: float
+) -> void:
+	var center: Vector2 = player.global_position + Vector2(float(dir_x) * skill.hitbox_offset.x, skill.hitbox_offset.y)
+	var hit_rect: Rect2 = Rect2(center - skill.hitbox_size * 0.5, skill.hitbox_size)
+	_queue_event("melee_arc", center, skill.tint_color, skill.hitbox_size.x, skill.hitbox_size.y)
+
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive():
+			continue
+		if hit_rect.intersects(enemy.get_world_aabb()):
+			_apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration)
+
+
+func _execute_ground_aoe(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	skill: SkillConfig,
+	damage: float,
+	knockback: Vector2,
+	stagger: float
+) -> void:
+	var center: Vector2 = player.global_position + Vector2(0.0, -24.0)
+	_queue_event("aoe_ring", center, skill.tint_color, skill.aoe_radius, 0.28)
+
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive():
+			continue
+		var enemy_center: Vector2 = enemy.get_world_aabb().get_center()
+		if center.distance_to(enemy_center) <= skill.aoe_radius + 16.0:
+			_apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration)
+
+
+func _execute_arcane_blink(player: PlayerController, aim_dir: Vector2, skill: SkillConfig) -> void:
+	var start_pos: Vector2 = player.global_position
+	var dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector2(float(player.facing), 0.0)
+	var bounds: Vector2 = floor_node.get_horizontal_bounds()
+	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+
+	var shape: RectangleShape2D = RectangleShape2D.new()
+	shape.size = BLINK_CLEARANCE_SIZE
+	var params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	params.shape = shape
+	params.collision_mask = LAYER_WORLD_SOLID_MASK
+	params.exclude = [player.get_rid()]
+
+	var steps: int = 10
+	var best_pos: Vector2 = start_pos
+	for i: int in range(1, steps + 1):
+		var frac: float = float(i) / float(steps)
+		var candidate: Vector2 = start_pos + dir * (skill.blink_distance * frac)
+		candidate.x = clampf(candidate.x, bounds.x, bounds.y)
+		candidate.y = clampf(candidate.y, -420.0, 0.0)
+		params.transform = Transform2D(0.0, candidate + Vector2(0.0, -24.0))
+		var hits: Array[Dictionary] = space_state.intersect_shape(params, 1)
+		if hits.is_empty():
+			best_pos = candidate
+		else:
+			break
+
+	player.apply_combat_teleport(best_pos)
+	_queue_event("blink_flash", start_pos + Vector2(0.0, -24.0), skill.tint_color, 18.0, 0.22)
+	_queue_event("blink_flash", best_pos + Vector2(0.0, -24.0), skill.tint_color, 22.0, 0.26)
+
+
+func _spawn_player_projectile(
+	peer_id: int,
+	origin: Vector2,
+	dir: Vector2,
+	skill: SkillConfig,
+	damage: float,
+	knockback: Vector2,
+	stagger: float
+) -> void:
+	var proj: ProjectileBody = ProjectileBody.new()
+	proj.proj_uid = _next_proj_uid
+	_next_proj_uid += 1
+	proj.owner_peer_id = peer_id
+	proj.is_enemy = false
+	proj.is_ground_wave = false
+	proj.position = origin
+	proj.velocity = dir * skill.projectile_speed
+	proj.radius = skill.projectile_radius
+	proj.hitbox_half_size = Vector2(skill.projectile_radius, skill.projectile_radius)
+	proj.max_travel = skill.projectile_range
+	proj.damage = damage
+	proj.knockback = knockback
+	proj.stagger_duration = stagger
+	proj.splash_radius = skill.splash_radius
+	proj.tint_color = skill.tint_color
+	projectiles.append(proj)
+
+
+func _spawn_enemy_ground_wave(enemy: EnemyController, origin: Vector2, facing_dir: int) -> void:
+	var proj: ProjectileBody = ProjectileBody.new()
+	proj.proj_uid = _next_proj_uid
+	_next_proj_uid += 1
+	proj.owner_mob_uid = enemy.mob_uid
+	proj.is_enemy = true
+	proj.is_ground_wave = true
+	proj.position = origin
+	proj.velocity = Vector2(float(facing_dir) * enemy.config.attack_speed, 0.0)
+	proj.radius = enemy.config.attack_hitbox_size.y * 0.5
+	proj.hitbox_half_size = enemy.config.attack_hitbox_size * 0.5
+	proj.max_travel = enemy.config.attack_range_travel
+	proj.damage = enemy.config.attack_damage
+	proj.knockback = enemy.config.attack_knockback
+	proj.tint_color = enemy.config.telegraph_color
+	projectiles.append(proj)
+
+
+## Steps all enemies, projectiles, and bump-damage checks inside this SubViewport.
+## Returns Array[int] of peer_ids who dropped to <= 0 HP on this tick.
+func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> Array[int]:
+	var defeated_peers: Array[int] = []
+
+	# 1. Step enemies and handle enemy attack actions.
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy):
+			continue
+		var action: Dictionary = enemy.step_ai(delta, players_by_peer, _ladders)
+		if action.is_empty():
+			continue
+		var action_type: String = str(action.get("type", ""))
+		if action_type == "spawn_ground_shockwave":
+			_spawn_enemy_ground_wave(enemy, action["origin"] as Vector2, int(action["facing"]))
+		elif action_type == "charge_hitbox":
+			var rect: Rect2 = action["rect"] as Rect2
+			var hit_peers: Dictionary = action["hit_peers"] as Dictionary
+			_check_enemy_attack_rect(enemy, rect, hit_peers, players_by_peer, combat_states_by_peer, defeated_peers)
+
+	# 2. Step projectiles & ground shockwaves.
+	_step_projectiles(delta, players_by_peer, combat_states_by_peer, defeated_peers)
+
+	# 3. Light bump contact damage with per-mob grace timers.
+	_step_bump_damage(players_by_peer, combat_states_by_peer, defeated_peers)
+
+	return defeated_peers
+
+
+func _check_enemy_attack_rect(
+	enemy: EnemyController,
+	rect: Rect2,
+	hit_peers: Dictionary,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int]
+) -> void:
+	for peer_val: Variant in players_by_peer.keys():
+		var peer_id: int = int(peer_val)
+		if hit_peers.has(peer_id):
+			continue
+		var player: PlayerController = players_by_peer[peer_id] as PlayerController
+		var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+		if not is_instance_valid(player) or cstate == null:
+			continue
+		if rect.intersects(_get_player_aabb(player)):
+			hit_peers[peer_id] = true
+			_apply_enemy_hit_to_player(
+				peer_id,
+				player,
+				cstate,
+				enemy.config.attack_damage,
+				enemy.global_position,
+				enemy.config.attack_knockback,
+				defeated_peers
+			)
+
+
+func _step_projectiles(
+	delta: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int]
+) -> void:
+	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+	var alive_list: Array[ProjectileBody] = []
+
+	for proj: ProjectileBody in projectiles:
+		if not proj.alive:
+			continue
+
+		var step_vec: Vector2 = proj.velocity * delta
+		var next_pos: Vector2 = proj.position + step_vec
+
+		# Solid terrain wall collision ray.
+		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(proj.position, next_pos, LAYER_WORLD_SOLID_MASK)
+		var wall_hit: Dictionary = space_state.intersect_ray(ray)
+		if not wall_hit.is_empty():
+			proj.position = wall_hit["position"] as Vector2
+			if not proj.is_enemy and proj.splash_radius > 0.0:
+				_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+			proj.alive = false
+			continue
+
+		proj.position = next_pos
+		proj.traveled += step_vec.length()
+		if proj.traveled >= proj.max_travel:
+			proj.alive = false
+			continue
+
+		var proj_rect: Rect2 = Rect2(proj.position - proj.hitbox_half_size, proj.hitbox_half_size * 2.0)
+
+		if proj.is_enemy:
+			for peer_val: Variant in players_by_peer.keys():
+				var peer_id: int = int(peer_val)
+				if proj.hit_targets.has(peer_id):
+					continue
+				var player: PlayerController = players_by_peer[peer_id] as PlayerController
+				var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+				if not is_instance_valid(player) or cstate == null:
+					continue
+				if proj_rect.intersects(_get_player_aabb(player)):
+					proj.hit_targets[peer_id] = true
+					_apply_enemy_hit_to_player(peer_id, player, cstate, proj.damage, proj.position, proj.knockback, defeated_peers)
+					if not proj.is_ground_wave:
+						proj.alive = false
+						break
+		else:
+			var owner_player: PlayerController = players_by_peer.get(proj.owner_peer_id, null) as PlayerController
+			var owner_cstate: PlayerCombatState = combat_states_by_peer.get(proj.owner_peer_id, null) as PlayerCombatState
+			for enemy: EnemyController in enemies:
+				if not is_instance_valid(enemy) or not enemy.is_alive():
+					continue
+				if proj_rect.intersects(enemy.get_world_aabb()):
+					if proj.splash_radius > 0.0:
+						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+					elif owner_player != null and owner_cstate != null:
+						_apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0)
+					proj.alive = false
+					break
+
+		if proj.alive:
+			alive_list.append(proj)
+
+	projectiles = alive_list
+
+
+func _trigger_projectile_splash(
+	proj: ProjectileBody,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary
+) -> void:
+	_queue_event("aoe_ring", proj.position, proj.tint_color, proj.splash_radius, 0.26)
+	var owner_player: PlayerController = players_by_peer.get(proj.owner_peer_id, null) as PlayerController
+	var owner_cstate: PlayerCombatState = combat_states_by_peer.get(proj.owner_peer_id, null) as PlayerCombatState
+	if owner_player == null or owner_cstate == null:
+		return
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive():
+			continue
+		if proj.position.distance_to(enemy.get_world_aabb().get_center()) <= proj.splash_radius + 14.0:
+			_apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0)
+
+
+func _step_bump_damage(
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int]
+) -> void:
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+			continue
+		if enemy.ai_state == EnemyController.AIState.ATTACK and enemy.config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE:
+			continue
+		var enemy_rect: Rect2 = enemy.get_world_aabb()
+		for peer_val: Variant in players_by_peer.keys():
+			var peer_id: int = int(peer_val)
+			var player: PlayerController = players_by_peer[peer_id] as PlayerController
+			var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+			if not is_instance_valid(player) or cstate == null:
+				continue
+			if not cstate.can_take_bump_from(enemy.mob_uid):
+				continue
+			if enemy_rect.intersects(_get_player_aabb(player)):
+				cstate.mark_bump_grace(enemy.mob_uid, enemy.config.bump_grace_sec)
+				_apply_enemy_hit_to_player(
+					peer_id,
+					player,
+					cstate,
+					enemy.config.bump_damage,
+					enemy.global_position,
+					enemy.config.bump_knockback,
+					defeated_peers
+				)
+
+
+func _apply_player_hit_to_enemy(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	enemy: EnemyController,
+	damage: float,
+	knockback: Vector2,
+	stagger: float,
+	slow_mult: float,
+	slow_sec: float
+) -> void:
+	combat_state.enter_combat()
+	var res: Dictionary = enemy.apply_hit(damage, knockback, stagger, slow_mult, slow_sec, peer_id, player.global_position)
+	var outcome: String = str(res.get("outcome", ""))
+	var text_pos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 12.0)
+
+	if outcome == "evade":
+		_queue_text("EVADE", text_pos, Color(0.85, 0.85, 0.92, 1.0))
+	elif outcome == "hit":
+		_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, Color(1.0, 0.92, 0.42, 1.0))
+		if bool(res.get("staggered", false)):
+			_queue_text("STAGGER!", text_pos + Vector2(0.0, -14.0), Color(1.0, 0.62, 0.22, 1.0))
+		if slow_sec > 0.0 and slow_mult < 1.0:
+			_queue_text("SLOWED", text_pos + Vector2(0.0, -14.0), Color(0.55, 0.92, 1.0, 1.0))
+
+
+func _apply_enemy_hit_to_player(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	raw_damage: float,
+	source_pos: Vector2,
+	raw_knockback: Vector2,
+	defeated_peers: Array[int]
+) -> void:
+	var res: Dictionary = combat_state.apply_incoming_damage(raw_damage, source_pos, player, raw_knockback)
+	var outcome: String = str(res.get("outcome", ""))
+	var text_pos: Vector2 = player.global_position + Vector2(0.0, -56.0)
+
+	if outcome == "dodge":
+		_queue_text("DODGE!", text_pos, Color(0.45, 0.95, 0.88, 1.0))
+	elif outcome == "block":
+		var dmg: int = int(roundf(float(res["damage"])))
+		var label: String = "BLOCKED!" if dmg <= 0 else "BLOCKED (-%d)" % dmg
+		_queue_text(label, text_pos, Color(0.42, 0.82, 1.0, 1.0))
+	elif outcome == "hit":
+		_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, Color(1.0, 0.36, 0.36, 1.0))
+
+	if bool(res.get("died", false)) and not defeated_peers.has(peer_id):
+		defeated_peers.append(peer_id)
+
+
+func export_enemy_packets() -> Array:
+	var packets: Array = []
+	for enemy: EnemyController in enemies:
+		if is_instance_valid(enemy) and enemy.is_alive():
+			packets.append(enemy.export_snapshot().to_packet())
+	return packets
+
+
+func export_projectile_packets() -> Array:
+	var packets: Array = []
+	for proj: ProjectileBody in projectiles:
+		if proj.alive:
+			packets.append(proj.to_snapshot().to_packet())
+	return packets
+
+
+func consume_pending_events() -> Array:
+	var out: Array = pending_events.duplicate()
+	pending_events.clear()
+	return out
+
+
+func _queue_text(text: String, world_pos: Vector2, color: Color) -> void:
+	pending_events.append(["text", world_pos.x, world_pos.y, color.to_rgba32(), text, 0.0])
+
+
+func _queue_event(kind: String, world_pos: Vector2, color: Color, param_a: float, param_b: float) -> void:
+	pending_events.append([kind, world_pos.x, world_pos.y, color.to_rgba32(), param_a, param_b])
+
+
+static func _get_player_aabb(player: PlayerController) -> Rect2:
+	var h: float = 28.0 if player.current_state == PlayerController.MoveState.CROUCH or player.current_state == PlayerController.MoveState.DODGE_ROLL else 48.0
+	return Rect2(player.global_position + Vector2(-12.0, -h), Vector2(24.0, h))

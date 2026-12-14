@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "knight_slash"
+display_name = "Broadsword Slash"
+key_hint = "LMB"
+slot_index = 0
+delivery_type = 0
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 0.55
+windup_duration = 0.0
+active_duration = 0.14
+base_damage = 24.0
+knockback = Vector2(240, -105)
+stagger_duration = 0.15
+hitbox_size = Vector2(60, 22)
+hitbox_offset = Vector2(34, -20)
+tint_color = Color(0.95, 0.88, 0.55, 0.85)

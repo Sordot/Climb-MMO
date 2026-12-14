@@ -23,6 +23,7 @@ offset_left = -26.0
 offset_top = -72.0
 offset_right = 26.0
 offset_bottom = 0.0
+mouse_filter = 2
 color = Color(0.24, 0.72, 0.78, 0.85)
 
 [node name="InnerRect" type="ColorRect" parent="Visuals"]
@@ -30,6 +31,7 @@ offset_left = -18.0
 offset_top = -64.0
 offset_right = 18.0
 offset_bottom = 0.0
+mouse_filter = 2
 color = Color(0.06, 0.18, 0.22, 0.9)
 
 [node name="PromptLabel" type="Label" parent="Visuals"]

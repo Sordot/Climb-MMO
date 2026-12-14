@@ -84,6 +84,7 @@ offset_left = -12.0
 offset_top = -48.0
 offset_right = 12.0
 offset_bottom = 0.0
+mouse_filter = 2
 color = Color(0.82, 0.84, 0.88, 1)
 
 [node name="FacingMarker" type="Polygon2D" parent="Visuals"]
@@ -97,6 +98,7 @@ offset_left = 12.0
 offset_top = -44.0
 offset_right = 18.0
 offset_bottom = -38.0
+mouse_filter = 2
 color = Color(0.32, 0.95, 0.92, 1)
 
 [node name="DodgeCooldownPip" type="ColorRect" parent="Visuals"]
@@ -105,4 +107,14 @@ offset_left = -12.0
 offset_top = -54.0
 offset_right = 12.0
 offset_bottom = -51.0
+mouse_filter = 2
 color = Color(0.96, 0.42, 0.48, 1)
+
+[node name="ShieldBar" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = 13.0
+offset_top = -44.0
+offset_right = 19.0
+offset_bottom = -4.0
+mouse_filter = 2
+color = Color(0.38, 0.82, 1, 0.95)

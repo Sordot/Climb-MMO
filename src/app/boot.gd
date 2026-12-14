@@ -21,6 +21,7 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _server_telemetry_panel: Control = $UILayer/ServerTelemetryMargin
 @onready var _server_telemetry_label: Label = $UILayer/ServerTelemetryMargin/Panel/TelemetryLabel
 @onready var _debug_overlay: DevDebugOverlay = $DevDebugOverlay
+@onready var _combat_hud: CombatHud = $CombatHud
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -39,6 +40,8 @@ func _ready() -> void:
 	_session.client_disconnected.connect(_on_client_disconnected)
 	_session.local_zone_updated.connect(_on_local_zone_updated)
 	_session.local_party_updated.connect(_on_local_party_updated)
+	_session.local_class_updated.connect(_on_local_class_updated)
+	_session.local_combat_snapshot_updated.connect(_on_local_combat_snapshot_updated)
 	_session.server_notice_received.connect(_on_server_notice_received)
 	_session.server_telemetry_updated.connect(_on_server_telemetry_updated)
 
@@ -47,11 +50,14 @@ func _ready() -> void:
 			_ui_layer.queue_free()
 		if is_instance_valid(_debug_overlay):
 			_debug_overlay.queue_free()
+		if is_instance_valid(_combat_hud):
+			_combat_hud.queue_free()
 	else:
 		_host_button.pressed.connect(_on_host_button_pressed)
 		_join_button.pressed.connect(_on_join_button_pressed)
 		_debug_overlay.level_up_requested.connect(_session.request_dev_level_up)
 		_debug_overlay.party_toggle_requested.connect(_session.request_party_toggle)
+		_debug_overlay.class_switch_requested.connect(_session.request_class_switch)
 		_server_telemetry_panel.visible = false
 
 	var args: Dictionary = _parse_cli_args()
@@ -119,6 +125,7 @@ func _launch_server(port: int) -> void:
 		_launcher_panel.visible = false
 		_server_telemetry_panel.visible = true
 		_debug_overlay.visible = false
+		_combat_hud.visible = false
 		DisplayServer.window_set_title("Climb MMO — Authoritative Server (:%d)" % port)
 
 
@@ -156,6 +163,7 @@ func _on_client_connected(peer_id: int) -> void:
 	_launcher_panel.visible = false
 	_server_telemetry_panel.visible = false
 	_debug_overlay.visible = true
+	_combat_hud.visible = true
 	_debug_overlay.set_peer_id(peer_id)
 	DisplayServer.window_set_title("Climb MMO — Client P%d" % peer_id)
 
@@ -164,6 +172,7 @@ func _on_client_disconnected(reason: String) -> void:
 	if _is_headless:
 		return
 	_debug_overlay.visible = false
+	_combat_hud.visible = false
 	_launcher_panel.visible = true
 
 	if _auto_client_mode and _retry_count < CLIENT_MAX_RETRIES:
@@ -183,6 +192,20 @@ func _on_local_zone_updated(floor_id: String, layer_id: String, level: int) -> v
 func _on_local_party_updated(party_id: int, member_ids: Array[int]) -> void:
 	if not _is_headless and is_instance_valid(_debug_overlay):
 		_debug_overlay.set_party_state(party_id, member_ids)
+
+
+func _on_local_class_updated(class_id: String) -> void:
+	if _is_headless:
+		return
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.set_class_id(class_id)
+	if is_instance_valid(_combat_hud):
+		_combat_hud.set_class_config(_session.get_class_config(class_id))
+
+
+func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
+	if not _is_headless and is_instance_valid(_combat_hud):
+		_combat_hud.apply_snapshot(snap)
 
 
 func _on_server_notice_received(message: String, is_error: bool) -> void:

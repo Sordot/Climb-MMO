@@ -32,15 +32,15 @@ func _populate_layout(force: bool) -> void:
 	_solid_layer.clear()
 	_one_way_layer.clear()
 
-	# Ground floor spanning Floor 2 Hub (x = -14..-1) and Wild Wing (x = 0..32).
-	for x: int in range(-14, 33):
+	# Ground floor spanning Floor 2 Hub (x = -14..-1) and Wild Wing (x = 0..42).
+	for x: int in range(-14, 43):
 		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, TILE_SOLID)
 		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_SOLID)
 
 	# Hard boundary walls.
 	for y: int in range(-13, 2):
 		_solid_layer.set_cell(Vector2i(-14, y), SOURCE_ID, TILE_SOLID)
-		_solid_layer.set_cell(Vector2i(32, y), SOURCE_ID, TILE_SOLID)
+		_solid_layer.set_cell(Vector2i(42, y), SOURCE_ID, TILE_SOLID)
 
 	# Wild Wing terrain features:
 	# Raised stone outcrop in the wild wing (2 tiles high -> y = -2..-1).
@@ -51,7 +51,7 @@ func _populate_layout(force: bool) -> void:
 	# Tier 1 staggered one-way ledges (y = -3 -> top at y = -96).
 	for x: int in range(11, 20):
 		_one_way_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_ONE_WAY)
-	for x: int in range(23, 30):
+	for x: int in range(28, 38):
 		_one_way_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_ONE_WAY)
 
 	# Tier 2 one-way bridge (y = -6 -> top at y = -192; ladder at x = 15 tops out here).

@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "wizard_pyroclasm"
+display_name = "Pyroclasm"
+key_hint = "1"
+slot_index = 2
+delivery_type = 3
+aim_mode = 1
+can_use_midair = true
+mana_cost = 26.0
+cooldown = 5.0
+windup_duration = 0.4
+active_duration = 0.12
+base_damage = 58.0
+knockback = Vector2(240, -120)
+stagger_duration = 0.65
+projectile_speed = 460.0
+projectile_range = 480.0
+projectile_radius = 12.0
+splash_radius = 58.0
+tint_color = Color(1.0, 0.46, 0.18, 1.0)

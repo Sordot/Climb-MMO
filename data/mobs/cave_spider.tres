@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "cave_spider"
+display_name = "Cave Spider"
+level = 1
+max_hp = 85.0
+collider_size = Vector2(32, 22)
+patrol_speed = 55.0
+chase_speed = 115.0
+jump_velocity = -520.0
+climb_speed = 120.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 210.0
+leash_range = 520.0
+patrol_radius = 64.0
+evade_unreachable_timeout = 3.0
+respawn_time_sec = 10.0
+bump_damage = 3.0
+bump_knockback = Vector2(160, -90)
+bump_grace_sec = 0.85
+attack_type = 0
+attack_range = 220.0
+attack_windup_sec = 0.61
+attack_active_sec = 0.2
+attack_recovery_sec = 0.85
+attack_cooldown_sec = 3.1
+attack_damage = 18.0
+attack_knockback = Vector2(190, -110)
+attack_speed = 285.0
+attack_hitbox_size = Vector2(26, 14)
+attack_range_travel = 270.0
+body_color = Color(0.48, 0.28, 0.58, 1)
+telegraph_color = Color(0.98, 0.62, 0.16, 1)

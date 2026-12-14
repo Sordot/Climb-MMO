@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "wizard_blink"
+display_name = "Arcane Blink"
+key_hint = "RMB"
+slot_index = 1
+delivery_type = 4
+aim_mode = 1
+can_use_midair = true
+mana_cost = 16.0
+cooldown = 4.0
+windup_duration = 0.0
+active_duration = 0.08
+base_damage = 0.0
+knockback = Vector2(0, 0)
+stagger_duration = 0.0
+blink_distance = 160.0
+tint_color = Color(0.45, 0.92, 1.0, 0.95)

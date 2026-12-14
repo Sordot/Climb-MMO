@@ -50,7 +50,8 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 			snap.facing,
 			snap.dodge_cooldown,
 			DEFAULT_DODGE_COOLDOWN,
-			snap.ledge_opportunity
+			snap.ledge_opportunity,
+			snap.is_blocking
 		)
 
 

@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal level_up_requested
 signal party_toggle_requested
+signal class_switch_requested
 
 const NOTICE_DURATION_SEC: float = 4.5
 
@@ -14,6 +15,7 @@ const NOTICE_DURATION_SEC: float = 4.5
 @onready var _party_label: Label = $Panel/VBox/PartyLabel
 @onready var _level_up_button: Button = $Panel/VBox/Buttons/LevelUpButton
 @onready var _party_toggle_button: Button = $Panel/VBox/Buttons/PartyToggleButton
+@onready var _class_switch_button: Button = $Panel/VBox/ClassSwitchButton
 @onready var _notice_label: Label = $NoticeLabel
 
 var _notice_timer: float = 0.0
@@ -27,8 +29,10 @@ func _ready() -> void:
 
 	_level_up_button.focus_mode = Control.FOCUS_NONE
 	_party_toggle_button.focus_mode = Control.FOCUS_NONE
+	_class_switch_button.focus_mode = Control.FOCUS_NONE
 	_level_up_button.pressed.connect(_on_level_up_pressed)
 	_party_toggle_button.pressed.connect(_on_party_toggle_pressed)
+	_class_switch_button.pressed.connect(_on_class_switch_pressed)
 	_notice_label.visible = false
 	visible = false
 
@@ -71,6 +75,12 @@ func show_notice(message: String, is_error: bool) -> void:
 	_notice_timer = NOTICE_DURATION_SEC
 
 
+func set_class_id(class_id: String) -> void:
+	if _class_switch_button != null:
+		var next_name: String = "Wizard" if class_id == "knight" else "Knight"
+		_class_switch_button.text = "Switch Class (%s -> %s)" % [class_id.capitalize(), next_name]
+
+
 func _on_level_up_pressed() -> void:
 	_level_up_button.release_focus()
 	level_up_requested.emit()
@@ -79,3 +89,8 @@ func _on_level_up_pressed() -> void:
 func _on_party_toggle_pressed() -> void:
 	_party_toggle_button.release_focus()
 	party_toggle_requested.emit()
+
+
+func _on_class_switch_pressed() -> void:
+	_class_switch_button.release_focus()
+	class_switch_requested.emit()

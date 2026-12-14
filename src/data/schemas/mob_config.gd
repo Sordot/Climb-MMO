@@ -1,0 +1,51 @@
+class_name MobConfig
+extends Resource
+## Data-driven enemy definition (Phase 0 / Slice 0.3: Cave Spider & Tunnel Boar).
+
+enum MobAttackType {
+	LOW_GROUND_SHOCKWAVE,
+	TELEGRAPHED_CHARGE,
+}
+
+@export var mob_id: String = "cave_spider"
+@export var display_name: String = "Cave Spider"
+@export var level: int = 1
+@export var max_hp: float = 85.0
+
+@export_group("Physics & Body")
+@export var collider_size: Vector2 = Vector2(32.0, 22.0)
+@export var patrol_speed: float = 55.0
+@export var chase_speed: float = 115.0
+@export var jump_velocity: float = -520.0
+@export var climb_speed: float = 115.0
+@export var gravity: float = 1350.0
+@export var max_fall_speed: float = 650.0
+
+@export_group("Aggro, Anti-Cheese & Respawn")
+@export var aggro_range: float = 280.0
+@export var leash_range: float = 520.0
+@export var patrol_radius: float = 96.0
+@export var evade_unreachable_timeout: float = 3.0
+@export var respawn_time_sec: float = 10.0
+
+@export_group("Contact Bump Damage")
+@export var bump_damage: float = 6.0
+@export var bump_knockback: Vector2 = Vector2(160.0, -90.0)
+@export var bump_grace_sec: float = 0.85
+
+@export_group("Primary Telegraphed Attack")
+@export var attack_type: MobAttackType = MobAttackType.LOW_GROUND_SHOCKWAVE
+@export var attack_range: float = 210.0
+@export var attack_windup_sec: float = 0.55
+@export var attack_active_sec: float = 0.25
+@export var attack_recovery_sec: float = 0.45
+@export var attack_cooldown_sec: float = 2.0
+@export var attack_damage: float = 18.0
+@export var attack_knockback: Vector2 = Vector2(200.0, -110.0)
+@export var attack_speed: float = 290.0
+@export var attack_hitbox_size: Vector2 = Vector2(26.0, 14.0)
+@export var attack_range_travel: float = 260.0
+
+@export_group("Greybox Visuals")
+@export var body_color: Color = Color(0.45, 0.28, 0.54, 1.0)
+@export var telegraph_color: Color = Color(0.98, 0.58, 0.16, 1.0)

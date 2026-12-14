@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://c7cxwe15myetd" path="res://src/app/boot.gd" id="1_boot"]
 [ext_resource type="Script" uid="uid://cv1koqleg6eu8" path="res://src/net/network_session.gd" id="2_session"]
 [ext_resource type="PackedScene" path="res://scenes/ui/dev_debug_overlay.tscn" id="3_overlay"]
+[ext_resource type="PackedScene" path="res://scenes/ui/combat_hud.tscn" id="4_combat_hud"]
 
 [node name="Boot" type="Node" unique_id=1237600501]
 script = ExtResource("1_boot")
@@ -31,7 +32,7 @@ theme_override_constants/separation = 10
 [node name="TitleLabel" type="Label" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=48950758]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
-text = "Climb MMO — Slice 0.2 Dev Launcher"
+text = "Climb MMO — Phase 0 Dev Launcher"
 horizontal_alignment = 1
 
 [node name="AddressRow" type="HBoxContainer" parent="UILayer/LauncherCenter/Panel/VBox" unique_id=115904108]
@@ -97,3 +98,5 @@ theme_override_font_sizes/font_size = 14
 text = "Starting server..."
 
 [node name="DevDebugOverlay" parent="." unique_id=459600705 instance=ExtResource("3_overlay")]
+
+[node name="CombatHud" parent="." unique_id=1351634740 instance=ExtResource("4_combat_hud")]

@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "tunnel_boar"
+display_name = "Tunnel Boar"
+level = 2
+max_hp = 110.0
+collider_size = Vector2(36, 28)
+patrol_speed = 50.0
+chase_speed = 105.0
+jump_velocity = -520.0
+climb_speed = 105.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 217.5
+leash_range = 520.0
+patrol_radius = 64.0
+evade_unreachable_timeout = 3.0
+respawn_time_sec = 10.0
+bump_damage = 4.0
+bump_knockback = Vector2(190, -100)
+bump_grace_sec = 0.85
+attack_type = 1
+attack_range = 230.0
+attack_windup_sec = 0.77
+attack_active_sec = 0.55
+attack_recovery_sec = 0.95
+attack_cooldown_sec = 3.6
+attack_damage = 28.0
+attack_knockback = Vector2(320, -140)
+attack_speed = 360.0
+attack_hitbox_size = Vector2(40, 30)
+attack_range_travel = 240.0
+body_color = Color(0.58, 0.34, 0.24, 1)
+telegraph_color = Color(0.98, 0.24, 0.24, 1)

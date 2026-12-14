@@ -31,10 +31,11 @@ signal ledge_opportunity_changed(available: bool)
 @export var config: MovementConfig
 ## When true, samples local keyboard input each physics tick. Disable when driven by networking.
 @export var use_local_input: bool = true
-## Debug toggle to verify that out-of-combat auto-run is suppressed while in combat.
-@export var debug_in_combat: bool = false
+## Server-authoritative combat state (suppresses 2s out-of-combat Auto-Run).
+@export var in_combat: bool = false
 
 var peer_id: int = 0
+var displacement_epoch: int = 0
 var current_state: MoveState = MoveState.IDLE
 var facing: int = 1
 var is_auto_running: bool = false
@@ -189,7 +190,7 @@ func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
 	var pre_move_x: float = global_position.x
 	move_and_slide()
 
-	if is_on_floor() and not crouching and absf(frame.move_axis) > 0.1 and not debug_in_combat:
+	if is_on_floor() and not crouching and absf(frame.move_axis) > 0.1 and not in_combat:
 		_auto_run_distance += absf(global_position.x - pre_move_x)
 
 	if is_on_floor():
@@ -222,10 +223,11 @@ func force_sync_sensors() -> void:
 		_solid_floor_cast.force_shapecast_update()
 
 
-func export_snapshot(ack_seq: int, level: int = 1) -> PlayerSnapshot:
+func export_snapshot(ack_seq: int, level: int = 1, combat_state: PlayerCombatState = null) -> PlayerSnapshot:
 	var snap: PlayerSnapshot = PlayerSnapshot.new()
 	snap.peer_id = peer_id
 	snap.ack_seq = ack_seq
+	snap.displacement_epoch = displacement_epoch
 	snap.position = global_position
 	snap.velocity = velocity
 	snap.state = int(current_state)
@@ -242,10 +244,24 @@ func export_snapshot(ack_seq: int, level: int = 1) -> PlayerSnapshot:
 	snap.crouched = _is_crouch_collider_active
 	snap.ledge_opportunity = ledge_opportunity_active
 	snap.level = level
+	if combat_state != null:
+		snap.class_id = combat_state.class_config.class_id if combat_state.class_config != null else "knight"
+		snap.hp = combat_state.hp
+		snap.max_hp = combat_state.max_hp
+		snap.mana = combat_state.mana
+		snap.max_mana = combat_state.max_mana
+		snap.in_combat = combat_state.is_in_combat()
+		snap.is_blocking = combat_state.is_blocking()
+		snap.cast_progress = combat_state.get_cast_progress()
+		snap.skill_cooldowns = combat_state.get_cooldowns_packet()
+	else:
+		snap.in_combat = in_combat
 	return snap
 
 
 func apply_authoritative_state(snap: PlayerSnapshot) -> void:
+	displacement_epoch = snap.displacement_epoch
+	in_combat = snap.in_combat
 	global_position = snap.position
 	velocity = snap.velocity
 
@@ -288,10 +304,46 @@ func apply_authoritative_state(snap: PlayerSnapshot) -> void:
 	force_sync_sensors()
 
 
+func apply_combat_impulse(impulse: Vector2, bump_epoch: bool = true) -> void:
+	if current_state == MoveState.CLIMB:
+		_exit_ladder()
+	elif current_state == MoveState.MANTLE:
+		_set_state(MoveState.FALL)
+	_reset_auto_run()
+	velocity = impulse
+	if bump_epoch:
+		displacement_epoch += 1
+	force_sync_sensors()
+
+
+func apply_combat_teleport(new_feet_pos: Vector2) -> void:
+	if current_state == MoveState.CLIMB:
+		_exit_ladder()
+	elif current_state == MoveState.MANTLE or current_state == MoveState.DODGE_ROLL:
+		is_dodge_invulnerable = false
+		_dodge_timer = 0.0
+		_set_crouch_collider(false)
+	_reset_auto_run()
+	global_position = new_feet_pos
+	velocity = Vector2(velocity.x * 0.35, minf(velocity.y, 0.0))
+	displacement_epoch += 1
+	_set_state(MoveState.FALL if not is_on_floor() else MoveState.IDLE)
+	force_sync_sensors()
+
+
+func set_facing_direct(new_facing: int) -> void:
+	var dir: int = 1 if new_facing >= 0 else -1
+	if dir != facing:
+		facing = dir
+		_sync_ledge_rays()
+		facing_changed.emit(facing)
+
+
 ## Resets transient traversal state cleanly when transferring between discrete floors.
 func reset_for_zone_transfer(new_pos: Vector2) -> void:
 	global_position = new_pos
 	velocity = Vector2.ZERO
+	displacement_epoch += 1
 	_reset_auto_run()
 	_coyote_timer = 0.0
 	_jump_buffer_timer = 0.0
@@ -601,7 +653,7 @@ func _start_drop_through() -> void:
 
 
 func _update_auto_run(move_axis: float, crouching: bool, delta: float) -> void:
-	if debug_in_combat or crouching or absf(move_axis) < 0.1:
+	if in_combat or crouching or absf(move_axis) < 0.1:
 		_reset_auto_run()
 		return
 
@@ -629,7 +681,7 @@ func _reset_auto_run() -> void:
 func _get_target_horizontal_speed(crouching: bool) -> float:
 	if crouching:
 		return config.crouch_speed
-	if is_auto_running and not debug_in_combat:
+	if is_auto_running and not in_combat:
 		return config.run_speed
 	return config.walk_speed
 

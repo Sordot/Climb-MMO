@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
+[ext_resource type="Resource" path="res://data/configs/human_movement_config.tres" id="3_move"]
+[ext_resource type="Resource" path="res://data/skills/wizard_arcane_bolt.tres" id="4_bolt"]
+[ext_resource type="Resource" path="res://data/skills/wizard_blink.tres" id="5_blink"]
+[ext_resource type="Resource" path="res://data/skills/wizard_pyroclasm.tres" id="6_pyro"]
+[ext_resource type="Resource" path="res://data/skills/wizard_frost_nova.tres" id="7_nova"]
+
+[resource]
+script = ExtResource("1_class")
+class_id = "wizard"
+display_name = "Wizard"
+uses_mana = true
+base_max_hp = 100.0
+hp_per_level = 10.0
+base_max_mana = 100.0
+mana_per_level = 12.0
+combat_timeout_sec = 5.0
+ooc_hp_regen_per_sec = 14.0
+ooc_mana_regen_per_sec = 20.0
+in_combat_mana_regen_per_sec = 1.5
+movement_config = ExtResource("3_move")
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_bolt"), ExtResource("5_blink"), ExtResource("6_pyro"), ExtResource("7_nova")])
+accent_color = Color(0.48, 0.72, 1.0, 1)

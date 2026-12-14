@@ -1,0 +1,55 @@
+class_name SkillConfig
+extends Resource
+## Data-driven skill definition (Phase 0 / Slice 0.3).
+## Base values live here; future talent trees modify resolved stats cleanly via PlayerCombatState.
+
+enum DeliveryType {
+	MELEE_ARC,
+	SELF_BUFF_BLOCK,
+	DASH_MELEE,
+	PROJECTILE,
+	TELEPORT_BLINK,
+	GROUND_AOE,
+}
+
+enum AimMode {
+	FACING_OR_CURSOR_X,
+	CURSOR_DIRECTION,
+}
+
+@export var skill_id: String = ""
+@export var display_name: String = ""
+@export var key_hint: String = "LMB"
+@export var slot_index: int = 0
+@export var delivery_type: DeliveryType = DeliveryType.MELEE_ARC
+@export var aim_mode: AimMode = AimMode.FACING_OR_CURSOR_X
+@export var can_use_midair: bool = true
+
+@export_group("Costs & Timing")
+@export var mana_cost: float = 0.0
+@export var cooldown: float = 0.5
+## Brief cast/windup time before effect executes (player stays mobile while casting).
+@export var windup_duration: float = 0.0
+@export var active_duration: float = 0.14
+
+@export_group("Damage & Control")
+@export var base_damage: float = 20.0
+@export var knockback: Vector2 = Vector2(140.0, -70.0)
+@export var stagger_duration: float = 0.0
+@export var slow_multiplier: float = 1.0
+@export var slow_duration: float = 0.0
+
+@export_group("Geometry & Delivery")
+@export var hitbox_size: Vector2 = Vector2(52.0, 44.0)
+@export var hitbox_offset: Vector2 = Vector2(30.0, -24.0)
+@export var projectile_speed: float = 480.0
+@export var projectile_range: float = 420.0
+@export var projectile_radius: float = 7.0
+@export var splash_radius: float = 0.0
+@export var blink_distance: float = 160.0
+@export var dash_impulse: Vector2 = Vector2(420.0, -40.0)
+@export var aoe_radius: float = 96.0
+@export var block_damage_reduction: float = 0.90
+
+@export_group("Greybox Visuals")
+@export var tint_color: Color = Color(0.95, 0.85, 0.45, 0.85)

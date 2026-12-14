@@ -23,10 +23,12 @@ const RECONCILE_DECAY_SPEED: float = 18.0
 @onready var _facing_marker: Polygon2D = $FacingMarker
 @onready var _ledge_indicator: ColorRect = $LedgeIndicator
 @onready var _dodge_cd_pip: ColorRect = $DodgeCooldownPip
+@onready var _shield_bar: ColorRect = get_node_or_null("ShieldBar") as ColorRect
 
 var _controller: PlayerController = null
 var _reconcile_offset: Vector2 = Vector2.ZERO
 var _remote_tint: Color = Color.WHITE
+var _facing: int = 1
 
 
 func _ready() -> void:
@@ -49,6 +51,8 @@ func _ready() -> void:
 		_ledge_indicator.visible = false
 	if _dodge_cd_pip != null:
 		_dodge_cd_pip.visible = false
+	if _shield_bar != null:
+		_shield_bar.visible = false
 
 
 func _process(delta: float) -> void:
@@ -73,13 +77,20 @@ func set_remote_tint(tint: Color) -> void:
 		_body_rect.modulate = _remote_tint
 
 
+func set_blocking_visual(blocking: bool) -> void:
+	if _shield_bar != null and DisplayServer.get_name() != "headless":
+		_shield_bar.visible = blocking
+		_shield_bar.position.x = 13.0 if _facing >= 0 else -19.0
+
+
 ## Drives visuals directly from replicated snapshot data (used by RemotePlayerProxy).
 func apply_external_state(
 	state: PlayerController.MoveState,
 	direction: int,
 	dodge_cd: float,
 	dodge_total: float,
-	ledge_opp: bool
+	ledge_opp: bool,
+	blocking: bool = false
 ) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -87,6 +98,7 @@ func apply_external_state(
 	_apply_facing(direction)
 	_on_dodge_cooldown_changed(dodge_cd, dodge_total)
 	_on_ledge_opportunity_changed(ledge_opp)
+	set_blocking_visual(blocking)
 
 
 func _on_state_changed(_previous_state: PlayerController.MoveState, new_state: PlayerController.MoveState) -> void:
@@ -112,10 +124,13 @@ func _on_ledge_opportunity_changed(available: bool) -> void:
 
 
 func _apply_facing(direction: int) -> void:
+	_facing = 1 if direction >= 0 else -1
 	if _facing_marker != null:
-		_facing_marker.scale.x = float(direction)
+		_facing_marker.scale.x = float(_facing)
 	if _ledge_indicator != null:
-		_ledge_indicator.position.x = 12.0 if direction > 0 else -18.0
+		_ledge_indicator.position.x = 12.0 if _facing > 0 else -18.0
+	if _shield_bar != null:
+		_shield_bar.position.x = 13.0 if _facing > 0 else -19.0
 
 
 func _apply_state_visual(state: PlayerController.MoveState) -> void:

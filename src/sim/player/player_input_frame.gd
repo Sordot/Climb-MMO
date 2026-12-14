@@ -1,7 +1,7 @@
 class_name PlayerInputFrame
 extends RefCounted
-## Pure per-tick player input intent sampled on the client and fed into PlayerController.
-## Includes sequence numbering and compact bitmask serialization for ENet transport.
+## Pure per-tick player input intent sampled on the client and fed into PlayerController
+## and server CombatZoneRuntime. Includes compact bitmask + aim serialization for ENet.
 
 const FLAG_CLIMB_UP: int = 1 << 0
 const FLAG_DROP_HELD: int = 1 << 1
@@ -22,9 +22,15 @@ var jump_just_pressed: bool = false
 var jump_just_released: bool = false
 var crouch_held: bool = false
 var dodge_just_pressed: bool = false
+var skill_slot_pressed: int = -1
+var aim_dir: Vector2 = Vector2.RIGHT
 
 
-static func sample_local(sequence_number: int = 0) -> PlayerInputFrame:
+static func sample_local(
+	sequence_number: int = 0,
+	aim_direction: Vector2 = Vector2.RIGHT,
+	allow_mouse_skills: bool = true
+) -> PlayerInputFrame:
 	var frame: PlayerInputFrame = PlayerInputFrame.new()
 	frame.seq = sequence_number
 	frame.move_axis = Input.get_axis(&"move_left", &"move_right")
@@ -36,6 +42,16 @@ static func sample_local(sequence_number: int = 0) -> PlayerInputFrame:
 	frame.jump_just_released = Input.is_action_just_released(&"jump")
 	frame.crouch_held = Input.is_action_pressed(&"crouch")
 	frame.dodge_just_pressed = Input.is_action_just_pressed(&"dodge_roll")
+	frame.aim_dir = aim_direction.normalized() if aim_direction.length_squared() > 0.0001 else Vector2.RIGHT
+
+	if allow_mouse_skills and Input.is_action_just_pressed(&"skill_primary"):
+		frame.skill_slot_pressed = 0
+	elif allow_mouse_skills and Input.is_action_just_pressed(&"skill_secondary"):
+		frame.skill_slot_pressed = 1
+	elif Input.is_action_just_pressed(&"skill_1"):
+		frame.skill_slot_pressed = 2
+	elif Input.is_action_just_pressed(&"skill_2"):
+		frame.skill_slot_pressed = 3
 	return frame
 
 
@@ -58,8 +74,10 @@ func to_packet() -> Array:
 	if dodge_just_pressed:
 		flags |= FLAG_DODGE_JUST_PRESSED
 
-	var quantized_move: int = clampi(int(roundf(move_axis * 100.0)), -100, 100)
-	return [seq, quantized_move, flags]
+	var q_move: int = clampi(int(roundf(move_axis * 100.0)), -100, 100)
+	var q_aim_x: int = clampi(int(roundf(aim_dir.x * 1000.0)), -1000, 1000)
+	var q_aim_y: int = clampi(int(roundf(aim_dir.y * 1000.0)), -1000, 1000)
+	return [seq, q_move, flags, skill_slot_pressed, q_aim_x, q_aim_y]
 
 
 static func from_packet(data: Array) -> PlayerInputFrame:
@@ -77,10 +95,15 @@ static func from_packet(data: Array) -> PlayerInputFrame:
 	frame.jump_just_released = (flags & FLAG_JUMP_JUST_RELEASED) != 0
 	frame.crouch_held = (flags & FLAG_CROUCH_HELD) != 0
 	frame.dodge_just_pressed = (flags & FLAG_DODGE_JUST_PRESSED) != 0
+	if data.size() >= 6:
+		frame.skill_slot_pressed = int(data[3])
+		var ax: float = float(int(data[4])) / 1000.0
+		var ay: float = float(int(data[5])) / 1000.0
+		var v: Vector2 = Vector2(ax, ay)
+		frame.aim_dir = v.normalized() if v.length_squared() > 0.0001 else Vector2.RIGHT
 	return frame
 
 
-## Produces a copy preserving held directional/stance inputs while clearing one-tick edges.
 func duplicate_held_only() -> PlayerInputFrame:
 	var copy: PlayerInputFrame = PlayerInputFrame.new()
 	copy.seq = seq
@@ -89,4 +112,6 @@ func duplicate_held_only() -> PlayerInputFrame:
 	copy.drop_held = drop_held
 	copy.jump_held = jump_held
 	copy.crouch_held = crouch_held
+	copy.aim_dir = aim_dir
+	copy.skill_slot_pressed = -1
 	return copy

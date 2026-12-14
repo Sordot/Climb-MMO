@@ -1,9 +1,12 @@
 class_name PlayerSnapshot
 extends RefCounted
 ## Authoritative server-to-client state snapshot for a single player inside a zone layer.
+## Includes displacement_epoch so combat teleports/impulses (Blink, Lunge, Knockback)
+## synchronize cleanly without fighting client movement prediction.
 
 var peer_id: int = 0
 var ack_seq: int = 0
+var displacement_epoch: int = 0
 var position: Vector2 = Vector2.ZERO
 var velocity: Vector2 = Vector2.ZERO
 var state: int = 0
@@ -21,6 +24,16 @@ var crouched: bool = false
 var ledge_opportunity: bool = false
 var level: int = 1
 
+var class_id: String = "knight"
+var hp: float = 140.0
+var max_hp: float = 140.0
+var mana: float = 0.0
+var max_mana: float = 0.0
+var in_combat: bool = false
+var is_blocking: bool = false
+var cast_progress: float = 0.0
+var skill_cooldowns: Array = [0.0, 0.0, 0.0, 0.0]
+
 
 func to_packet() -> Array:
 	var flags: int = 0
@@ -30,10 +43,15 @@ func to_packet() -> Array:
 		flags |= 1 << 1
 	if ledge_opportunity:
 		flags |= 1 << 2
+	if in_combat:
+		flags |= 1 << 3
+	if is_blocking:
+		flags |= 1 << 4
 
 	return [
 		peer_id,
 		ack_seq,
+		displacement_epoch,
 		position.x,
 		position.y,
 		velocity.x,
@@ -52,31 +70,48 @@ func to_packet() -> Array:
 		mantle_target_pos.x,
 		mantle_target_pos.y,
 		level,
+		class_id,
+		hp,
+		max_hp,
+		mana,
+		max_mana,
+		cast_progress,
+		skill_cooldowns,
 	]
 
 
 static func from_packet(data: Array) -> PlayerSnapshot:
 	var snap: PlayerSnapshot = PlayerSnapshot.new()
-	if data.size() < 20:
+	if data.size() < 28:
 		return snap
 
 	snap.peer_id = int(data[0])
 	snap.ack_seq = int(data[1])
-	snap.position = Vector2(float(data[2]), float(data[3]))
-	snap.velocity = Vector2(float(data[4]), float(data[5]))
-	snap.state = int(data[6])
-	snap.facing = int(data[7])
-	var flags: int = int(data[8])
+	snap.displacement_epoch = int(data[2])
+	snap.position = Vector2(float(data[3]), float(data[4]))
+	snap.velocity = Vector2(float(data[5]), float(data[6]))
+	snap.state = int(data[7])
+	snap.facing = int(data[8])
+	var flags: int = int(data[9])
 	snap.is_auto_running = (flags & (1 << 0)) != 0
 	snap.crouched = (flags & (1 << 1)) != 0
 	snap.ledge_opportunity = (flags & (1 << 2)) != 0
-	snap.auto_run_timer = float(data[9])
-	snap.dodge_timer = float(data[10])
-	snap.dodge_cooldown = float(data[11])
-	snap.dodge_direction = int(data[12])
-	snap.drop_through_timer = float(data[13])
-	snap.mantle_elapsed = float(data[14])
-	snap.mantle_start_pos = Vector2(float(data[15]), float(data[16]))
-	snap.mantle_target_pos = Vector2(float(data[17]), float(data[18]))
-	snap.level = int(data[19])
+	snap.in_combat = (flags & (1 << 3)) != 0
+	snap.is_blocking = (flags & (1 << 4)) != 0
+	snap.auto_run_timer = float(data[10])
+	snap.dodge_timer = float(data[11])
+	snap.dodge_cooldown = float(data[12])
+	snap.dodge_direction = int(data[13])
+	snap.drop_through_timer = float(data[14])
+	snap.mantle_elapsed = float(data[15])
+	snap.mantle_start_pos = Vector2(float(data[16]), float(data[17]))
+	snap.mantle_target_pos = Vector2(float(data[18]), float(data[19]))
+	snap.level = int(data[20])
+	snap.class_id = str(data[21])
+	snap.hp = float(data[22])
+	snap.max_hp = float(data[23])
+	snap.mana = float(data[24])
+	snap.max_mana = float(data[25])
+	snap.cast_progress = float(data[26])
+	snap.skill_cooldowns = data[27] as Array
 	return snap

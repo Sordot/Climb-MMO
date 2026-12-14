@@ -37,6 +37,14 @@ offset_right = 12.0
 offset_bottom = -51.0
 color = Color(0.96, 0.42, 0.48, 1)
 
+[node name="ShieldBar" type="ColorRect" parent="Visuals"]
+visible = false
+offset_left = 13.0
+offset_top = -44.0
+offset_right = 19.0
+offset_bottom = -4.0
+color = Color(0.38, 0.82, 1, 0.95)
+
 [node name="NameLabel" type="Label" parent="."]
 offset_left = -40.0
 offset_top = -72.0
