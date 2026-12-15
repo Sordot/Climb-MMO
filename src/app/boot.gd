@@ -30,6 +30,8 @@ const CLIENT_MAX_RETRIES: int = 10
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
+var _cli_bot_enabled: bool = false
+var _cli_class_id: String = ""
 var _target_host: String = "127.0.0.1"
 var _target_port: int = NetworkSession.DEFAULT_PORT
 var _retry_count: int = 0
@@ -47,6 +49,8 @@ func _ready() -> void:
 	_session.local_party_updated.connect(_on_local_party_updated)
 	_session.local_class_updated.connect(_on_local_class_updated)
 	_session.local_combat_snapshot_updated.connect(_on_local_combat_snapshot_updated)
+	_session.local_boss_snapshot_updated.connect(_on_local_boss_snapshot_updated)
+	_session.local_god_mode_updated.connect(_on_local_god_mode_updated)
 	_session.local_inventory_updated.connect(_on_local_inventory_updated)
 	_session.local_professions_updated.connect(_on_local_professions_updated)
 	_session.local_talents_updated.connect(_on_local_talents_updated)
@@ -67,6 +71,11 @@ func _ready() -> void:
 		_debug_overlay.level_up_requested.connect(_session.request_dev_level_up)
 		_debug_overlay.party_toggle_requested.connect(_session.request_party_toggle)
 		_debug_overlay.class_switch_requested.connect(_session.request_class_switch)
+		_debug_overlay.bot_toggle_requested.connect(_on_bot_toggle_requested)
+		_debug_overlay.god_mode_toggle_requested.connect(_session.request_dev_toggle_god_mode)
+		_debug_overlay.clear_lockouts_requested.connect(_session.request_dev_clear_lockouts)
+		_debug_overlay.damage_boss_half_requested.connect(_session.request_dev_damage_boss_half)
+		_debug_overlay.tp_floor2_requested.connect(_session.request_dev_tp_floor2)
 		_combat_hud.toggle_inventory_requested.connect(_toggle_inventory_panel)
 		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
 		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
@@ -89,6 +98,8 @@ func _ready() -> void:
 	var args: Dictionary = _parse_cli_args()
 	_target_host = str(args["host"])
 	_target_port = int(args["port"])
+	_cli_bot_enabled = bool(args["bot"])
+	_cli_class_id = str(args["class_id"])
 
 	if not _is_headless:
 		_host_input.text = _target_host
@@ -178,6 +189,8 @@ func _parse_cli_args() -> Dictionary:
 
 	var is_server: bool = false
 	var is_client: bool = false
+	var bot_enabled: bool = false
+	var class_id: String = ""
 	var host: String = "127.0.0.1"
 	var port: int = NetworkSession.DEFAULT_PORT
 
@@ -187,6 +200,12 @@ func _parse_cli_args() -> Dictionary:
 			is_server = true
 		elif arg == "--client":
 			is_client = true
+		elif arg == "--bot":
+			bot_enabled = true
+		elif arg.begins_with("--class="):
+			var parsed_cls: String = arg.trim_prefix("--class=").to_lower()
+			if NetworkSession.CLASS_CYCLE.has(parsed_cls):
+				class_id = parsed_cls
 		elif arg.begins_with("--host="):
 			host = arg.trim_prefix("--host=")
 		elif arg.begins_with("--port="):
@@ -197,6 +216,8 @@ func _parse_cli_args() -> Dictionary:
 	return {
 		"server": is_server,
 		"client": is_client,
+		"bot": bot_enabled,
+		"class_id": class_id,
 		"host": host,
 		"port": port,
 	}
@@ -253,7 +274,15 @@ func _on_client_connected(peer_id: int) -> void:
 	_debug_overlay.visible = true
 	_combat_hud.visible = true
 	_debug_overlay.set_peer_id(peer_id)
-	DisplayServer.window_set_title("Climb MMO — Client P%d" % peer_id)
+	var bot_suffix: String = " [BOT]" if _cli_bot_enabled else ""
+	var cls_suffix: String = " (%s)" % _cli_class_id.capitalize() if not _cli_class_id.is_empty() else ""
+	DisplayServer.window_set_title("Climb MMO — Client P%d%s%s" % [peer_id, cls_suffix, bot_suffix])
+
+	if not _cli_class_id.is_empty():
+		_session.request_set_class(_cli_class_id)
+	if _cli_bot_enabled:
+		_session.set_bot_enabled(true)
+		_debug_overlay.set_bot_enabled(true)
 
 
 func _on_client_disconnected(reason: String) -> void:
@@ -299,6 +328,26 @@ func _on_local_class_updated(class_id: String) -> void:
 func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
 	if not _is_headless and is_instance_valid(_combat_hud):
 		_combat_hud.apply_snapshot(snap)
+
+
+func _on_local_boss_snapshot_updated(boss_snap: EnemySnapshot) -> void:
+	if not _is_headless and is_instance_valid(_combat_hud):
+		_combat_hud.apply_boss_snapshot(boss_snap)
+
+
+func _on_local_god_mode_updated(enabled: bool) -> void:
+	if not _is_headless and is_instance_valid(_debug_overlay):
+		_debug_overlay.set_god_mode_enabled(enabled)
+
+
+func _on_bot_toggle_requested() -> void:
+	if _session == null:
+		return
+	var next_state: bool = not _session.is_bot_enabled()
+	_session.set_bot_enabled(next_state)
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.set_bot_enabled(next_state)
+		_debug_overlay.show_notice("Dev Auto-Pilot: %s" % ("ON" if next_state else "OFF"), false)
 
 
 func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:

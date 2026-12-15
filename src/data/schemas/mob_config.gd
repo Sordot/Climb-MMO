@@ -46,6 +46,15 @@ enum MobAttackType {
 @export var attack_hitbox_size: Vector2 = Vector2(26.0, 14.0)
 @export var attack_range_travel: float = 260.0
 
+@export_group("Boss Encounter")
+@export var is_boss: bool = false
+@export var phase_2_hp_ratio: float = 0.5
+@export var shockwave_damage: float = 24.0
+@export var shockwave_speed: float = 290.0
+@export var tremor_damage: float = 24.0
+@export var tremor_windup_sec: float = 1.2
+@export var phase_2_add_mob: MobConfig
+
 @export_group("Rewards & Loot")
 @export var xp_reward: int = 35
 @export var gold_min: int = 4

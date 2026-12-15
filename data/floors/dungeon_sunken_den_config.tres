@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="FloorConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/floor_config.gd" id="1_floor_config"]
+
+[resource]
+script = ExtResource("1_floor_config")
+floor_id = "dungeon_sunken_den"
+display_name = "Sunken Den (3-Player Dungeon)"
+min_level = 4
+max_players_per_wing = 3
+scene_path = "res://scenes/world/floors/dungeon_sunken_den.tscn"
+has_hub_phasing = false
+phase_threshold_x = 0.0
+phase_hysteresis_px = 16.0
+is_dungeon = true
+max_players_per_instance = 3
+lockout_id = "dungeon_sunken_den"
+lockout_duration_sec = 28800

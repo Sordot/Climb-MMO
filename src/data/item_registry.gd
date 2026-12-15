@@ -14,6 +14,7 @@ const ITEM_PATHS: Array[String] = [
 	"res://data/items/cave_moss.tres",
 	"res://data/items/iron_ore.tres",
 	"res://data/items/reinforced_bandage.tres",
+	"res://data/items/matriarchs_obsidian_greatsword.tres",
 ]
 
 static var _cache: Dictionary = {}

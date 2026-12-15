@@ -11,3 +11,9 @@ extends Resource
 @export var has_hub_phasing: bool = true
 @export var phase_threshold_x: float = 0.0
 @export var phase_hysteresis_px: float = 16.0
+
+@export_group("Instanced Dungeon Settings")
+@export var is_dungeon: bool = false
+@export var max_players_per_instance: int = 3
+@export var lockout_id: String = ""
+@export var lockout_duration_sec: int = 28800

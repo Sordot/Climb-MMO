@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+[ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://data/items/matriarchs_obsidian_greatsword.tres" id="3_relic"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="4_potion"]
+[ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="5_spider_add"]
+
+[sub_resource type="Resource" id="LootDropEntry_relic"]
+script = ExtResource("2_entry")
+item = ExtResource("3_relic")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_potions"]
+script = ExtResource("2_entry")
+item = ExtResource("4_potion")
+drop_chance = 1.0
+min_quantity = 2
+max_quantity = 2
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "stoneback_matriarch"
+display_name = "Stoneback Matriarch"
+level = 5
+max_hp = 680.0
+collider_size = Vector2(54, 44)
+patrol_speed = 35.0
+chase_speed = 108.0
+jump_velocity = -530.0
+climb_speed = 95.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 340.0
+leash_range = 760.0
+patrol_radius = 48.0
+evade_unreachable_timeout = 5.0
+respawn_time_sec = 9999.0
+bump_damage = 6.0
+bump_knockback = Vector2(210, -110)
+bump_grace_sec = 0.9
+attack_type = 1
+attack_range = 280.0
+attack_windup_sec = 0.85
+attack_active_sec = 0.6
+attack_recovery_sec = 1.15
+attack_cooldown_sec = 3.2
+attack_damage = 36.0
+attack_knockback = Vector2(360, -150)
+attack_speed = 375.0
+attack_hitbox_size = Vector2(58, 44)
+attack_range_travel = 360.0
+is_boss = true
+phase_2_hp_ratio = 0.5
+shockwave_damage = 24.0
+shockwave_speed = 290.0
+tremor_damage = 24.0
+tremor_windup_sec = 1.2
+phase_2_add_mob = ExtResource("5_spider_add")
+xp_reward = 220
+gold_min = 30
+gold_max = 45
+loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_relic"), SubResource("LootDropEntry_potions")])
+body_color = Color(0.36, 0.16, 0.48, 1)
+telegraph_color = Color(0.98, 0.22, 0.42, 1)

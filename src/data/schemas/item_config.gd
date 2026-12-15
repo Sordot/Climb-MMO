@@ -41,6 +41,7 @@ enum BindType {
 @export var item_type: ItemType = ItemType.MATERIAL
 @export var equip_slot: EquipSlot = EquipSlot.NONE
 @export var bind_type: BindType = BindType.NONE
+@export var is_bop: bool = false
 
 @export_group("Stats & Effects")
 @export var bonus_hp: float = 0.0

@@ -1,7 +1,8 @@
 class_name EnemySnapshot
 extends RefCounted
-## Authoritative server-to-client state snapshot for an enemy inside a Combat Wing layer.
+## Authoritative server-to-client state snapshot for an enemy or Boss inside a Combat Wing or Dungeon.
 
+## Telegraph kind: 0 = default (config), 1 = shockwave, 2 = charge, 3 = cavern tremor (room pulse), 4 = phase transition
 var mob_uid: int = 0
 var mob_id: String = ""
 var position: Vector2 = Vector2.ZERO
@@ -11,6 +12,9 @@ var max_hp: float = 1.0
 var ai_state: int = 0
 var telegraph_progress: float = 0.0
 var is_slowed: bool = false
+var is_boss: bool = false
+var boss_phase: int = 1
+var telegraph_kind: int = 0
 
 
 func to_packet() -> Array:
@@ -25,6 +29,9 @@ func to_packet() -> Array:
 		ai_state,
 		telegraph_progress,
 		is_slowed,
+		is_boss,
+		boss_phase,
+		telegraph_kind,
 	]
 
 
@@ -41,4 +48,8 @@ static func from_packet(data: Array) -> EnemySnapshot:
 	snap.ai_state = int(data[7])
 	snap.telegraph_progress = float(data[8])
 	snap.is_slowed = bool(data[9])
+	if data.size() >= 13:
+		snap.is_boss = bool(data[10])
+		snap.boss_phase = int(data[11])
+		snap.telegraph_kind = int(data[12])
 	return snap

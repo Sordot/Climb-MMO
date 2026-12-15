@@ -11,6 +11,7 @@ const ENEMY_PROXY_SCENE: PackedScene = preload("res://scenes/entities/enemies/en
 const FLOOR_CONFIG_PATHS: Array[String] = [
 	"res://data/floors/floor_01_config.tres",
 	"res://data/floors/floor_02_config.tres",
+	"res://data/floors/dungeon_sunken_den_config.tres",
 ]
 
 const MAX_PENDING_INPUTS: int = 120
@@ -34,6 +35,9 @@ var _corpse_pos: Vector2 = Vector2.ZERO
 var _was_near_vendor: bool = false
 var _personal_node_cooldowns: Dictionary = {}
 var _ui_panel_blocks_skills: bool = false
+var _bot_enabled: bool = false
+var _bot_pilot: DevBotPilot = DevBotPilot.new()
+var _last_local_snap: PlayerSnapshot = null
 
 ## peer_id -> RemotePlayerProxy
 var _remote_proxies: Dictionary = {}
@@ -73,6 +77,8 @@ func clear_world() -> void:
 	_was_near_vendor = false
 	_current_floor_id = ""
 	_last_displacement_epoch = -1
+	_last_local_snap = null
+	_bot_pilot.reset()
 	if is_instance_valid(_current_floor):
 		_current_floor.queue_free()
 	_current_floor = null
@@ -176,6 +182,22 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 	_ui_panel_blocks_skills = blocked
 
 
+func set_bot_enabled(enabled: bool) -> void:
+	_bot_enabled = enabled
+	_bot_pilot.reset()
+
+
+func is_bot_enabled() -> bool:
+	return _bot_enabled
+
+
+func apply_dungeon_state(arena_sealed: bool, boss_defeated: bool) -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	_current_floor.set_arena_sealed(arena_sealed)
+	_current_floor.set_boss_defeated(boss_defeated)
+
+
 func has_active_player() -> bool:
 	return is_instance_valid(_local_player)
 
@@ -218,17 +240,29 @@ func sample_and_predict(delta: float) -> Array:
 	var seq: int = _next_input_seq
 	_next_input_seq += 1
 
-	var player_center: Vector2 = _local_player.global_position + Vector2(0.0, -24.0)
-	var mouse_world: Vector2 = _local_player.get_global_mouse_position()
-	var aim_vec: Vector2 = mouse_world - player_center
-	var aim_dir: Vector2 = aim_vec.normalized() if aim_vec.length_squared() > 1.0 else Vector2(float(_local_player.facing), 0.0)
+	var frame: PlayerInputFrame = null
+	if _bot_enabled:
+		var enemy_list: Array[EnemyProxy] = []
+		for e_val: Variant in _enemy_proxies.values():
+			if e_val is EnemyProxy:
+				enemy_list.append(e_val as EnemyProxy)
+		var remote_list: Array[RemotePlayerProxy] = []
+		for r_val: Variant in _remote_proxies.values():
+			if r_val is RemotePlayerProxy:
+				remote_list.append(r_val as RemotePlayerProxy)
+		frame = _bot_pilot.generate_frame(seq, delta, _local_player, _last_local_snap, enemy_list, remote_list)
+	else:
+		var player_center: Vector2 = _local_player.global_position + Vector2(0.0, -24.0)
+		var mouse_world: Vector2 = _local_player.get_global_mouse_position()
+		var aim_vec: Vector2 = mouse_world - player_center
+		var aim_dir: Vector2 = aim_vec.normalized() if aim_vec.length_squared() > 1.0 else Vector2(float(_local_player.facing), 0.0)
 
-	# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
-	# and suppress LMB/RMB whenever hovering interactive HUD/Dev Overlay buttons.
-	var allow_all_skills: bool = not _ui_panel_blocks_skills
-	var allow_mouse_skills: bool = allow_all_skills and not _is_pointer_over_interactive_ui()
+		# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
+		# and suppress LMB/RMB whenever hovering interactive HUD/Dev Overlay buttons.
+		var allow_all_skills: bool = not _ui_panel_blocks_skills
+		var allow_mouse_skills: bool = allow_all_skills and not _is_pointer_over_interactive_ui()
+		frame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills, allow_all_skills)
 
-	var frame: PlayerInputFrame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills, allow_all_skills)
 	_local_player.step_simulation(frame, delta)
 
 	_pending_inputs.append(frame)
@@ -267,9 +301,9 @@ func apply_world_snapshot(
 	enemy_packets: Array,
 	proj_packets: Array,
 	fixed_delta: float
-) -> PlayerSnapshot:
+) -> Dictionary:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
-		return null
+		return {"local_player": null, "boss": null}
 
 	var local_snap: PlayerSnapshot = null
 	var seen_remotes: Dictionary = {}
@@ -278,6 +312,7 @@ func apply_world_snapshot(
 		var snap: PlayerSnapshot = PlayerSnapshot.from_packet(pkt_val as Array)
 		if snap.peer_id == local_peer_id:
 			local_snap = snap
+			_last_local_snap = snap
 			_reconcile_local_player(snap, fixed_delta)
 		elif snap.peer_id > 0:
 			seen_remotes[snap.peer_id] = true
@@ -294,9 +329,9 @@ func apply_world_snapshot(
 		if is_instance_valid(proxy):
 			proxy.queue_free()
 
-	_sync_enemies(enemy_packets)
+	var boss_snap: EnemySnapshot = _sync_enemies(enemy_packets)
 	_sync_projectiles(proj_packets)
-	return local_snap
+	return {"local_player": local_snap, "boss": boss_snap}
 
 
 func play_combat_events(events: Array) -> void:
@@ -371,13 +406,16 @@ func _update_remote_peer(snap: PlayerSnapshot) -> void:
 	_remote_proxies[snap.peer_id] = new_proxy
 
 
-func _sync_enemies(enemy_packets: Array) -> void:
+func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 	var seen_mobs: Dictionary = {}
+	var active_boss: EnemySnapshot = null
 	for pkt_val: Variant in enemy_packets:
 		var snap: EnemySnapshot = EnemySnapshot.from_packet(pkt_val as Array)
 		if snap.mob_uid <= 0:
 			continue
 		seen_mobs[snap.mob_uid] = true
+		if snap.is_boss and snap.hp > 0.0 and active_boss == null:
+			active_boss = snap
 		if _enemy_proxies.has(snap.mob_uid):
 			var existing: EnemyProxy = _enemy_proxies[snap.mob_uid] as EnemyProxy
 			if is_instance_valid(existing):
@@ -399,6 +437,7 @@ func _sync_enemies(enemy_packets: Array) -> void:
 		_enemy_proxies.erase(uid)
 		if is_instance_valid(proxy):
 			proxy.queue_free()
+	return active_boss
 
 
 func _sync_projectiles(proj_packets: Array) -> void:
@@ -442,7 +481,7 @@ func _update_world_prompts() -> void:
 		_corpse_marker.update_proximity(feet_pos)
 
 	for portal: ZonePortal in _current_floor.get_portals():
-		portal.set_prompt_visible(not _is_ghost and portal.is_position_in_range(feet_pos))
+		portal.set_prompt_visible(portal.visible and not _is_ghost and portal.is_position_in_range(feet_pos))
 
 	for gnode: GatheringNode in _current_floor.get_gathering_nodes():
 		gnode.set_prompt_visible(not _is_ghost and gnode.is_position_in_range(feet_pos))

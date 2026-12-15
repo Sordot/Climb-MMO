@@ -5,28 +5,37 @@ extends RefCounted
 ## Arcane Blink terrain/bounds clamping, and scoped combat VFX/floating-text events.
 
 const ENEMY_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/enemy_body.tscn")
+const BOSS_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/boss_body.tscn")
 const LAYER_WORLD_SOLID_MASK: int = 1
 const BLINK_CLEARANCE_SIZE: Vector2 = Vector2(22.0, 44.0)
+const ARENA_SEAL_GRACE_SEC: float = 2.5
 
 var floor_node: FloorBase = null
 var layer_id: String = "hub"
+var is_dungeon: bool = false
+var arena_sealed: bool = false
+var boss_defeated: bool = false
+var boss_controller: BossController = null
 var enemies: Array[EnemyController] = []
 var projectiles: Array[ProjectileBody] = []
 var pending_events: Array = []
 var pending_kills: Array[Dictionary] = []
+var pending_notices: Array[Dictionary] = []
 
 var _next_mob_uid: int = 1
 var _next_proj_uid: int = 1
 var _ladders: Array[ClimbableLadder] = []
+var _seal_grace_timer: float = -1.0
 
 
-func setup(floor_scene: FloorBase, zone_layer_id: String) -> void:
+func setup(floor_scene: FloorBase, zone_layer_id: String, dungeon_mode: bool = false) -> void:
 	floor_node = floor_scene
 	layer_id = zone_layer_id
+	is_dungeon = dungeon_mode
 	_ladders = floor_node.get_ladders()
 
-	# Strictly keep Central Safe Zone (hub) enemy-free; spawn camps only in Combat Wing layers.
-	if layer_id != "hub":
+	# Strictly keep Central Safe Zone (hub) enemy-free; spawn camps in Combat Wings and Dungeons.
+	if layer_id != "hub" or is_dungeon:
 		_spawn_wing_camps()
 
 
@@ -36,13 +45,17 @@ func _spawn_wing_camps() -> void:
 	for marker: MobSpawnMarker in markers:
 		if marker.mob_config == null:
 			continue
-		var enemy: EnemyController = ENEMY_BODY_SCENE.instantiate() as EnemyController
+		var is_boss_mob: bool = marker.mob_config.is_boss
+		var enemy: EnemyController = (BOSS_BODY_SCENE.instantiate() if is_boss_mob else ENEMY_BODY_SCENE.instantiate()) as EnemyController
 		var uid: int = _next_mob_uid
 		_next_mob_uid += 1
 		enemy.name = "Enemy_%s_%d" % [marker.mob_config.mob_id, uid]
+		enemy.respawn_enabled = not is_dungeon
 		container.add_child(enemy)
 		enemy.configure(uid, marker.mob_config, marker.global_position)
 		enemies.append(enemy)
+		if is_boss_mob and enemy is BossController:
+			boss_controller = enemy as BossController
 
 
 func execute_player_skill(
@@ -298,22 +311,44 @@ func _spawn_enemy_ground_wave(enemy: EnemyController, origin: Vector2, facing_di
 	proj.is_enemy = true
 	proj.is_ground_wave = true
 	proj.position = origin
-	proj.velocity = Vector2(float(facing_dir) * enemy.config.attack_speed, 0.0)
-	proj.radius = enemy.config.attack_hitbox_size.y * 0.5
-	proj.hitbox_half_size = enemy.config.attack_hitbox_size * 0.5
+	var spd: float = enemy.config.shockwave_speed if enemy.config.is_boss else enemy.config.attack_speed
+	var dmg: float = enemy.config.shockwave_damage if enemy.config.is_boss else enemy.config.attack_damage
+	proj.velocity = Vector2(float(facing_dir) * spd, 0.0)
+	proj.radius = 7.0
+	proj.hitbox_half_size = Vector2(15.0, 7.0)
 	proj.max_travel = enemy.config.attack_range_travel
-	proj.damage = enemy.config.attack_damage
+	proj.damage = dmg
 	proj.knockback = enemy.config.attack_knockback
-	proj.tint_color = enemy.config.telegraph_color
+	proj.tint_color = Color(0.98, 0.62, 0.16, 1.0)
 	projectiles.append(proj)
 
 
-## Steps all enemies, projectiles, and bump-damage checks inside this SubViewport.
+func dev_damage_boss_half(attacker_peer_id: int, attacker_pos: Vector2, combat_state: PlayerCombatState) -> bool:
+	if not is_instance_valid(boss_controller) or not boss_controller.is_alive():
+		return false
+	var dmg: float = ceilf(boss_controller.max_hp * 0.5)
+	if combat_state != null:
+		combat_state.enter_combat()
+	var res: Dictionary = boss_controller.apply_hit(dmg, Vector2.ZERO, 0.0, 1.0, 0.0, attacker_peer_id, attacker_pos)
+	var text_pos: Vector2 = boss_controller.global_position + Vector2(0.0, -boss_controller.config.collider_size.y - 16.0)
+	_queue_text("-%d (DEV)" % int(dmg), text_pos, Color(1.0, 0.72, 0.24, 1.0))
+	if bool(res.get("killed", false)):
+		_on_boss_killed()
+		pending_kills.append({
+			"mob_config": boss_controller.config,
+			"death_pos": boss_controller.global_position,
+			"damage_by_peer": boss_controller.damage_by_peer.duplicate(),
+			"is_boss": true,
+		})
+	return true
+
+
+## Steps all enemies, boss encounter seal/wipe logic, projectiles, and bump-damage checks.
 ## Returns Array[int] of peer_ids who dropped to <= 0 HP on this tick.
 func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> Array[int]:
 	var defeated_peers: Array[int] = []
 
-	# 1. Step enemies and handle enemy attack actions.
+	# 1. Step enemies and handle enemy/boss attack actions.
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy):
 			continue
@@ -327,6 +362,10 @@ func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_pe
 			var rect: Rect2 = action["rect"] as Rect2
 			var hit_peers: Dictionary = action["hit_peers"] as Dictionary
 			_check_enemy_attack_rect(enemy, rect, hit_peers, players_by_peer, combat_states_by_peer, defeated_peers)
+		elif action_type == "boss_phase_2":
+			_handle_boss_phase_2(enemy as BossController)
+		elif action_type == "cavern_tremor":
+			_execute_cavern_tremor(enemy as BossController, players_by_peer, combat_states_by_peer, defeated_peers)
 
 	# 2. Step projectiles & ground shockwaves.
 	_step_projectiles(delta, players_by_peer, combat_states_by_peer, defeated_peers)
@@ -334,7 +373,130 @@ func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_pe
 	# 3. Light bump contact damage with per-mob grace timers.
 	_step_bump_damage(players_by_peer, combat_states_by_peer, defeated_peers)
 
+	# 4. Dungeon Boss Arena Seal (2.5s grace + gentle nudge) & Full Party Wipe Reset.
+	if is_dungeon and is_instance_valid(boss_controller) and boss_controller.is_alive():
+		_step_boss_arena_lifecycle(delta, players_by_peer, defeated_peers)
+
 	return defeated_peers
+
+
+func _handle_boss_phase_2(boss: BossController) -> void:
+	if boss == null:
+		return
+	_queue_event("aoe_ring", boss.global_position + Vector2(0.0, -24.0), Color(0.86, 0.32, 1.0, 1.0), 140.0, 0.45)
+	_queue_text("PHASE 2 — ENRAGED!", boss.global_position + Vector2(0.0, -76.0), Color(0.96, 0.36, 1.0, 1.0))
+	pending_notices.append({"message": "Stoneback Matriarch enters Phase 2! Cave Spider add spawned!", "is_error": true})
+
+	if boss.config != null and boss.config.phase_2_add_mob != null:
+		var add: EnemyController = ENEMY_BODY_SCENE.instantiate() as EnemyController
+		var uid: int = _next_mob_uid
+		_next_mob_uid += 1
+		add.name = "BossAdd_%d" % uid
+		add.respawn_enabled = false
+		add.is_boss_add = true
+		floor_node.get_entities_container().add_child(add)
+		var spawn_x: float = clampf(boss.home_position.x - 160.0, floor_node.arena_barrier_x + 72.0, floor_node.max_bound_x - 64.0)
+		add.configure(uid, boss.config.phase_2_add_mob, Vector2(spawn_x, 0.0))
+		enemies.append(add)
+
+
+func _execute_cavern_tremor(
+	boss: BossController,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int]
+) -> void:
+	if boss == null or boss.config == null:
+		return
+	var arena_center: Vector2 = Vector2((floor_node.arena_barrier_x + floor_node.max_bound_x) * 0.5, -24.0)
+	_queue_event("aoe_ring", arena_center, Color(0.95, 0.34, 0.65, 1.0), 360.0, 0.45)
+	_queue_text("CAVERN TREMOR!", boss.global_position + Vector2(0.0, -72.0), Color(1.0, 0.38, 0.52, 1.0))
+
+	for peer_val: Variant in players_by_peer.keys():
+		var peer_id: int = int(peer_val)
+		var player: PlayerController = players_by_peer[peer_id] as PlayerController
+		var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+		if not is_instance_valid(player) or player.is_ghost or cstate == null:
+			continue
+		if player.global_position.x < floor_node.arena_barrier_x - 32.0:
+			continue
+		# Unavoidable arena-wide damage (absorbed by Monk Spirit Barrier & healed by Mending Pulse).
+		_apply_enemy_hit_to_player(peer_id, player, cstate, boss.config.tremor_damage, boss.global_position, Vector2(80.0, -60.0), defeated_peers)
+
+
+func _step_boss_arena_lifecycle(delta: float, players_by_peer: Dictionary, defeated_peers: Array[int]) -> void:
+	if boss_controller.is_engaged:
+		# Count remaining living (non-ghost, non-defeated) players inside this dungeon instance.
+		var alive_count: int = 0
+		for peer_val: Variant in players_by_peer.keys():
+			var pid: int = int(peer_val)
+			if defeated_peers.has(pid):
+				continue
+			var p: PlayerController = players_by_peer[pid] as PlayerController
+			if is_instance_valid(p) and not p.is_ghost:
+				alive_count += 1
+
+		if alive_count == 0:
+			_reset_boss_encounter_on_wipe()
+			return
+
+		if not arena_sealed:
+			if _seal_grace_timer < 0.0:
+				_seal_grace_timer = ARENA_SEAL_GRACE_SEC
+				pending_notices.append({"message": "Stoneback Matriarch engaged! Arena sealing in 2.5s...", "is_error": true})
+			else:
+				_seal_grace_timer -= delta
+				if _seal_grace_timer <= 0.0:
+					_seal_arena_and_nudge_party(players_by_peer)
+
+
+func _seal_arena_and_nudge_party(players_by_peer: Dictionary) -> void:
+	arena_sealed = true
+	_seal_grace_timer = -1.0
+	floor_node.set_arena_sealed(true)
+	pending_notices.append({"message": "Arena Seal Barrier locked!", "is_error": true})
+
+	# Gently nudge any trailing living party members just outside the barrier cleanly into the arena.
+	var bx: float = floor_node.arena_barrier_x
+	for p_val: Variant in players_by_peer.values():
+		var p: PlayerController = p_val as PlayerController
+		if not is_instance_valid(p) or p.is_ghost:
+			continue
+		if p.global_position.x >= bx - 220.0 and p.global_position.x <= bx + 28.0:
+			p.apply_combat_teleport(Vector2(bx + 56.0, minf(p.global_position.y, 0.0)))
+
+
+func _reset_boss_encounter_on_wipe() -> void:
+	arena_sealed = false
+	_seal_grace_timer = -1.0
+	floor_node.set_arena_sealed(false)
+	boss_controller.reset_encounter()
+
+	# Despawn any Phase 2 Spider adds cleanly.
+	var kept: Array[EnemyController] = []
+	for e: EnemyController in enemies:
+		if is_instance_valid(e) and e.is_boss_add:
+			e.queue_free()
+		elif is_instance_valid(e):
+			kept.append(e)
+	enemies = kept
+	pending_notices.append({"message": "Party wiped! Stoneback Matriarch reset and Arena Seal opened.", "is_error": true})
+
+
+func _on_boss_killed() -> void:
+	boss_defeated = true
+	arena_sealed = false
+	_seal_grace_timer = -1.0
+	floor_node.set_arena_sealed(false)
+	floor_node.set_boss_defeated(true)
+	# Despawn lingering Phase 2 adds on boss death.
+	var kept: Array[EnemyController] = []
+	for e: EnemyController in enemies:
+		if is_instance_valid(e) and e.is_boss_add:
+			e.queue_free()
+		elif is_instance_valid(e):
+			kept.append(e)
+	enemies = kept
 
 
 func _check_enemy_attack_rect(
@@ -510,10 +672,14 @@ func _apply_player_hit_to_enemy(
 		if slow_sec > 0.0 and slow_mult < 1.0:
 			_queue_text("SLOWED", text_pos + Vector2(0.0, -14.0), Color(0.55, 0.92, 1.0, 1.0))
 		if bool(res.get("killed", false)):
+			var is_boss_kill: bool = enemy.config != null and enemy.config.is_boss
+			if is_boss_kill:
+				_on_boss_killed()
 			pending_kills.append({
 				"mob_config": enemy.config,
 				"death_pos": enemy.global_position,
 				"damage_by_peer": enemy.damage_by_peer.duplicate(),
+				"is_boss": is_boss_kill,
 			})
 		return true
 	return false
@@ -575,6 +741,12 @@ func consume_pending_events() -> Array:
 func consume_pending_kills() -> Array[Dictionary]:
 	var out: Array[Dictionary] = pending_kills.duplicate()
 	pending_kills.clear()
+	return out
+
+
+func consume_pending_notices() -> Array[Dictionary]:
+	var out: Array[Dictionary] = pending_notices.duplicate()
+	pending_notices.clear()
 	return out
 
 

@@ -38,6 +38,9 @@ var discovered_recipes: Array[String] = []
 # Talent ranks: talent_id -> int rank
 var talent_ranks: Dictionary = {}
 
+# Strict 8-hour Dungeon Lockouts: dungeon_id -> expiry unix timestamp (int)
+var dungeon_lockouts: Dictionary = {}
+
 
 static func get_xp_for_next_level(current_level: int) -> int:
 	if current_level >= MAX_PHASE_0_LEVEL:
@@ -112,7 +115,26 @@ func duplicate_record() -> CharacterRecord:
 
 	copy.discovered_recipes = discovered_recipes.duplicate()
 	copy.talent_ranks = talent_ranks.duplicate()
+	copy.dungeon_lockouts = dungeon_lockouts.duplicate()
 	return copy
+
+
+func get_lockout_remaining_sec(lockout_id: String) -> int:
+	if lockout_id.is_empty() or not dungeon_lockouts.has(lockout_id):
+		return 0
+	var now_sec: int = int(Time.get_unix_time_from_system())
+	var expiry: int = int(dungeon_lockouts[lockout_id])
+	return maxi(0, expiry - now_sec)
+
+
+func apply_dungeon_lockout(lockout_id: String, duration_sec: int) -> void:
+	if lockout_id.is_empty() or duration_sec <= 0:
+		return
+	dungeon_lockouts[lockout_id] = int(Time.get_unix_time_from_system()) + duration_sec
+
+
+func clear_all_lockouts() -> void:
+	dungeon_lockouts.clear()
 
 
 func export_inventory_payload() -> Dictionary:

@@ -98,6 +98,14 @@ target_spawn_id = "center"
 prompt_text = "[E] Descend to Floor 1"
 arch_color = Color(0.92, 0.72, 0.28, 0.9)
 
+[node name="EnterSunkenDen" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(1248, 0)
+portal_id = "enter_sunken_den"
+target_floor_id = "dungeon_sunken_den"
+target_spawn_id = "center"
+prompt_text = "[E] Enter: Sunken Den (Lv 4+, 3-Player)"
+arch_color = Color(0.76, 0.30, 0.92, 0.95)
+
 [node name="MobSpawns" type="Node2D" parent="."]
 
 [node name="WildBoarCamp" type="Marker2D" parent="MobSpawns"]

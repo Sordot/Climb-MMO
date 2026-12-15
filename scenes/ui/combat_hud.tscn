@@ -6,6 +6,60 @@
 layer = 10
 script = ExtResource("1_hud")
 
+[node name="TopCenterBoss" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 48.0
+offset_bottom = 114.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="BossPanel" type="PanelContainer" parent="TopCenterBoss"]
+custom_minimum_size = Vector2(440, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="TopCenterBoss/BossPanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+mouse_filter = 2
+
+[node name="BossTitleLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+modulate = Color(0.95, 0.72, 1, 1)
+text = "Stoneback Matriarch — Phase 1"
+horizontal_alignment = 1
+
+[node name="BossHpBar" type="ProgressBar" parent="TopCenterBoss/BossPanel/VBox"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+mouse_filter = 2
+modulate = Color(0.86, 0.24, 0.56, 1)
+value = 100.0
+show_percentage = false
+
+[node name="BossHpLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossHpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 11
+text = "680 / 680"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BossAlertLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(1, 0.42, 0.96, 1)
+text = "CAVERN TREMOR INCOMING!"
+horizontal_alignment = 1
+
 [node name="BottomCenter" type="CenterContainer" parent="."]
 anchors_preset = 12
 anchor_top = 1.0

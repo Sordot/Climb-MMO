@@ -17,6 +17,8 @@ var mana: float = 0.0
 var max_mana: float = 0.0
 var combat_timer: float = 0.0
 var potion_cooldown: float = 0.0
+## Server-validated dev God Mode: clamps HP >= 1 so damage, shield absorb, and Monk heals stay testable.
+var god_mode: bool = false
 
 # Proactive Damage-Absorbing Shield (Monk Spirit Barrier — non-stacking max() refresh).
 var shield_hp: float = 0.0
@@ -464,14 +466,14 @@ func apply_incoming_damage(
 		var reduced: float = roundf(maxf(0.0, raw_damage - equip_bonus_defense) * (1.0 - block_damage_reduction))
 		var abs_blk: float = _absorb_with_shield(reduced)
 		var rem_blk: float = reduced - abs_blk
-		hp = maxf(0.0, hp - rem_blk)
+		hp = maxf(1.0 if god_mode else 0.0, hp - rem_blk)
 		enter_combat()
-		return {"outcome": "block", "damage": rem_blk, "absorbed": abs_blk, "died": hp <= 0.0, "gather_interrupted": interrupted_gather}
+		return {"outcome": "block", "damage": rem_blk, "absorbed": abs_blk, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather}
 
 	var mitigated: float = maxf(1.0, roundf(raw_damage - equip_bonus_defense))
 	var absorbed: float = _absorb_with_shield(mitigated)
 	var hp_damage: float = mitigated - absorbed
-	hp = maxf(0.0, hp - hp_damage)
+	hp = maxf(1.0 if god_mode else 0.0, hp - hp_damage)
 	enter_combat()
 
 	var push_dir: float = -1.0 if dir_to_source >= 0.0 else 1.0
@@ -480,7 +482,7 @@ func apply_incoming_damage(
 		player.apply_combat_impulse(impulse, true)
 
 	var outcome_str: String = "absorb" if (absorbed > 0.0 and hp_damage <= 0.0) else "hit"
-	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": hp <= 0.0, "gather_interrupted": interrupted_gather}
+	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather}
 
 
 func _absorb_with_shield(incoming: float) -> float:

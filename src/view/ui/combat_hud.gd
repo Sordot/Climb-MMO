@@ -11,6 +11,12 @@ signal toggle_talents_requested()
 
 var _class_config: ClassConfig = null
 
+@onready var _boss_container: Control = $TopCenterBoss
+@onready var _boss_title_label: Label = $TopCenterBoss/BossPanel/VBox/BossTitleLabel
+@onready var _boss_hp_bar: ProgressBar = $TopCenterBoss/BossPanel/VBox/BossHpBar
+@onready var _boss_hp_label: Label = $TopCenterBoss/BossPanel/VBox/BossHpBar/BossHpLabel
+@onready var _boss_alert_label: Label = $TopCenterBoss/BossPanel/VBox/BossAlertLabel
+
 @onready var _header_label: Label = $BottomCenter/Panel/VBox/HeaderLabel
 @onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/HpBar
 @onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/HpBar/ShieldOverlay
@@ -41,6 +47,8 @@ func _ready() -> void:
 		return
 
 	visible = false
+	_boss_container.visible = false
+	_boss_alert_label.visible = false
 	_cast_bar.visible = false
 	_shield_overlay.visible = false
 	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
@@ -144,3 +152,41 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_slot_cd_fills[i].position.y = 54.0 - _slot_cd_fills[i].size.y
 		_slot_cd_labels[i].visible = rem > 0.05
 		_slot_cd_labels[i].text = "%.1f" % rem
+
+
+func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
+	if _boss_container == null:
+		return
+	if not visible or boss_snap == null or boss_snap.hp <= 0.0:
+		_boss_container.visible = false
+		return
+
+	_boss_container.visible = true
+	var phase_label: String = "Phase 2 (Enraged)" if boss_snap.boss_phase >= 2 else "Phase 1"
+	var display_name: String = "Stoneback Matriarch" if boss_snap.mob_id == "stoneback_matriarch" else boss_snap.mob_id.capitalize()
+	_boss_title_label.text = "%s — %s" % [display_name, phase_label]
+	_boss_title_label.modulate = Color(1.0, 0.45, 0.95, 1.0) if boss_snap.boss_phase >= 2 else Color(0.95, 0.78, 1.0, 1.0)
+
+	_boss_hp_bar.max_value = maxf(1.0, boss_snap.max_hp)
+	_boss_hp_bar.value = clampf(boss_snap.hp, 0.0, boss_snap.max_hp)
+	var pct: int = int(roundf(100.0 * clampf(boss_snap.hp / maxf(1.0, boss_snap.max_hp), 0.0, 1.0)))
+	_boss_hp_label.text = "%d / %d (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
+
+	if boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 3:
+		_boss_alert_label.text = "CAVERN TREMOR INCOMING! (Shield / Heal!)"
+		_boss_alert_label.modulate = Color(1.0, 0.42, 0.96, 1.0)
+		_boss_alert_label.visible = true
+	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 4:
+		_boss_alert_label.text = "PHASE 2 TRANSITION — ADD SPAWNING!"
+		_boss_alert_label.modulate = Color(0.92, 0.56, 1.0, 1.0)
+		_boss_alert_label.visible = true
+	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 2:
+		_boss_alert_label.text = "CRUSHING CHARGE — BLOCK / DODGE!"
+		_boss_alert_label.modulate = Color(1.0, 0.52, 0.32, 1.0)
+		_boss_alert_label.visible = true
+	elif boss_snap.ai_state == EnemyController.AIState.EVADE_RESET:
+		_boss_alert_label.text = "BOSS EVADING / RESETTING"
+		_boss_alert_label.modulate = Color(0.8, 0.86, 1.0, 1.0)
+		_boss_alert_label.visible = true
+	else:
+		_boss_alert_label.visible = false

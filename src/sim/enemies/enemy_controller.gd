@@ -22,6 +22,8 @@ const LAYER_ENEMY: int = 6
 var mob_uid: int = 0
 var config: MobConfig = null
 var home_position: Vector2 = Vector2.ZERO
+var respawn_enabled: bool = true
+var is_boss_add: bool = false
 
 var hp: float = 85.0
 var max_hp: float = 85.0
@@ -118,6 +120,9 @@ func export_snapshot() -> EnemySnapshot:
 	snap.ai_state = int(ai_state)
 	snap.telegraph_progress = get_telegraph_progress()
 	snap.is_slowed = is_slowed()
+	snap.is_boss = config != null and config.is_boss
+	snap.boss_phase = 1
+	snap.telegraph_kind = 1 if (config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE) else 2
 	return snap
 
 
@@ -182,9 +187,10 @@ func step_ai(
 	_tick_timers(delta)
 
 	if ai_state == AIState.DEAD:
-		_respawn_timer -= delta
-		if _respawn_timer <= 0.0:
-			_respawn_at_camp()
+		if respawn_enabled:
+			_respawn_timer -= delta
+			if _respawn_timer <= 0.0:
+				_respawn_at_camp()
 		return {}
 
 	if ai_state == AIState.EVADE_RESET:

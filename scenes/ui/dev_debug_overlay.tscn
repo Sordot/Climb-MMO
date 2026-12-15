@@ -9,8 +9,8 @@ script = ExtResource("1_overlay")
 [node name="Panel" type="PanelContainer" parent="."]
 offset_left = 12.0
 offset_top = 12.0
-offset_right = 310.0
-offset_bottom = 186.0
+offset_right = 316.0
+offset_bottom = 290.0
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
@@ -56,6 +56,48 @@ text = "Party Up"
 layout_mode = 2
 focus_mode = 0
 text = "Switch Class (Knight -> Wizard)"
+
+[node name="DevRow1" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BotToggleButton" type="Button" parent="Panel/VBox/DevRow1"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Auto-Pilot: OFF"
+
+[node name="GodModeButton" type="Button" parent="Panel/VBox/DevRow1"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "God Mode: OFF"
+
+[node name="DevRow2" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ClearLockoutButton" type="Button" parent="Panel/VBox/DevRow2"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Clear Lockout"
+
+[node name="DamageBossButton" type="Button" parent="Panel/VBox/DevRow2"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Dmg Boss 50%"
+
+[node name="TpFloor2Button" type="Button" parent="Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "TP Floor 2 (Lv4)"
 
 [node name="NoticeLabel" type="Label" parent="."]
 visible = false

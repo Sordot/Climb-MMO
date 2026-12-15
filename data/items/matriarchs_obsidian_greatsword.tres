@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "matriarchs_obsidian_greatsword"
+display_name = "Matriarch's Obsidian Greatsword"
+description = "Iconic boss relic cleaved from the Stoneback Matriarch's obsidian carapace."
+rarity = 3
+item_type = 0
+equip_slot = 1
+bind_type = 2
+is_bop = true
+bonus_hp = 25.0
+bonus_damage = 18.0
+bonus_defense = 2.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 60
+max_stack = 1
+visual_color = Color(0.82, 0.36, 1.0, 1)
+visual_size = Vector2(30, 10)
+visual_offset = Vector2(24, -26)

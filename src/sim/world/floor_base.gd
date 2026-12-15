@@ -7,6 +7,7 @@ extends Node2D
 
 @export var min_bound_x: float = -528.0
 @export var max_bound_x: float = 1192.0
+@export var arena_barrier_x: float = 1216.0
 
 @onready var _spawn_points: Node2D = $SpawnPoints
 @onready var _portals_container: Node2D = $Portals
@@ -52,9 +53,17 @@ func get_portals() -> Array[ZonePortal]:
 
 func find_portal_at(feet_pos: Vector2) -> ZonePortal:
 	for portal: ZonePortal in get_portals():
-		if portal.is_position_in_range(feet_pos):
+		if portal.visible and portal.is_position_in_range(feet_pos):
 			return portal
 	return null
+
+
+func set_arena_sealed(_sealed: bool) -> void:
+	pass
+
+
+func set_boss_defeated(_defeated: bool) -> void:
+	pass
 
 
 func get_ladders() -> Array[ClimbableLadder]:

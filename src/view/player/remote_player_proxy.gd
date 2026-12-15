@@ -8,6 +8,8 @@ const MAX_SNAPSHOT_BUFFER: int = 20
 const DEFAULT_DODGE_COOLDOWN: float = 1.1
 
 var peer_id: int = 0
+var hp_ratio: float = 1.0
+var in_combat: bool = false
 var _snapshots: Array[Dictionary] = []
 var _is_party_member: bool = false
 var _is_ghost: bool = false
@@ -36,7 +38,17 @@ func set_party_member(in_same_party: bool) -> void:
 	_refresh_label()
 
 
+func is_party_member() -> bool:
+	return _is_party_member
+
+
+func is_ghost_peer() -> bool:
+	return _is_ghost
+
+
 func push_snapshot(snap: PlayerSnapshot) -> void:
+	hp_ratio = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
+	in_combat = snap.in_combat
 	var now_sec: float = float(Time.get_ticks_msec()) * 0.001
 	_snapshots.append({
 		"time": now_sec,

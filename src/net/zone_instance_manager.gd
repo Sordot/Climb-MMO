@@ -17,6 +17,7 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.t
 const FLOOR_CONFIG_PATHS: Array[String] = [
 	"res://data/floors/floor_01_config.tres",
 	"res://data/floors/floor_02_config.tres",
+	"res://data/floors/dungeon_sunken_den_config.tres",
 ]
 
 ## floor_id -> FloorConfig
@@ -29,6 +30,7 @@ var _instances: Dictionary = {}
 var _peer_instance_key: Dictionary = {}
 ## peer_id -> PlayerController
 var _peer_players: Dictionary = {}
+var _next_dungeon_inst_id: int = 1
 
 
 func _ready() -> void:
@@ -79,6 +81,9 @@ func ensure_instance(floor_id: String, layer_id: String) -> ZoneInstance:
 	var floor_node: FloorBase = packed.instantiate() as FloorBase
 	viewport.add_child(floor_node)
 
+	var cfg: FloorConfig = get_floor_config(floor_id)
+	var is_dungeon_floor: bool = cfg != null and cfg.is_dungeon
+
 	var entry: ZoneInstance = ZoneInstance.new()
 	entry.key = key
 	entry.viewport = viewport
@@ -86,7 +91,7 @@ func ensure_instance(floor_id: String, layer_id: String) -> ZoneInstance:
 	entry.floor_id = floor_id
 	entry.layer_id = layer_id
 	entry.combat_runtime = CombatZoneRuntime.new()
-	entry.combat_runtime.setup(floor_node, layer_id)
+	entry.combat_runtime.setup(floor_node, layer_id, is_dungeon_floor)
 	_instances[key] = entry
 	return entry
 
@@ -207,8 +212,29 @@ func allocate_wing_layer(peer_id: int, floor_id: String, party_members: Array[in
 	return "wing_0"
 
 
+## Allocates a 3-player dungeon instance: routes all members of the same party into the same
+## SubViewport (up to max_players_per_instance); solo players get a private inst_<N>.
+func allocate_dungeon_layer(peer_id: int, dungeon_floor_id: String, party_members: Array[int]) -> Dictionary:
+	var cfg: FloorConfig = get_floor_config(dungeon_floor_id)
+	var cap: int = cfg.max_players_per_instance if cfg != null else 3
+
+	for member_id: int in party_members:
+		if member_id == peer_id:
+			continue
+		if get_peer_floor_id(member_id) == dungeon_floor_id:
+			var member_inst: ZoneInstance = get_peer_instance(member_id)
+			if member_inst != null and member_inst.layer_id.begins_with("inst_"):
+				if member_inst.peers.size() >= cap:
+					return {"ok": false, "reason": "Dungeon instance is full (max %d players)." % cap}
+				return {"ok": true, "layer_id": member_inst.layer_id}
+
+	var layer_id: String = "inst_%d" % _next_dungeon_inst_id
+	_next_dungeon_inst_id += 1
+	return {"ok": true, "layer_id": layer_id}
+
+
 ## Pure X-position hysteresis check (±phase_hysteresis_px around phase_threshold_x) for Hub <-> Wing phasing.
-## Returns empty Dictionary if no phase change occurred, else {floor_id, old_layer, new_layer, new_key}.
+## Guardrail: bypassed cleanly whenever floor_config.is_dungeon == true.
 func check_phase_hysteresis(peer_id: int, party_members: Array[int]) -> Dictionary:
 	var player: PlayerController = get_player(peer_id)
 	if player == null:
@@ -217,7 +243,7 @@ func check_phase_hysteresis(peer_id: int, party_members: Array[int]) -> Dictiona
 	var floor_id: String = get_peer_floor_id(peer_id)
 	var current_layer: String = get_peer_layer_id(peer_id)
 	var cfg: FloorConfig = get_floor_config(floor_id)
-	if cfg == null or not cfg.has_hub_phasing:
+	if cfg == null or cfg.is_dungeon or not cfg.has_hub_phasing:
 		return {}
 
 	var x_pos: float = player.global_position.x
@@ -294,13 +320,18 @@ func transfer_peer_seamless(peer_id: int, target_layer_id: String) -> Dictionary
 	}
 
 
-## Moves a PlayerController to a new discrete floor's shared Hub at the requested spawn marker.
-func transfer_peer_to_floor(peer_id: int, target_floor_id: String, target_spawn_id: String = "center") -> Dictionary:
+## Moves a PlayerController to a new discrete floor/dungeon layer at the requested spawn marker.
+func transfer_peer_to_floor(
+	peer_id: int,
+	target_floor_id: String,
+	target_spawn_id: String = "center",
+	target_layer_id: String = "hub"
+) -> Dictionary:
 	var player: PlayerController = get_player(peer_id)
 	if player == null:
 		return {}
 
-	var new_inst: ZoneInstance = ensure_instance(target_floor_id, "hub")
+	var new_inst: ZoneInstance = ensure_instance(target_floor_id, target_layer_id)
 	if new_inst == null:
 		return {}
 
@@ -324,9 +355,26 @@ func transfer_peer_to_floor(peer_id: int, target_floor_id: String, target_spawn_
 
 	return {
 		"floor_id": target_floor_id,
-		"layer_id": "hub",
+		"layer_id": target_layer_id,
 		"spawn_pos": spawn_pos,
 		"new_key": new_inst.key,
+	}
+
+
+## Respawns a peer at a spawn marker inside their CURRENT isolated SubViewport (used for Dungeon Ghost death).
+func respawn_peer_in_same_instance(peer_id: int, spawn_id: String = "center") -> Dictionary:
+	var player: PlayerController = get_player(peer_id)
+	var inst: ZoneInstance = get_peer_instance(peer_id)
+	if player == null or inst == null:
+		return {}
+
+	var spawn_pos: Vector2 = inst.floor_node.get_spawn_position(spawn_id)
+	player.reset_for_zone_transfer(spawn_pos)
+	return {
+		"floor_id": inst.floor_id,
+		"layer_id": inst.layer_id,
+		"spawn_pos": spawn_pos,
+		"new_key": inst.key,
 	}
 
 
@@ -334,8 +382,8 @@ func _cleanup_instance_if_empty(instance_key: String) -> void:
 	if not _instances.has(instance_key):
 		return
 	var inst: ZoneInstance = _instances[instance_key] as ZoneInstance
-	# Keep shared hubs alive once initialized; recycle dynamic wing instances when empty.
-	if inst.layer_id.begins_with("wing_") and inst.peers.is_empty():
+	# Keep shared hubs alive once initialized; recycle dynamic wing & dungeon instances when empty.
+	if (inst.layer_id.begins_with("wing_") or inst.layer_id.begins_with("inst_")) and inst.peers.is_empty():
 		_instances.erase(instance_key)
 		if is_instance_valid(inst.viewport):
 			inst.viewport.queue_free()

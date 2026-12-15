@@ -52,8 +52,9 @@ func update_inventory(payload: Dictionary) -> void:
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 			if cfg != null:
 				var broken_tag: String = " [BROKEN!]" if (cfg.max_durability > 0 and inst.durability <= 0) else ""
+				var bop_tag: String = " [Bind on Pickup]" if (cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP) else ""
 				var dur_text: String = " (%d/%d)" % [inst.durability, cfg.max_durability] if cfg.max_durability > 0 else ""
-				lbl.text = "%s: %s%s%s" % [slot_key.capitalize(), cfg.display_name, dur_text, broken_tag]
+				lbl.text = "%s: %s%s%s%s" % [slot_key.capitalize(), cfg.display_name, bop_tag, dur_text, broken_tag]
 				lbl.modulate = Color(1.0, 0.35, 0.35, 1.0) if not broken_tag.is_empty() else ItemConfig.get_rarity_color(cfg.rarity)
 			else:
 				lbl.text = "%s: %s" % [slot_key.capitalize(), inst.item_id]
@@ -97,8 +98,9 @@ func update_inventory(payload: Dictionary) -> void:
 
 		if cfg != null:
 			var qty_str: String = " x%d" % inst.quantity if inst.quantity > 1 else ""
+			var bop_tag: String = " [Bind on Pickup]" if (cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP) else ""
 			var stats_str: String = _format_item_summary(cfg, inst)
-			lbl.text = "%s%s  %s" % [cfg.display_name, qty_str, stats_str]
+			lbl.text = "%s%s%s  %s" % [cfg.display_name, qty_str, bop_tag, stats_str]
 			lbl.modulate = ItemConfig.get_rarity_color(cfg.rarity)
 		else:
 			lbl.text = inst.item_id

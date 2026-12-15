@@ -29,6 +29,8 @@ signal local_zone_updated(floor_id: String, layer_id: String, level: int)
 signal local_party_updated(party_id: int, member_ids: Array[int])
 signal local_class_updated(class_id: String)
 signal local_combat_snapshot_updated(snap: PlayerSnapshot)
+signal local_boss_snapshot_updated(boss_snap: EnemySnapshot)
+signal local_god_mode_updated(enabled: bool)
 signal local_inventory_updated(payload: Dictionary, repair_cost: int)
 signal local_professions_updated(payload: Dictionary)
 signal local_talents_updated(payload: Dictionary)
@@ -74,6 +76,7 @@ var _local_class_id: String = "knight"
 var _local_party_id: int = 0
 var _local_party_members: Array[int] = []
 var _ui_skills_blocked: bool = false
+var _bot_enabled: bool = false
 
 
 func _ready() -> void:
@@ -102,6 +105,16 @@ func set_ui_skills_blocked(blocked: bool) -> void:
 	_ui_skills_blocked = blocked
 	if is_instance_valid(_client_world):
 		_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
+
+
+func set_bot_enabled(enabled: bool) -> void:
+	_bot_enabled = enabled
+	if is_instance_valid(_client_world):
+		_client_world.set_bot_enabled(_bot_enabled)
+
+
+func is_bot_enabled() -> bool:
+	return _bot_enabled
 
 
 func get_client_world() -> ClientWorldController:
@@ -293,6 +306,13 @@ func _server_physics_tick(delta: float) -> void:
 		var kills: Array[Dictionary] = inst.combat_runtime.consume_pending_kills()
 		for kill_info: Dictionary in kills:
 			_process_mob_kill(inst, kill_info)
+
+		var notices: Array[Dictionary] = inst.combat_runtime.consume_pending_notices()
+		for notice_info: Dictionary in notices:
+			var msg: String = str(notice_info.get("message", ""))
+			var is_err: bool = bool(notice_info.get("is_error", false))
+			for recipient_id: int in inst.peers:
+				_rpc_server_notice.rpc_id(recipient_id, msg, is_err)
 
 		var events: Array = inst.combat_runtime.consume_pending_events()
 		if not events.is_empty():
@@ -553,6 +573,17 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 			var is_warn: bool = not xp_void_reason.is_empty() or bag_full
 			_rpc_server_notice.rpc_id(peer_id, " | ".join(notice_parts), is_warn)
 
+	# Apply strict 8-hour dungeon lockout on Boss Kill for all participating peers in the instance.
+	if bool(kill_info.get("is_boss", false)):
+		var floor_cfg: FloorConfig = _zone_manager.get_floor_config(inst.floor_id)
+		if floor_cfg != null and floor_cfg.is_dungeon and not floor_cfg.lockout_id.is_empty():
+			for pid: int in inst.peers:
+				var prec: CharacterRecord = _peer_records.get(pid, null) as CharacterRecord
+				if prec != null:
+					prec.apply_dungeon_lockout(floor_cfg.lockout_id, floor_cfg.lockout_duration_sec)
+					_repository.save(prec)
+					_rpc_server_notice.rpc_id(pid, "Boss defeated! 8-hour lockout applied to %s. Return portal unlocked!" % floor_cfg.display_name, false)
+
 
 func _handle_server_skill_trigger(
 	peer_id: int,
@@ -603,7 +634,13 @@ func _handle_peer_death(peer_id: int) -> void:
 	cstate.clear_transient_combat()
 	cstate.hp = 1.0
 
-	var result: Dictionary = _zone_manager.transfer_peer_to_floor(peer_id, current_floor, "center")
+	var floor_cfg: FloorConfig = _zone_manager.get_floor_config(current_floor)
+	var is_in_dungeon: bool = floor_cfg != null and floor_cfg.is_dungeon
+	var result: Dictionary = (
+		_zone_manager.respawn_peer_in_same_instance(peer_id, "center")
+		if is_in_dungeon
+		else _zone_manager.transfer_peer_to_floor(peer_id, current_floor, "center")
+	)
 	if result.is_empty():
 		return
 
@@ -613,6 +650,7 @@ func _handle_peer_death(peer_id: int) -> void:
 	var party_id: int = _party_service.get_party_id(peer_id)
 	var party_members: Array[int] = _party_service.get_party_members(peer_id)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
+	var target_layer: String = str(result["layer_id"])
 
 	var broken_raw: Array = dur_res["broken_names"] as Array
 	var broken_names: Array[String] = []
@@ -621,8 +659,8 @@ func _handle_peer_death(peer_id: int) -> void:
 	var broken_suffix: String = " BROKEN: %s!" % ", ".join(broken_names) if not broken_names.is_empty() else ""
 	var death_msg: String = "You died! Equipped gear lost 20%% durability.%s Run to your corpse and press [E] to revive." % broken_suffix
 
-	print("[SERVER] Peer %d died at %s %s -> Ghost at %s::hub" % [peer_id, current_floor, str(record.corpse_position), current_floor])
-	_rpc_enter_zone.rpc_id(peer_id, current_floor, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	print("[SERVER] Peer %d died at %s %s -> Ghost at %s::%s" % [peer_id, current_floor, str(record.corpse_position), current_floor, target_layer])
+	_rpc_enter_zone.rpc_id(peer_id, current_floor, target_layer, spawn_pos, record.level, record.class_id, party_id, party_members)
 	_push_full_fog_for_floor(peer_id, current_floor)
 	_push_corpse_state(peer_id)
 	_push_inventory_state(peer_id)
@@ -686,9 +724,15 @@ func _broadcast_zone_snapshots() -> void:
 
 		var enemy_packets: Array = inst.combat_runtime.export_enemy_packets() if inst.combat_runtime != null else []
 		var proj_packets: Array = inst.combat_runtime.export_projectile_packets() if inst.combat_runtime != null else []
+		var dungeon_flags: int = 0
+		if inst.combat_runtime != null:
+			if inst.combat_runtime.arena_sealed:
+				dungeon_flags |= 1 << 0
+			if inst.combat_runtime.boss_defeated:
+				dungeon_flags |= 1 << 1
 
 		for recipient_id: int in inst.peers:
-			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets)
+			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets, dungeon_flags)
 
 
 func _client_physics_tick(delta: float) -> void:
@@ -770,6 +814,31 @@ func request_learn_talent(talent_id: String) -> void:
 func request_reset_talents() -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_reset_talents.rpc_id(1)
+
+
+func request_set_class(target_class_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_set_class.rpc_id(1, target_class_id)
+
+
+func request_dev_clear_lockouts() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_clear_lockouts.rpc_id(1)
+
+
+func request_dev_toggle_god_mode() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_toggle_god_mode.rpc_id(1)
+
+
+func request_dev_damage_boss_half() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_damage_boss_half.rpc_id(1)
+
+
+func request_dev_tp_floor2() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_tp_floor2.rpc_id(1)
 
 
 # --- Multiplayer Peer Lifecycle Callbacks ---
@@ -897,8 +966,12 @@ func _rpc_request_interact() -> void:
 
 	var current_floor: String = _zone_manager.get_peer_floor_id(sender_id)
 
-	# 1. Ghost Corpse Reclaim (120px WoW-style radius; blocks Portals, Vendors, & Gathering while Ghost).
+	# 1. Ghost Corpse Reclaim (120px WoW-style radius; blocked while Dungeon Boss Arena is sealed).
 	if record.is_ghost:
+		var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+		if inst != null and inst.combat_runtime != null and inst.combat_runtime.arena_sealed:
+			_rpc_server_notice.rpc_id(sender_id, "Cannot reclaim corpse while the Boss Arena is sealed! Wait for fight end or wipe.", true)
+			return
 		if current_floor == record.corpse_floor_id and player.global_position.distance_to(record.corpse_position) <= CORPSE_RECLAIM_RADIUS:
 			record.is_ghost = false
 			record.corpse_floor_id = ""
@@ -908,7 +981,6 @@ func _rpc_request_interact() -> void:
 			cstate.revive_partial(0.5, 0.5)
 			_repository.save(record)
 
-			var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
 			if inst != null and inst.combat_runtime != null:
 				inst.combat_runtime.queue_floating_text("REVIVED!", player.global_position + Vector2(0.0, -64.0), Color(0.45, 0.98, 0.72, 1.0))
 
@@ -965,7 +1037,20 @@ func _rpc_request_interact() -> void:
 		_rpc_server_notice.rpc_id(sender_id, msg, true)
 		return
 
-	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, portal.target_floor_id, portal.target_spawn_id)
+	var target_layer: String = "hub"
+	if target_cfg.is_dungeon:
+		var rem_lockout: int = record.get_lockout_remaining_sec(target_cfg.lockout_id)
+		if rem_lockout > 0:
+			_rpc_server_notice.rpc_id(sender_id, "Locked out of %s (%s remaining)." % [target_cfg.display_name, _format_duration(rem_lockout)], true)
+			return
+		var party_members_enter: Array[int] = _party_service.get_party_members(sender_id)
+		var alloc: Dictionary = _zone_manager.allocate_dungeon_layer(sender_id, target_cfg.floor_id, party_members_enter)
+		if not bool(alloc.get("ok", false)):
+			_rpc_server_notice.rpc_id(sender_id, str(alloc.get("reason", "Cannot enter dungeon.")), true)
+			return
+		target_layer = str(alloc["layer_id"])
+
+	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, portal.target_floor_id, portal.target_spawn_id, target_layer)
 	if result.is_empty():
 		return
 
@@ -981,8 +1066,8 @@ func _rpc_request_interact() -> void:
 	var party_members: Array[int] = _party_service.get_party_members(sender_id)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
 
-	print("[SERVER] Peer %d transitioned -> %s::hub" % [sender_id, record.floor_id])
-	_rpc_enter_zone.rpc_id(sender_id, record.floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	print("[SERVER] Peer %d transitioned -> %s::%s" % [sender_id, record.floor_id, target_layer])
+	_rpc_enter_zone.rpc_id(sender_id, record.floor_id, target_layer, spawn_pos, record.level, record.class_id, party_id, party_members)
 	_update_peer_fog_of_war(sender_id, record.floor_id, spawn_pos)
 	_push_full_fog_for_floor(sender_id, record.floor_id)
 	_push_corpse_state(sender_id)
@@ -1281,6 +1366,115 @@ func _rpc_request_class_switch() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_set_class(target_class_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not CLASS_CYCLE.has(target_class_id):
+		return
+	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if record == null or cstate == null:
+		return
+
+	record.class_id = target_class_id
+	record.talent_ranks.clear()
+	_repository.save(record)
+
+	var new_cfg: ClassConfig = get_class_config(record.class_id)
+	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
+	cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
+	if player != null and new_cfg != null and new_cfg.movement_config != null:
+		player.config = new_cfg.movement_config
+
+	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
+	_push_talents_state(sender_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_dev_clear_lockouts() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+	rec.clear_all_lockouts()
+	_repository.save(rec)
+	_rpc_server_notice.rpc_id(sender_id, "All dungeon lockouts cleared.", false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_dev_toggle_god_mode() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	if cstate == null:
+		return
+	cstate.god_mode = not cstate.god_mode
+	_rpc_sync_god_mode.rpc_id(sender_id, cstate.god_mode)
+	_rpc_server_notice.rpc_id(sender_id, "God Mode: %s (HP clamps >= 1)" % ("ON" if cstate.god_mode else "OFF"), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_dev_damage_boss_half() -> void:
+	if not is_server_mode or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	if inst == null or inst.combat_runtime == null or player == null:
+		return
+	if not inst.combat_runtime.dev_damage_boss_half(sender_id, player.global_position, cstate):
+		_rpc_server_notice.rpc_id(sender_id, "No active Boss in this instance.", true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_dev_tp_floor2() -> void:
+	if not is_server_mode or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	if record == null or cstate == null:
+		return
+	if record.is_ghost:
+		_rpc_server_notice.rpc_id(sender_id, "Reclaim your corpse before teleporting.", true)
+		return
+
+	if record.level < 4:
+		record.level = 4
+		record.xp = 0
+		cstate.update_level(record.level, true)
+
+	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, "floor_02", "center", "hub")
+	if result.is_empty():
+		return
+
+	cstate.cancel_gather_channel()
+	record.floor_id = "floor_02"
+	record.spawn_id = "center"
+	_repository.save(record)
+	_peer_input_queues[sender_id] = []
+	_peer_last_frame.erase(sender_id)
+
+	var party_id: int = _party_service.get_party_id(sender_id)
+	var party_members: Array[int] = _party_service.get_party_members(sender_id)
+	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
+
+	_rpc_enter_zone.rpc_id(sender_id, "floor_02", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(sender_id, "floor_02", spawn_pos)
+	_push_full_fog_for_floor(sender_id, "floor_02")
+	_push_talents_state(sender_id)
+	_push_corpse_state(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "Teleported to Floor 2 Hub (Lv %d)." % record.level, false)
+	_emit_server_telemetry()
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_party_toggle() -> void:
 	if not is_server_mode:
 		return
@@ -1347,11 +1541,13 @@ func _rpc_enter_zone(
 
 	_client_world.load_floor(floor_id, spawn_pos, _local_peer_id)
 	_client_world.set_party_members(_local_party_members)
+	_client_world.set_bot_enabled(_bot_enabled)
 	vendor_closed.emit()
 
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 	local_class_updated.emit(_local_class_id)
 	local_party_updated.emit(_local_party_id, _local_party_members)
+	local_boss_snapshot_updated.emit(null)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1375,7 +1571,8 @@ func _rpc_receive_snapshot(
 	instance_key: String,
 	player_packets: Array,
 	enemy_packets: Array,
-	proj_packets: Array
+	proj_packets: Array,
+	dungeon_flags: int = 0
 ) -> void:
 	if not is_client_mode or _client_world == null:
 		return
@@ -1383,18 +1580,33 @@ func _rpc_receive_snapshot(
 		return
 
 	var fixed_delta: float = 1.0 / float(Engine.physics_ticks_per_second)
-	var local_snap: PlayerSnapshot = _client_world.apply_world_snapshot(
+	var arena_sealed: bool = (dungeon_flags & (1 << 0)) != 0
+	var boss_defeated: bool = (dungeon_flags & (1 << 1)) != 0
+	_client_world.apply_dungeon_state(arena_sealed, boss_defeated)
+
+	var snap_result: Dictionary = _client_world.apply_world_snapshot(
 		_local_peer_id,
 		player_packets,
 		enemy_packets,
 		proj_packets,
 		fixed_delta
 	)
+	var local_snap: PlayerSnapshot = snap_result.get("local_player", null) as PlayerSnapshot
+	var boss_snap: EnemySnapshot = snap_result.get("boss", null) as EnemySnapshot
+	local_boss_snapshot_updated.emit(boss_snap)
+
 	if local_snap != null:
 		if local_snap.level != _local_level:
 			_local_level = local_snap.level
 			local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 		local_combat_snapshot_updated.emit(local_snap)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_god_mode(enabled: bool) -> void:
+	if not is_client_mode:
+		return
+	local_god_mode_updated.emit(enabled)
 
 
 @rpc("authority", "call_remote", "unreliable")
@@ -1505,6 +1717,17 @@ func _emit_server_telemetry() -> void:
 		_zone_manager.get_status_summary(),
 	]
 	server_telemetry_updated.emit(text)
+
+
+static func _format_duration(total_sec: int) -> String:
+	var h: int = int(total_sec / 3600)
+	var m: int = int((total_sec % 3600) / 60)
+	var s: int = total_sec % 60
+	if h > 0:
+		return "%dh %dm" % [h, m]
+	if m > 0:
+		return "%dm %ds" % [m, s]
+	return "%ds" % s
 
 
 static func _to_int_array(raw: Array) -> Array[int]:
