@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "monk_disciplined_strikes"
+class_id = "monk"
+tree_index = 0
+tree_name = "Discipline"
+display_name = "Disciplined Strikes"
+description = "+4 extra Mana refunded on Palm Strike hits per rank."
+max_rank = 2
+target_skill_id = "monk_palm_strike"
+mana_refund_flat_per_rank = 4.0

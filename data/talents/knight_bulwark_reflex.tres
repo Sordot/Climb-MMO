@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "knight_bulwark_reflex"
+class_id = "knight"
+tree_index = 1
+tree_name = "Bulwark"
+display_name = "Bulwark Reflex"
+description = "-0.3s Shield Block cooldown per rank."
+max_rank = 2
+target_skill_id = "knight_block"
+cooldown_flat_per_rank = -0.3

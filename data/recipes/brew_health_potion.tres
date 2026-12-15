@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="2_potion"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "brew_health_potion"
+display_name = "Brew Health Potion"
+profession_id = "alchemy"
+required_prof_level = 1
+requires_station = false
+ingredient_1_item_id = "cave_moss"
+ingredient_1_qty = 2
+ingredient_2_item_id = ""
+ingredient_2_qty = 0
+output_item = ExtResource("2_potion")
+output_qty = 1
+profession_xp_reward = 30
+first_craft_char_xp = 50

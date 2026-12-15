@@ -77,8 +77,9 @@ func show_notice(message: String, is_error: bool) -> void:
 
 func set_class_id(class_id: String) -> void:
 	if _class_switch_button != null:
-		var next_name: String = "Wizard" if class_id == "knight" else "Knight"
-		_class_switch_button.text = "Switch Class (%s -> %s)" % [class_id.capitalize(), next_name]
+		var idx: int = NetworkSession.CLASS_CYCLE.find(class_id)
+		var next_id: String = NetworkSession.CLASS_CYCLE[(idx + 1) % NetworkSession.CLASS_CYCLE.size()]
+		_class_switch_button.text = "Switch Class (%s -> %s)" % [class_id.capitalize(), next_id.capitalize()]
 
 
 func _on_level_up_pressed() -> void:

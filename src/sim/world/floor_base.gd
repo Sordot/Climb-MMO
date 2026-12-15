@@ -14,7 +14,10 @@ extends Node2D
 @onready var _props_container: Node2D = get_node_or_null("Props") as Node2D
 @onready var _mob_spawns_container: Node2D = get_node_or_null("MobSpawns") as Node2D
 @onready var _npcs_container: Node2D = get_node_or_null("Npcs") as Node2D
+@onready var _nodes_container: Node2D = get_node_or_null("GatheringNodes") as Node2D
 @onready var _visual_markers: Node2D = get_node_or_null("VisualMarkers") as Node2D
+@onready var _solid_tilemap: TileMapLayer = get_node_or_null("SolidTerrainLayer") as TileMapLayer
+@onready var _one_way_tilemap: TileMapLayer = get_node_or_null("OneWayPlatformsLayer") as TileMapLayer
 
 
 func _ready() -> void:
@@ -89,6 +92,31 @@ func find_vendor_at(feet_pos: Vector2) -> VendorNpc:
 		if vendor.is_position_in_range(feet_pos):
 			return vendor
 	return null
+
+
+func get_gathering_nodes() -> Array[GatheringNode]:
+	var result: Array[GatheringNode] = []
+	if _nodes_container == null:
+		return result
+	for child: Node in _nodes_container.get_children():
+		if child is GatheringNode:
+			result.append(child as GatheringNode)
+	return result
+
+
+func find_gathering_node_at(feet_pos: Vector2) -> GatheringNode:
+	for node: GatheringNode in get_gathering_nodes():
+		if node.is_position_in_range(feet_pos):
+			return node
+	return null
+
+
+func get_solid_tilemap() -> TileMapLayer:
+	return _solid_tilemap
+
+
+func get_one_way_tilemap() -> TileMapLayer:
+	return _one_way_tilemap
 
 
 func get_entities_container() -> Node2D:

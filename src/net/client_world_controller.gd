@@ -32,6 +32,8 @@ var _is_ghost: bool = false
 var _corpse_floor_id: String = ""
 var _corpse_pos: Vector2 = Vector2.ZERO
 var _was_near_vendor: bool = false
+var _personal_node_cooldowns: Dictionary = {}
+var _ui_panel_blocks_skills: bool = false
 
 ## peer_id -> RemotePlayerProxy
 var _remote_proxies: Dictionary = {}
@@ -108,6 +110,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 	_camera.make_current()
 
 	_sync_corpse_marker()
+	_refresh_gathering_node_visuals()
 
 
 func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2) -> void:
@@ -120,6 +123,7 @@ func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vecto
 		if visuals_node is PlayerVisuals:
 			(visuals_node as PlayerVisuals).set_ghost_visual(_is_ghost)
 	_sync_corpse_marker()
+	_refresh_gathering_node_visuals()
 
 
 func _sync_corpse_marker() -> void:
@@ -168,8 +172,43 @@ func set_party_members(member_ids: Array[int]) -> void:
 			proxy.set_party_member(_party_member_ids.has(pid))
 
 
+func set_ui_panel_blocks_skills(blocked: bool) -> void:
+	_ui_panel_blocks_skills = blocked
+
+
 func has_active_player() -> bool:
 	return is_instance_valid(_local_player)
+
+
+func get_current_floor() -> FloorBase:
+	return _current_floor
+
+
+func get_local_player_position() -> Vector2:
+	if is_instance_valid(_local_player):
+		return _local_player.global_position
+	return Vector2.ZERO
+
+
+func get_corpse_info() -> Dictionary:
+	return {
+		"is_ghost": _is_ghost,
+		"floor_id": _corpse_floor_id,
+		"position": _corpse_pos,
+	}
+
+
+func set_personal_node_cooldowns(cooldowns_by_uid: Dictionary) -> void:
+	_personal_node_cooldowns = cooldowns_by_uid.duplicate()
+	_refresh_gathering_node_visuals()
+
+
+func _refresh_gathering_node_visuals() -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	for node: GatheringNode in _current_floor.get_gathering_nodes():
+		var rem: float = float(_personal_node_cooldowns.get(node.node_uid, 0.0))
+		node.set_personal_cooldown(rem)
 
 
 func sample_and_predict(delta: float) -> Array:
@@ -184,10 +223,12 @@ func sample_and_predict(delta: float) -> Array:
 	var aim_vec: Vector2 = mouse_world - player_center
 	var aim_dir: Vector2 = aim_vec.normalized() if aim_vec.length_squared() > 1.0 else Vector2(float(_local_player.facing), 0.0)
 
-	# Suppress LMB/RMB attacks whenever hovering or clicking anywhere inside UI panels (Inventory, Vendor, Dev Overlay).
-	var allow_mouse_skills: bool = not _is_pointer_over_interactive_ui()
+	# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
+	# and suppress LMB/RMB whenever hovering interactive HUD/Dev Overlay buttons.
+	var allow_all_skills: bool = not _ui_panel_blocks_skills
+	var allow_mouse_skills: bool = allow_all_skills and not _is_pointer_over_interactive_ui()
 
-	var frame: PlayerInputFrame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills)
+	var frame: PlayerInputFrame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills, allow_all_skills)
 	_local_player.step_simulation(frame, delta)
 
 	_pending_inputs.append(frame)
@@ -271,6 +312,8 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		var pvis: PlayerVisuals = visuals_node as PlayerVisuals
 		pvis.set_blocking_visual(snap.is_blocking)
 		pvis.set_ghost_visual(snap.is_ghost)
+		pvis.set_shield_visual(snap.shield_hp > 0.0)
+		pvis.set_chi_visual(snap.chi_empowered)
 		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
 	var has_predicted_at_ack: bool = _predicted_positions.has(snap.ack_seq)
@@ -400,6 +443,9 @@ func _update_world_prompts() -> void:
 
 	for portal: ZonePortal in _current_floor.get_portals():
 		portal.set_prompt_visible(not _is_ghost and portal.is_position_in_range(feet_pos))
+
+	for gnode: GatheringNode in _current_floor.get_gathering_nodes():
+		gnode.set_prompt_visible(not _is_ghost and gnode.is_position_in_range(feet_pos))
 
 	var near_any_vendor: bool = false
 	for vendor: VendorNpc in _current_floor.get_vendors():

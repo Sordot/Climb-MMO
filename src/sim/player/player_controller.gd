@@ -265,8 +265,11 @@ func export_snapshot(
 		snap.in_combat = combat_state.is_in_combat()
 		snap.is_blocking = combat_state.is_blocking()
 		snap.cast_progress = combat_state.get_cast_progress()
+		snap.channel_label = combat_state.get_channel_label()
 		snap.skill_cooldowns = combat_state.get_cooldowns_packet()
 		snap.potion_cooldown = combat_state.potion_cooldown
+		snap.shield_hp = combat_state.shield_hp
+		snap.chi_empowered = combat_state.is_chi_empowered()
 	else:
 		snap.in_combat = in_combat
 	return snap

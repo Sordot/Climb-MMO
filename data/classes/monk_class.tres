@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
+[ext_resource type="Resource" path="res://data/configs/human_movement_config.tres" id="3_move"]
+[ext_resource type="Resource" path="res://data/skills/monk_palm_strike.tres" id="4_palm"]
+[ext_resource type="Resource" path="res://data/skills/monk_spirit_barrier.tres" id="5_barrier"]
+[ext_resource type="Resource" path="res://data/skills/monk_mending_pulse.tres" id="6_mend"]
+[ext_resource type="Resource" path="res://data/skills/monk_sanctified_sweep.tres" id="7_sweep"]
+
+[resource]
+script = ExtResource("1_class")
+class_id = "monk"
+display_name = "Monk"
+uses_mana = true
+base_max_hp = 120.0
+hp_per_level = 13.0
+base_max_mana = 100.0
+mana_per_level = 12.0
+combat_timeout_sec = 5.0
+ooc_hp_regen_per_sec = 15.0
+ooc_mana_regen_per_sec = 20.0
+in_combat_mana_regen_per_sec = 2.0
+movement_config = ExtResource("3_move")
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_palm"), ExtResource("5_barrier"), ExtResource("6_mend"), ExtResource("7_sweep")])
+accent_color = Color(0.36, 0.92, 0.68, 1)

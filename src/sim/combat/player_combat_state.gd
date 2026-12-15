@@ -1,11 +1,13 @@
 class_name PlayerCombatState
 extends RefCounted
-## Server-authoritative player combat state (HP, Mana, cooldowns, active Shield Block,
-## mobile cast windup, combat timer, passive OOC regen, equipment stat bonuses,
-## potion cooldown, and per-mob bump grace timers).
+## Server-authoritative player combat state (HP, Mana, Shield absorb, Chi Empowerment,
+## cooldowns, Shield Block, mobile cast windups, gathering channels, talent modifiers,
+## equipment stats, combat timer, passive OOC regen, and per-mob bump grace timers).
 
 const SKILL_SLOT_COUNT: int = 4
 const POTION_COOLDOWN_SEC: float = 3.0
+const CHI_EMPOWER_DURATION_SEC: float = 8.0
+const CHI_EMPOWER_MULTIPLIER: float = 1.25
 
 var class_config: ClassConfig = null
 var level: int = 1
@@ -16,9 +18,17 @@ var max_mana: float = 0.0
 var combat_timer: float = 0.0
 var potion_cooldown: float = 0.0
 
+# Proactive Damage-Absorbing Shield (Monk Spirit Barrier — non-stacking max() refresh).
+var shield_hp: float = 0.0
+var shield_timer: float = 0.0
+
+# Monk Chi Empowerment (+25% next Spirit Barrier / Mending Pulse, granted only on enemy hit).
+var chi_empowered_timer: float = 0.0
+
 var equip_bonus_hp: float = 0.0
 var equip_bonus_damage: float = 0.0
 var equip_bonus_defense: float = 0.0
+var talent_ranks: Dictionary = {}
 
 var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 
@@ -33,17 +43,31 @@ var cast_remaining: float = 0.0
 var cast_total: float = 0.0
 var cast_aim_dir: Vector2 = Vector2.RIGHT
 
+# Gathering channel (interrupted cleanly on movement, jump, dodge, or taking damage).
+var gather_node_uid: String = ""
+var gather_node_cfg: GatheringNodeConfig = null
+var gather_remaining: float = 0.0
+var gather_total: float = 0.0
+var gather_start_pos: Vector2 = Vector2.ZERO
+
 # Per-mob bump damage grace timers (mob_uid -> remaining seconds)
 var _bump_grace: Dictionary = {}
 
 
-func configure(cfg: ClassConfig, char_level: int, refill_vitals: bool = true, equip_bonuses: Dictionary = {}) -> void:
+func configure(
+	cfg: ClassConfig,
+	char_level: int,
+	refill_vitals: bool = true,
+	equip_bonuses: Dictionary = {},
+	ranks: Dictionary = {}
+) -> void:
 	class_config = cfg
 	level = maxi(1, char_level)
 	if not equip_bonuses.is_empty():
 		equip_bonus_hp = float(equip_bonuses.get("hp", 0.0))
 		equip_bonus_damage = float(equip_bonuses.get("damage", 0.0))
 		equip_bonus_defense = float(equip_bonuses.get("defense", 0.0))
+	talent_ranks = ranks.duplicate()
 	_recompute_max_vitals(refill_vitals)
 	if refill_vitals:
 		clear_transient_combat()
@@ -59,6 +83,10 @@ func apply_equipment_bonuses(bonuses: Dictionary) -> void:
 		hp = minf(max_hp, hp + (max_hp - old_max_hp))
 	else:
 		hp = minf(hp, max_hp)
+
+
+func apply_talent_ranks(ranks: Dictionary) -> void:
+	talent_ranks = ranks.duplicate()
 
 
 func update_level(char_level: int, heal_to_full: bool = false) -> void:
@@ -100,9 +128,13 @@ func _recompute_max_vitals(refill: bool) -> void:
 func clear_transient_combat() -> void:
 	combat_timer = 0.0
 	block_timer = 0.0
+	shield_hp = 0.0
+	shield_timer = 0.0
+	chi_empowered_timer = 0.0
 	casting_skill = null
 	cast_remaining = 0.0
 	cast_total = 0.0
+	cancel_gather_channel()
 	_bump_grace.clear()
 	for i: int in range(SKILL_SLOT_COUNT):
 		cooldowns[i] = 0.0
@@ -116,10 +148,78 @@ func is_blocking() -> bool:
 	return block_timer > 0.0
 
 
-func get_cast_progress() -> float:
-	if casting_skill == null or cast_total <= 0.001:
+func is_chi_empowered() -> bool:
+	return chi_empowered_timer > 0.0
+
+
+func is_gathering() -> bool:
+	return gather_node_cfg != null and gather_remaining > 0.0
+
+
+func grant_chi_empowerment() -> void:
+	chi_empowered_timer = CHI_EMPOWER_DURATION_SEC
+
+
+func consume_chi_empowerment() -> float:
+	if chi_empowered_timer > 0.0:
+		chi_empowered_timer = 0.0
+		return CHI_EMPOWER_MULTIPLIER
+	return 1.0
+
+
+## Refreshes Spirit Barrier duration and takes max(current_shield, new_shield) — never stacks infinitely.
+func apply_shield(amount: float, duration: float) -> float:
+	var rounded: float = roundf(maxf(0.0, amount))
+	shield_hp = maxf(shield_hp, rounded)
+	shield_timer = maxf(shield_timer, duration)
+	return shield_hp
+
+
+func apply_heal(amount: float) -> float:
+	var before: float = hp
+	hp = minf(max_hp, hp + roundf(maxf(0.0, amount)))
+	return hp - before
+
+
+func refund_mana(amount: float) -> float:
+	if class_config == null or not class_config.uses_mana or amount <= 0.0:
 		return 0.0
-	return clampf(1.0 - (cast_remaining / cast_total), 0.0, 1.0)
+	var before: float = mana
+	mana = minf(max_mana, mana + amount)
+	return mana - before
+
+
+func start_gather_channel(node_uid: String, node_cfg: GatheringNodeConfig, start_pos: Vector2) -> void:
+	gather_node_uid = node_uid
+	gather_node_cfg = node_cfg
+	gather_total = maxf(0.1, node_cfg.channel_duration)
+	gather_remaining = gather_total
+	gather_start_pos = start_pos
+
+
+func cancel_gather_channel() -> bool:
+	var was_gathering: bool = gather_node_cfg != null
+	gather_node_uid = ""
+	gather_node_cfg = null
+	gather_remaining = 0.0
+	gather_total = 0.0
+	return was_gathering
+
+
+func get_cast_progress() -> float:
+	if casting_skill != null and cast_total > 0.001:
+		return clampf(1.0 - (cast_remaining / cast_total), 0.0, 1.0)
+	if gather_node_cfg != null and gather_total > 0.001:
+		return clampf(1.0 - (gather_remaining / gather_total), 0.0, 1.0)
+	return 0.0
+
+
+func get_channel_label() -> String:
+	if casting_skill != null:
+		return "Casting %s..." % casting_skill.display_name
+	if gather_node_cfg != null:
+		return "Gathering %s..." % gather_node_cfg.display_name
+	return ""
 
 
 func enter_combat() -> void:
@@ -127,15 +227,41 @@ func enter_combat() -> void:
 	combat_timer = maxf(combat_timer, timeout)
 
 
-## Single talent-ready stat resolution point (equipment bonus damage + future talent modifiers).
+## Single talent-ready stat resolution point: applies equipment bonus damage + active talent ranks.
 func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
-	var dmg: float = skill.base_damage + (equip_bonus_damage if skill.base_damage > 0.0 else 0.0)
+	var dmg_pct: float = 0.0
+	var cd_flat: float = 0.0
+	var shield_pct: float = 0.0
+	var heal_pct: float = 0.0
+	var mana_refund_flat: float = 0.0
+
+	var active_class_id: String = class_config.class_id if class_config != null else ""
+	for tid_val: Variant in talent_ranks.keys():
+		var tid: String = str(tid_val)
+		var rank: int = int(talent_ranks[tid])
+		if rank <= 0:
+			continue
+		var tcfg: TalentConfig = TalentRegistry.get_talent(tid)
+		if tcfg == null or tcfg.class_id != active_class_id:
+			continue
+		if not tcfg.target_skill_id.is_empty() and tcfg.target_skill_id != skill.skill_id:
+			continue
+		dmg_pct += tcfg.damage_pct_per_rank * float(rank)
+		cd_flat += tcfg.cooldown_flat_per_rank * float(rank)
+		shield_pct += tcfg.shield_pct_per_rank * float(rank)
+		heal_pct += tcfg.heal_pct_per_rank * float(rank)
+		mana_refund_flat += tcfg.mana_refund_flat_per_rank * float(rank)
+
+	var base_plus_gear: float = skill.base_damage + (equip_bonus_damage if skill.base_damage > 0.0 else 0.0)
 	return {
-		"damage": dmg,
-		"cooldown": skill.cooldown,
+		"damage": roundf(base_plus_gear * (1.0 + dmg_pct)),
+		"cooldown": maxf(0.15, skill.cooldown + cd_flat),
 		"mana_cost": skill.mana_cost,
 		"stagger": skill.stagger_duration,
 		"knockback": skill.knockback,
+		"shield": roundf(skill.shield_amount * (1.0 + shield_pct)),
+		"heal": roundf(skill.heal_amount * (1.0 + heal_pct)),
+		"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
 	}
 
 
@@ -156,7 +282,11 @@ func apply_potion_heal(heal_amount: float) -> float:
 	return hp - before
 
 
+## Steps timers, OOC regeneration, mobile cast windups, and gathering channels.
+## Returns Dictionary with optional keys: "completed_cast", "completed_gather", "gather_interrupted".
 func tick(delta: float, player: PlayerController) -> Dictionary:
+	var out: Dictionary = {}
+
 	for i: int in range(SKILL_SLOT_COUNT):
 		if cooldowns[i] > 0.0:
 			cooldowns[i] = maxf(0.0, cooldowns[i] - delta)
@@ -167,13 +297,22 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if block_timer > 0.0:
 		block_timer = maxf(0.0, block_timer - delta)
 
+	if shield_timer > 0.0:
+		shield_timer = maxf(0.0, shield_timer - delta)
+		if shield_timer <= 0.0:
+			shield_hp = 0.0
+
+	if chi_empowered_timer > 0.0:
+		chi_empowered_timer = maxf(0.0, chi_empowered_timer - delta)
+
 	if player != null and player.is_ghost:
 		combat_timer = 0.0
 		player.in_combat = false
 		casting_skill = null
 		cast_remaining = 0.0
 		cast_total = 0.0
-		return {}
+		cancel_gather_channel()
+		return out
 
 	if combat_timer > 0.0:
 		combat_timer = maxf(0.0, combat_timer - delta)
@@ -201,6 +340,27 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if player != null:
 		player.in_combat = is_in_combat()
 
+	# Check gathering channel progress & interruption (movement, jump, dodge).
+	if gather_node_cfg != null:
+		var moved: bool = player != null and (
+			player.global_position.distance_to(gather_start_pos) > 6.0
+			or not player.is_on_floor()
+			or player.current_state == PlayerController.MoveState.DODGE_ROLL
+		)
+		if moved:
+			cancel_gather_channel()
+			out["gather_interrupted"] = "Gathering interrupted (moved)."
+		else:
+			gather_remaining -= delta
+			if gather_remaining <= 0.0:
+				var done_uid: String = gather_node_uid
+				var done_cfg: GatheringNodeConfig = gather_node_cfg
+				cancel_gather_channel()
+				out["completed_gather"] = {
+					"node_uid": done_uid,
+					"node_cfg": done_cfg,
+				}
+
 	if casting_skill != null:
 		cast_remaining -= delta
 		if cast_remaining <= 0.0:
@@ -209,12 +369,12 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 			casting_skill = null
 			cast_remaining = 0.0
 			cast_total = 0.0
-			return {
+			out["completed_cast"] = {
 				"skill": completed_skill,
 				"aim_dir": aim,
 			}
 
-	return {}
+	return out
 
 
 func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerController) -> Dictionary:
@@ -244,6 +404,9 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 	var cost: float = float(resolved["mana_cost"])
 	if class_config.uses_mana and mana < cost:
 		return {"status": "rejected", "reason": "Not enough Mana"}
+
+	# Using a skill cancels an active gathering channel cleanly.
+	cancel_gather_channel()
 
 	if class_config.uses_mana:
 		mana = maxf(0.0, mana - cost)
@@ -288,29 +451,47 @@ func apply_incoming_damage(
 	raw_knockback: Vector2
 ) -> Dictionary:
 	if player.is_ghost:
-		return {"outcome": "ghost", "damage": 0.0, "died": false}
+		return {"outcome": "ghost", "damage": 0.0, "absorbed": 0.0, "died": false, "gather_interrupted": false}
 	if player.is_dodge_invulnerable:
-		return {"outcome": "dodge", "damage": 0.0, "died": false}
+		return {"outcome": "dodge", "damage": 0.0, "absorbed": 0.0, "died": false, "gather_interrupted": false}
+
+	var interrupted_gather: bool = cancel_gather_channel()
 
 	var dir_to_source: float = source_pos.x - player.global_position.x
 	var from_front: bool = absf(dir_to_source) < 12.0 or (dir_to_source > 0.0 and block_facing > 0) or (dir_to_source < 0.0 and block_facing < 0)
 
 	if is_blocking() and from_front:
 		var reduced: float = roundf(maxf(0.0, raw_damage - equip_bonus_defense) * (1.0 - block_damage_reduction))
-		hp = maxf(0.0, hp - reduced)
+		var abs_blk: float = _absorb_with_shield(reduced)
+		var rem_blk: float = reduced - abs_blk
+		hp = maxf(0.0, hp - rem_blk)
 		enter_combat()
-		return {"outcome": "block", "damage": reduced, "died": hp <= 0.0}
+		return {"outcome": "block", "damage": rem_blk, "absorbed": abs_blk, "died": hp <= 0.0, "gather_interrupted": interrupted_gather}
 
 	var mitigated: float = maxf(1.0, roundf(raw_damage - equip_bonus_defense))
-	hp = maxf(0.0, hp - mitigated)
+	var absorbed: float = _absorb_with_shield(mitigated)
+	var hp_damage: float = mitigated - absorbed
+	hp = maxf(0.0, hp - hp_damage)
 	enter_combat()
 
 	var push_dir: float = -1.0 if dir_to_source >= 0.0 else 1.0
 	var impulse: Vector2 = Vector2(push_dir * absf(raw_knockback.x), raw_knockback.y)
-	if impulse.length_squared() > 1.0:
+	if impulse.length_squared() > 1.0 and hp_damage > 0.0:
 		player.apply_combat_impulse(impulse, true)
 
-	return {"outcome": "hit", "damage": mitigated, "died": hp <= 0.0}
+	var outcome_str: String = "absorb" if (absorbed > 0.0 and hp_damage <= 0.0) else "hit"
+	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": hp <= 0.0, "gather_interrupted": interrupted_gather}
+
+
+func _absorb_with_shield(incoming: float) -> float:
+	if shield_hp <= 0.0 or incoming <= 0.0:
+		return 0.0
+	var absorbed: float = minf(shield_hp, incoming)
+	shield_hp -= absorbed
+	if shield_hp <= 0.0:
+		shield_hp = 0.0
+		shield_timer = 0.0
+	return absorbed
 
 
 func get_cooldowns_packet() -> Array:

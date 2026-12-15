@@ -24,6 +24,9 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _combat_hud: CombatHud = $CombatHud
 @onready var _inventory_panel: InventoryPanel = $InventoryPanel
 @onready var _vendor_panel: VendorPanel = $VendorPanel
+@onready var _map_overlay: FloorMapOverlay = $FloorMapOverlay
+@onready var _crafting_panel: CraftingPanel = $CraftingPanel
+@onready var _talent_panel: TalentPanel = $TalentPanel
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -45,22 +48,19 @@ func _ready() -> void:
 	_session.local_class_updated.connect(_on_local_class_updated)
 	_session.local_combat_snapshot_updated.connect(_on_local_combat_snapshot_updated)
 	_session.local_inventory_updated.connect(_on_local_inventory_updated)
+	_session.local_professions_updated.connect(_on_local_professions_updated)
+	_session.local_talents_updated.connect(_on_local_talents_updated)
+	_session.local_fog_updated.connect(_on_local_fog_updated)
+	_session.local_party_pins_updated.connect(_on_local_party_pins_updated)
 	_session.vendor_opened.connect(_on_vendor_opened)
 	_session.vendor_closed.connect(_on_vendor_closed)
 	_session.server_notice_received.connect(_on_server_notice_received)
 	_session.server_telemetry_updated.connect(_on_server_telemetry_updated)
 
 	if _is_headless:
-		if is_instance_valid(_ui_layer):
-			_ui_layer.queue_free()
-		if is_instance_valid(_debug_overlay):
-			_debug_overlay.queue_free()
-		if is_instance_valid(_combat_hud):
-			_combat_hud.queue_free()
-		if is_instance_valid(_inventory_panel):
-			_inventory_panel.queue_free()
-		if is_instance_valid(_vendor_panel):
-			_vendor_panel.queue_free()
+		for node: Node in [_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel]:
+			if is_instance_valid(node):
+				node.queue_free()
 	else:
 		_host_button.pressed.connect(_on_host_button_pressed)
 		_join_button.pressed.connect(_on_join_button_pressed)
@@ -68,12 +68,22 @@ func _ready() -> void:
 		_debug_overlay.party_toggle_requested.connect(_session.request_party_toggle)
 		_debug_overlay.class_switch_requested.connect(_session.request_class_switch)
 		_combat_hud.toggle_inventory_requested.connect(_toggle_inventory_panel)
+		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
+		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
+		_combat_hud.toggle_talents_requested.connect(_toggle_talent_panel)
 		_inventory_panel.equip_requested.connect(_session.request_equip_item)
 		_inventory_panel.unequip_requested.connect(_session.request_unequip_slot)
 		_inventory_panel.use_potion_requested.connect(_session.request_use_potion)
 		_vendor_panel.repair_all_requested.connect(_session.request_vendor_repair)
 		_vendor_panel.buy_item_requested.connect(_session.request_vendor_buy)
 		_vendor_panel.sell_item_requested.connect(_session.request_vendor_sell)
+		_crafting_panel.craft_requested.connect(_session.request_craft_recipe)
+		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
+		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
+		_map_overlay.bind_session(_session)
+		for panel_layer: CanvasLayer in [_inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel]:
+			panel_layer.visibility_changed.connect(_sync_ui_combat_block)
+		_sync_ui_combat_block()
 		_server_telemetry_panel.visible = false
 
 	var args: Dictionary = _parse_cli_args()
@@ -96,16 +106,61 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"toggle_inventory"):
 		_toggle_inventory_panel()
+	elif event.is_action_pressed(&"toggle_map"):
+		_toggle_map_overlay()
+	elif event.is_action_pressed(&"toggle_crafting"):
+		_toggle_crafting_panel()
+	elif event.is_action_pressed(&"toggle_talents"):
+		_toggle_talent_panel()
 	elif event.is_action_pressed(&"ui_cancel"):
-		if is_instance_valid(_vendor_panel) and _vendor_panel.visible:
-			_vendor_panel.close_panel()
-		if is_instance_valid(_inventory_panel) and _inventory_panel.visible:
-			_inventory_panel.visible = false
+		_close_all_panels()
 
 
 func _toggle_inventory_panel() -> void:
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.visible = not _inventory_panel.visible
+
+
+func _toggle_map_overlay() -> void:
+	if is_instance_valid(_map_overlay):
+		_map_overlay.visible = not _map_overlay.visible
+
+
+func _toggle_crafting_panel() -> void:
+	if is_instance_valid(_crafting_panel):
+		_crafting_panel.visible = not _crafting_panel.visible
+
+
+func _toggle_talent_panel() -> void:
+	if is_instance_valid(_talent_panel):
+		_talent_panel.visible = not _talent_panel.visible
+
+
+func _close_all_panels() -> void:
+	if is_instance_valid(_vendor_panel) and _vendor_panel.visible:
+		_vendor_panel.close_panel()
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.visible = false
+	if is_instance_valid(_map_overlay):
+		_map_overlay.visible = false
+	if is_instance_valid(_crafting_panel):
+		_crafting_panel.visible = false
+	if is_instance_valid(_talent_panel):
+		_talent_panel.visible = false
+	_sync_ui_combat_block()
+
+
+func _sync_ui_combat_block() -> void:
+	if _is_headless or _session == null:
+		return
+	var any_open: bool = (
+		(is_instance_valid(_map_overlay) and _map_overlay.visible)
+		or (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
+		or (is_instance_valid(_talent_panel) and _talent_panel.visible)
+		or (is_instance_valid(_vendor_panel) and _vendor_panel.visible)
+		or (is_instance_valid(_inventory_panel) and _inventory_panel.visible)
+	)
+	_session.set_ui_skills_blocked(any_open)
 
 
 func _process(delta: float) -> void:
@@ -206,10 +261,7 @@ func _on_client_disconnected(reason: String) -> void:
 		return
 	_debug_overlay.visible = false
 	_combat_hud.visible = false
-	if is_instance_valid(_inventory_panel):
-		_inventory_panel.visible = false
-	if is_instance_valid(_vendor_panel):
-		_vendor_panel.visible = false
+	_close_all_panels()
 	_launcher_panel.visible = true
 
 	if _auto_client_mode and _retry_count < CLIENT_MAX_RETRIES:
@@ -222,8 +274,12 @@ func _on_client_disconnected(reason: String) -> void:
 
 
 func _on_local_zone_updated(floor_id: String, layer_id: String, level: int) -> void:
-	if not _is_headless and is_instance_valid(_debug_overlay):
+	if _is_headless:
+		return
+	if is_instance_valid(_debug_overlay):
 		_debug_overlay.set_zone_state(floor_id, layer_id, level)
+	if is_instance_valid(_talent_panel):
+		_talent_panel.set_in_hub(layer_id == "hub")
 
 
 func _on_local_party_updated(party_id: int, member_ids: Array[int]) -> void:
@@ -252,6 +308,28 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_inventory_panel.update_inventory(payload)
 	if is_instance_valid(_vendor_panel):
 		_vendor_panel.update_inventory(payload, repair_cost)
+	if is_instance_valid(_crafting_panel):
+		_crafting_panel.update_inventory(payload)
+
+
+func _on_local_professions_updated(payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_crafting_panel):
+		_crafting_panel.update_professions(payload)
+
+
+func _on_local_talents_updated(payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_talent_panel):
+		_talent_panel.update_talents(payload)
+
+
+func _on_local_fog_updated(floor_id: String, revealed_chunks: Array) -> void:
+	if not _is_headless and is_instance_valid(_map_overlay):
+		_map_overlay.add_revealed_chunks(floor_id, revealed_chunks)
+
+
+func _on_local_party_pins_updated(floor_id: String, pins: Array) -> void:
+	if not _is_headless and is_instance_valid(_map_overlay):
+		_map_overlay.set_party_pins(floor_id, pins)
 
 
 func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int) -> void:

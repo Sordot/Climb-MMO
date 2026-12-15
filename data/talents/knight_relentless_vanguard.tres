@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "knight_relentless_vanguard"
+class_id = "knight"
+tree_index = 2
+tree_name = "Vanguard"
+display_name = "Relentless Vanguard"
+description = "-1.0s Vanguard Lunge cooldown per rank."
+max_rank = 2
+target_skill_id = "knight_lunge"
+cooldown_flat_per_rank = -1.0

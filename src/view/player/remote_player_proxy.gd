@@ -60,6 +60,8 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 			snap.is_ghost,
 			snap.equipped_item_ids
 		)
+		_visuals.set_shield_visual(snap.shield_hp > 0.0)
+		_visuals.set_chi_visual(snap.chi_empowered)
 
 
 func _process(_delta: float) -> void:

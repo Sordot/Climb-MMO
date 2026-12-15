@@ -1,24 +1,32 @@
 class_name CombatHud
 extends CanvasLayer
-## Client-only compact combat HUD (Slice 0.4a).
-## Displays HP bar, Mana bar (hidden for Knight), XP bar, quick Health Potion [Q],
-## Bag [I] shortcut, mobile cast bar, Ghost banner, and 4-slot skill hotbar.
+## Client-only compact combat HUD (Slice 0.4b).
+## Displays HP bar + Spirit Barrier shield overlay, Mana bar (hidden for Knight),
+## XP bar, unified Cast / Gather channel bar, quick Potion [Q], and panel shortcuts (I/M/C/T).
 
 signal toggle_inventory_requested()
+signal toggle_map_requested()
+signal toggle_crafting_requested()
+signal toggle_talents_requested()
 
 var _class_config: ClassConfig = null
 
 @onready var _header_label: Label = $BottomCenter/Panel/VBox/HeaderLabel
 @onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/HpBar
+@onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/HpBar/ShieldOverlay
 @onready var _hp_label: Label = $BottomCenter/Panel/VBox/HpBar/HpLabel
 @onready var _mana_bar: ProgressBar = $BottomCenter/Panel/VBox/ManaBar
 @onready var _mana_label: Label = $BottomCenter/Panel/VBox/ManaBar/ManaLabel
 @onready var _xp_bar: ProgressBar = $BottomCenter/Panel/VBox/XpBar
 @onready var _xp_label: Label = $BottomCenter/Panel/VBox/XpBar/XpLabel
 @onready var _cast_bar: ProgressBar = $BottomCenter/Panel/VBox/CastBar
+@onready var _cast_label: Label = $BottomCenter/Panel/VBox/CastBar/CastLabel
 @onready var _hotbar_box: HBoxContainer = $BottomCenter/Panel/VBox/Hotbar
 @onready var _potion_label: Label = $BottomCenter/Panel/VBox/UtilityRow/PotionLabel
 @onready var _gold_label: Label = $BottomCenter/Panel/VBox/UtilityRow/GoldLabel
+@onready var _map_button: Button = $BottomCenter/Panel/VBox/UtilityRow/MapButton
+@onready var _craft_button: Button = $BottomCenter/Panel/VBox/UtilityRow/CraftButton
+@onready var _talent_button: Button = $BottomCenter/Panel/VBox/UtilityRow/TalentButton
 @onready var _bag_button: Button = $BottomCenter/Panel/VBox/UtilityRow/BagButton
 
 var _slot_names: Array[Label] = []
@@ -34,8 +42,13 @@ func _ready() -> void:
 
 	visible = false
 	_cast_bar.visible = false
-	_bag_button.focus_mode = Control.FOCUS_NONE
-	_bag_button.pressed.connect(_on_bag_button_pressed)
+	_shield_overlay.visible = false
+	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
+		btn.focus_mode = Control.FOCUS_NONE
+	_map_button.pressed.connect(func() -> void: _map_button.release_focus(); toggle_map_requested.emit())
+	_craft_button.pressed.connect(func() -> void: _craft_button.release_focus(); toggle_crafting_requested.emit())
+	_talent_button.pressed.connect(func() -> void: _talent_button.release_focus(); toggle_talents_requested.emit())
+	_bag_button.pressed.connect(func() -> void: _bag_button.release_focus(); toggle_inventory_requested.emit())
 	_cache_hotbar_nodes()
 
 
@@ -78,12 +91,22 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	else:
 		var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
 		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
-		_header_label.text = "%s%s%s" % [cls_name, combat_tag, block_tag]
+		var chi_tag: String = "  [CHI +25%]" if snap.chi_empowered else ""
+		_header_label.text = "%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag]
 		_header_label.modulate = Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0)
 
 	_hp_bar.max_value = maxf(1.0, snap.max_hp)
 	_hp_bar.value = clampf(snap.hp, 0.0, snap.max_hp)
-	_hp_label.text = "HP: %d / %d" % [int(roundf(snap.hp)), int(roundf(snap.max_hp))]
+	var shield_int: int = int(roundf(snap.shield_hp))
+	var shield_suffix: String = "  (+%d Shield)" % shield_int if shield_int > 0 else ""
+	_hp_label.text = "HP: %d / %d%s" % [int(roundf(snap.hp)), int(roundf(snap.max_hp)), shield_suffix]
+
+	if shield_int > 0:
+		_shield_overlay.visible = true
+		var ratio: float = clampf(snap.shield_hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
+		_shield_overlay.size.x = _hp_bar.size.x * ratio
+	else:
+		_shield_overlay.visible = false
 
 	var uses_mana: bool = _class_config != null and _class_config.uses_mana
 	_mana_bar.visible = uses_mana
@@ -102,12 +125,14 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_xp_label.text = "Lv %d  MAX LEVEL" % snap.level
 
 	var pot_cd_str: String = " (%.1fs)" % snap.potion_cooldown if snap.potion_cooldown > 0.05 else ""
-	_potion_label.text = "[Q] Potion x%d%s" % [snap.potion_count, pot_cd_str]
+	_potion_label.text = "[Q] Pot x%d%s" % [snap.potion_count, pot_cd_str]
 	_potion_label.modulate = Color(0.65, 0.65, 0.72, 1.0) if (snap.potion_count <= 0 or snap.potion_cooldown > 0.05) else Color(0.45, 0.96, 0.56, 1.0)
-	_gold_label.text = "Gold: %dg" % snap.gold
+	_gold_label.text = "%dg" % snap.gold
 
 	_cast_bar.visible = snap.cast_progress > 0.001
 	_cast_bar.value = snap.cast_progress * 100.0
+	if _cast_label != null:
+		_cast_label.text = snap.channel_label
 
 	for i: int in range(mini(4, _slot_cd_fills.size())):
 		var rem: float = float(snap.skill_cooldowns[i]) if i < snap.skill_cooldowns.size() else 0.0
@@ -119,8 +144,3 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_slot_cd_fills[i].position.y = 54.0 - _slot_cd_fills[i].size.y
 		_slot_cd_labels[i].visible = rem > 0.05
 		_slot_cd_labels[i].text = "%.1f" % rem
-
-
-func _on_bag_button_pressed() -> void:
-	_bag_button.release_focus()
-	toggle_inventory_requested.emit()

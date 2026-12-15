@@ -1,0 +1,42 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/gathering_node.gd" id="1_node"]
+
+[node name="GatheringNode" type="Node2D"]
+script = ExtResource("1_node")
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="ClusterA" type="ColorRect" parent="Visuals"]
+offset_left = -14.0
+offset_top = -18.0
+offset_right = 8.0
+offset_bottom = 0.0
+mouse_filter = 2
+color = Color(0.32, 0.9, 0.56, 1)
+
+[node name="ClusterB" type="ColorRect" parent="Visuals"]
+offset_left = -4.0
+offset_top = -24.0
+offset_right = 14.0
+offset_bottom = -4.0
+mouse_filter = 2
+color = Color(0.54, 0.96, 0.72, 1)
+
+[node name="NameLabel" type="Label" parent="Visuals"]
+offset_left = -74.0
+offset_top = -44.0
+offset_right = 74.0
+offset_bottom = -28.0
+theme_override_font_sizes/font_size = 10
+text = "Gathering Node"
+horizontal_alignment = 1
+
+[node name="PromptLabel" type="Label" parent="Visuals"]
+offset_left = -96.0
+offset_top = -64.0
+offset_right = 96.0
+offset_bottom = -44.0
+theme_override_font_sizes/font_size = 12
+text = "[E] Gather"
+horizontal_alignment = 1

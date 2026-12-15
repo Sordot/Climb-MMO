@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "monk_spirit_barrier"
+display_name = "Spirit Barrier"
+key_hint = "RMB"
+slot_index = 1
+delivery_type = 6
+aim_mode = 0
+can_use_midair = true
+mana_cost = 18.0
+cooldown = 4.5
+windup_duration = 0.0
+active_duration = 0.15
+base_damage = 0.0
+knockback = Vector2(0, 0)
+shield_amount = 35.0
+shield_duration = 5.0
+ally_range = 240.0
+tint_color = Color(0.45, 0.92, 0.96, 0.9)

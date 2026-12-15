@@ -259,6 +259,26 @@ static func count_item_in_bag(record: CharacterRecord, item_id: String) -> int:
 	return total
 
 
+static func remove_item_from_bag(record: CharacterRecord, item_id: String, quantity: int) -> bool:
+	if quantity <= 0:
+		return true
+	if count_item_in_bag(record, item_id) < quantity:
+		return false
+
+	var remaining: int = quantity
+	var idx: int = record.bag.size() - 1
+	while idx >= 0 and remaining > 0:
+		var inst: ItemInstance = record.bag[idx]
+		if inst.item_id == item_id:
+			var take: int = mini(inst.quantity, remaining)
+			inst.quantity -= take
+			remaining -= take
+			if inst.quantity <= 0:
+				record.bag.remove_at(idx)
+		idx -= 1
+	return remaining == 0
+
+
 static func _find_bag_index(record: CharacterRecord, instance_uid: int) -> int:
 	for i: int in range(record.bag.size()):
 		if record.bag[i].instance_uid == instance_uid:

@@ -40,6 +40,9 @@ var skill_cooldowns: Array = [0.0, 0.0, 0.0, 0.0]
 var potion_cooldown: float = 0.0
 var potion_count: int = 0
 var equipped_item_ids: Dictionary = {}
+var shield_hp: float = 0.0
+var chi_empowered: bool = false
+var channel_label: String = ""
 
 
 func to_packet() -> Array:
@@ -56,6 +59,8 @@ func to_packet() -> Array:
 		flags |= 1 << 4
 	if is_ghost:
 		flags |= 1 << 5
+	if chi_empowered:
+		flags |= 1 << 6
 
 	return [
 		peer_id,
@@ -92,12 +97,14 @@ func to_packet() -> Array:
 		potion_cooldown,
 		potion_count,
 		equipped_item_ids,
+		shield_hp,
+		channel_label,
 	]
 
 
 static func from_packet(data: Array) -> PlayerSnapshot:
 	var snap: PlayerSnapshot = PlayerSnapshot.new()
-	if data.size() < 34:
+	if data.size() < 36:
 		return snap
 
 	snap.peer_id = int(data[0])
@@ -114,6 +121,7 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.in_combat = (flags & (1 << 3)) != 0
 	snap.is_blocking = (flags & (1 << 4)) != 0
 	snap.is_ghost = (flags & (1 << 5)) != 0
+	snap.chi_empowered = (flags & (1 << 6)) != 0
 	snap.auto_run_timer = float(data[10])
 	snap.dodge_timer = float(data[11])
 	snap.dodge_cooldown = float(data[12])
@@ -136,4 +144,6 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.potion_cooldown = float(data[31])
 	snap.potion_count = int(data[32])
 	snap.equipped_item_ids = data[33] as Dictionary
+	snap.shield_hp = float(data[34])
+	snap.channel_label = str(data[35])
 	return snap

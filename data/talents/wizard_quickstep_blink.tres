@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "wizard_quickstep_blink"
+class_id = "wizard"
+tree_index = 1
+tree_name = "Chronomancy"
+display_name = "Quickstep Blink"
+description = "-0.8s Arcane Blink cooldown per rank."
+max_rank = 2
+target_skill_id = "wizard_blink"
+cooldown_flat_per_rank = -0.8

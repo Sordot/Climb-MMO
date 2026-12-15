@@ -29,7 +29,8 @@ var aim_dir: Vector2 = Vector2.RIGHT
 static func sample_local(
 	sequence_number: int = 0,
 	aim_direction: Vector2 = Vector2.RIGHT,
-	allow_mouse_skills: bool = true
+	allow_mouse_skills: bool = true,
+	allow_all_skills: bool = true
 ) -> PlayerInputFrame:
 	var frame: PlayerInputFrame = PlayerInputFrame.new()
 	frame.seq = sequence_number
@@ -44,14 +45,15 @@ static func sample_local(
 	frame.dodge_just_pressed = Input.is_action_just_pressed(&"dodge_roll")
 	frame.aim_dir = aim_direction.normalized() if aim_direction.length_squared() > 0.0001 else Vector2.RIGHT
 
-	if allow_mouse_skills and Input.is_action_just_pressed(&"skill_primary"):
-		frame.skill_slot_pressed = 0
-	elif allow_mouse_skills and Input.is_action_just_pressed(&"skill_secondary"):
-		frame.skill_slot_pressed = 1
-	elif Input.is_action_just_pressed(&"skill_1"):
-		frame.skill_slot_pressed = 2
-	elif Input.is_action_just_pressed(&"skill_2"):
-		frame.skill_slot_pressed = 3
+	if allow_all_skills:
+		if allow_mouse_skills and Input.is_action_just_pressed(&"skill_primary"):
+			frame.skill_slot_pressed = 0
+		elif allow_mouse_skills and Input.is_action_just_pressed(&"skill_secondary"):
+			frame.skill_slot_pressed = 1
+		elif Input.is_action_just_pressed(&"skill_1"):
+			frame.skill_slot_pressed = 2
+		elif Input.is_action_just_pressed(&"skill_2"):
+			frame.skill_slot_pressed = 3
 	return frame
 
 

@@ -1,9 +1,9 @@
 class_name NetworkSession
 extends Node
-## Authoritative ENet server & client session coordinator (Slice 0.4a).
-## Enforces server-side movement, combat, enemy AI, 15% shared tagging + anti-boosting,
-## Personal Loot, inventory/equipment/durability, Ghost corpse-run (120px reclaim radius),
-## Sanctuary Quartermaster repair/trade, Hub <-> Wing phasing, and Level 4 floor gating.
+## Authoritative ENet server & client session coordinator (Slice 0.4b).
+## Enforces server-side movement, combat (Knight/Wizard/Monk), enemy AI, 15% shared tagging,
+## Personal Loot, inventory/equipment/durability, Ghost corpse-run, Sanctuary Quartermaster,
+## Persistent Fog-of-War + Party Map Pins, Shared Personal Gathering, Crafting, and Talents.
 
 const DEFAULT_PORT: int = 7777
 const MAX_CLIENTS: int = 32
@@ -11,10 +11,15 @@ const SNAPSHOT_TICK_INTERVAL: int = 2 # 30 Hz broadcast at 60 Hz physics tick
 const MAX_INPUT_QUEUE_SIZE: int = 16
 const MAX_INPUTS_PER_SERVER_TICK: int = 2
 const CORPSE_RECLAIM_RADIUS: float = 120.0
+const FOG_CHUNK_WIDTH: float = 128.0
+const FOG_CHUNK_HEIGHT: float = 96.0
+const PARTY_PIN_SYNC_INTERVAL: float = 0.25
 
+const CLASS_CYCLE: Array[String] = ["knight", "wizard", "monk"]
 const CLASS_CONFIG_PATHS: Array[String] = [
 	"res://data/classes/knight_class.tres",
 	"res://data/classes/wizard_class.tres",
+	"res://data/classes/monk_class.tres",
 ]
 
 signal server_started(port: int)
@@ -25,6 +30,10 @@ signal local_party_updated(party_id: int, member_ids: Array[int])
 signal local_class_updated(class_id: String)
 signal local_combat_snapshot_updated(snap: PlayerSnapshot)
 signal local_inventory_updated(payload: Dictionary, repair_cost: int)
+signal local_professions_updated(payload: Dictionary)
+signal local_talents_updated(payload: Dictionary)
+signal local_fog_updated(floor_id: String, revealed_chunks: Array)
+signal local_party_pins_updated(floor_id: String, pins: Array)
 signal local_corpse_updated(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2)
 signal vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int)
 signal vendor_closed()
@@ -41,17 +50,18 @@ var _class_configs: Dictionary = {}
 var _zone_manager: ZoneInstanceManager = null
 var _repository: CharacterRepository = null
 var _party_service: PartyService = null
-## peer_id -> CharacterRecord
 var _peer_records: Dictionary = {}
-## peer_id -> PlayerCombatState
 var _peer_combat_states: Dictionary = {}
-## peer_id -> Array[PlayerInputFrame]
 var _peer_input_queues: Dictionary = {}
 var _peer_highest_queued_seq: Dictionary = {}
 var _peer_last_processed_seq: Dictionary = {}
 var _peer_last_frame: Dictionary = {}
+## peer_id -> Dictionary{ node_uid: remaining_sec }
+var _peer_node_cooldowns: Dictionary = {}
 var _snapshot_tick_counter: int = 0
 var _telemetry_timer: float = 0.0
+var _party_pin_timer: float = 0.0
+var _node_cd_sync_timer: float = 0.0
 
 # Client-only systems
 var _client_world: ClientWorldController = null
@@ -63,6 +73,7 @@ var _local_level: int = 1
 var _local_class_id: String = "knight"
 var _local_party_id: int = 0
 var _local_party_members: Array[int] = []
+var _ui_skills_blocked: bool = false
 
 
 func _ready() -> void:
@@ -85,6 +96,24 @@ func get_class_config(class_id: String) -> ClassConfig:
 	if _class_configs.has("knight"):
 		return _class_configs["knight"] as ClassConfig
 	return null
+
+
+func set_ui_skills_blocked(blocked: bool) -> void:
+	_ui_skills_blocked = blocked
+	if is_instance_valid(_client_world):
+		_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
+
+
+func get_client_world() -> ClientWorldController:
+	return _client_world
+
+
+func get_current_floor_id() -> String:
+	return _current_floor_id
+
+
+func get_current_layer_id() -> String:
+	return _current_layer_id
 
 
 func start_server(port: int = DEFAULT_PORT) -> Error:
@@ -126,6 +155,7 @@ func start_client(host: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 
 	_client_world = ClientWorldController.new()
 	_client_world.name = "ClientWorldController"
+	_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
 	_client_world.vendor_range_exited.connect(_on_client_vendor_range_exited)
 	add_child(_client_world)
 	return OK
@@ -145,6 +175,7 @@ func shutdown() -> void:
 	_peer_highest_queued_seq.clear()
 	_peer_last_processed_seq.clear()
 	_peer_last_frame.clear()
+	_peer_node_cooldowns.clear()
 
 	if is_instance_valid(_zone_manager):
 		_zone_manager.queue_free()
@@ -171,7 +202,9 @@ func _server_physics_tick(delta: float) -> void:
 	if _zone_manager == null:
 		return
 
-	# 1. Step each connected peer's movement, skill execution, mobile cast windups, and phasing.
+	_tick_personal_node_cooldowns(delta)
+
+	# 1. Step each connected peer's movement, skill execution, mobile cast/gather channels, fog, and phasing.
 	for peer_val: Variant in _peer_records.keys():
 		var peer_id: int = int(peer_val)
 		var player: PlayerController = _zone_manager.get_player(peer_id)
@@ -197,15 +230,27 @@ func _server_physics_tick(delta: float) -> void:
 			var held_frame: PlayerInputFrame = _peer_last_frame[peer_id] as PlayerInputFrame
 			player.step_simulation(held_frame, delta)
 
-		var completed_cast: Dictionary = cstate.tick(delta, player)
-		if not completed_cast.is_empty() and inst.combat_runtime != null:
-			inst.combat_runtime.execute_player_skill(
+		var tick_out: Dictionary = cstate.tick(delta, player)
+		if tick_out.has("completed_cast") and inst.combat_runtime != null:
+			var cast_info: Dictionary = tick_out["completed_cast"] as Dictionary
+			_execute_skill_in_instance(
 				peer_id,
 				player,
 				cstate,
-				completed_cast["skill"] as SkillConfig,
-				completed_cast["aim_dir"] as Vector2
+				inst,
+				cast_info["skill"] as SkillConfig,
+				cast_info["aim_dir"] as Vector2
 			)
+
+		if tick_out.has("gather_interrupted"):
+			_rpc_server_notice.rpc_id(peer_id, str(tick_out["gather_interrupted"]), true)
+
+		if tick_out.has("completed_gather"):
+			var gather_info: Dictionary = tick_out["completed_gather"] as Dictionary
+			_complete_peer_gather(peer_id, player, cstate, inst, str(gather_info["node_uid"]), gather_info["node_cfg"] as GatheringNodeConfig)
+
+		# Update persistent Fog-of-War chunks as player explores.
+		_update_peer_fog_of_war(peer_id, inst.floor_id, player.global_position)
 
 		# Server-side Hub <-> Wing hysteresis check (±16px around phase_threshold_x).
 		var party_members: Array[int] = _party_service.get_party_members(peer_id)
@@ -264,10 +309,172 @@ func _server_physics_tick(delta: float) -> void:
 		_snapshot_tick_counter = 0
 		_broadcast_zone_snapshots()
 
+	# 5. Broadcast lightweight party map pins (~4 Hz) so party members are always visible on Map even in fog.
+	_party_pin_timer += delta
+	if _party_pin_timer >= PARTY_PIN_SYNC_INTERVAL:
+		_party_pin_timer = 0.0
+		_broadcast_party_map_pins()
+
+	# 6. Periodically sync personal gathering node cooldowns (~2 Hz) for countdown labels.
+	_node_cd_sync_timer += delta
+	if _node_cd_sync_timer >= 0.5:
+		_node_cd_sync_timer = 0.0
+		for peer_val: Variant in _peer_node_cooldowns.keys():
+			var pid: int = int(peer_val)
+			var cds: Dictionary = _peer_node_cooldowns[pid] as Dictionary
+			if not cds.is_empty():
+				_rpc_sync_node_cooldowns.rpc_id(pid, cds.duplicate())
+
 	_telemetry_timer += delta
 	if _telemetry_timer >= 1.0:
 		_telemetry_timer = 0.0
 		_emit_server_telemetry()
+
+
+func _tick_personal_node_cooldowns(delta: float) -> void:
+	for peer_val: Variant in _peer_node_cooldowns.keys():
+		var pid: int = int(peer_val)
+		var cds: Dictionary = _peer_node_cooldowns[pid] as Dictionary
+		if cds.is_empty():
+			continue
+		var expired: Array[String] = []
+		for uid_val: Variant in cds.keys():
+			var uid: String = str(uid_val)
+			var rem: float = float(cds[uid]) - delta
+			if rem <= 0.0:
+				expired.append(uid)
+			else:
+				cds[uid] = rem
+		if not expired.is_empty():
+			for uid: String in expired:
+				cds.erase(uid)
+			_rpc_sync_node_cooldowns.rpc_id(pid, cds.duplicate())
+
+
+func _update_peer_fog_of_war(peer_id: int, floor_id: String, feet_pos: Vector2) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or floor_id.is_empty():
+		return
+	if not rec.explored_chunks_by_floor.has(floor_id):
+		rec.explored_chunks_by_floor[floor_id] = {}
+	var explored: Dictionary = rec.explored_chunks_by_floor[floor_id] as Dictionary
+
+	var cx: int = floori(feet_pos.x / FOG_CHUNK_WIDTH)
+	var cy: int = floori((feet_pos.y - 24.0) / FOG_CHUNK_HEIGHT)
+	var newly_revealed: Array = []
+
+	for dx: int in range(-1, 2):
+		for dy: int in range(-1, 2):
+			var key: String = "%d,%d" % [cx + dx, cy + dy]
+			if not explored.has(key):
+				explored[key] = true
+				newly_revealed.append(key)
+
+	if not newly_revealed.is_empty():
+		_repository.save(rec)
+		_rpc_sync_fog_chunks.rpc_id(peer_id, floor_id, newly_revealed)
+
+
+func _push_full_fog_for_floor(peer_id: int, floor_id: String) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or floor_id.is_empty():
+		return
+	var chunks_arr: Array = []
+	if rec.explored_chunks_by_floor.has(floor_id):
+		var explored: Dictionary = rec.explored_chunks_by_floor[floor_id] as Dictionary
+		for key_val: Variant in explored.keys():
+			chunks_arr.append(str(key_val))
+	_rpc_sync_fog_chunks.rpc_id(peer_id, floor_id, chunks_arr)
+
+
+func _broadcast_party_map_pins() -> void:
+	for peer_val: Variant in _peer_records.keys():
+		var peer_id: int = int(peer_val)
+		var members: Array[int] = _party_service.get_party_members(peer_id)
+		if members.size() <= 1:
+			continue
+		var my_floor: String = _zone_manager.get_peer_floor_id(peer_id)
+		var pins: Array = []
+		for member_id: int in members:
+			if member_id == peer_id:
+				continue
+			if _zone_manager.get_peer_floor_id(member_id) != my_floor:
+				continue
+			var mp: PlayerController = _zone_manager.get_player(member_id)
+			if mp == null:
+				continue
+			pins.append([member_id, mp.global_position.x, mp.global_position.y, _zone_manager.get_peer_layer_id(member_id)])
+		_rpc_sync_party_map_pins.rpc_id(peer_id, my_floor, pins)
+
+
+func _complete_peer_gather(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	inst: ZoneInstanceManager.ZoneInstance,
+	node_uid: String,
+	node_cfg: GatheringNodeConfig
+) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or node_cfg == null:
+		return
+
+	var res: Dictionary = ProfessionService.resolve_gather(rec, node_cfg)
+	if not bool(res.get("ok", false)):
+		return
+
+	if not _peer_node_cooldowns.has(peer_id):
+		_peer_node_cooldowns[peer_id] = {}
+	(_peer_node_cooldowns[peer_id] as Dictionary)[node_uid] = node_cfg.personal_respawn_sec
+
+	if bool(res["char_leveled_up"]):
+		cstate.update_level(rec.level, true)
+		_rpc_sync_player_meta.rpc_id(peer_id, rec.level, rec.class_id)
+		_push_talents_state(peer_id)
+		if inst.combat_runtime != null:
+			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	_repository.save(rec)
+	_push_inventory_state(peer_id)
+	_push_professions_state(peer_id)
+	_rpc_sync_node_cooldowns.rpc_id(peer_id, (_peer_node_cooldowns[peer_id] as Dictionary).duplicate())
+
+	var parts: Array[String] = []
+	var added: int = int(res["added"])
+	if added > 0:
+		parts.append("Gathered %s x%d" % [str(res["item_name"]), added])
+	if bool(res["bag_full"]):
+		parts.append("(Bag full!)")
+	parts.append("+%d %s XP" % [int(res["prof_xp"]), str(res["prof_id"]).capitalize()])
+	if bool(res["prof_leveled_up"]):
+		parts.append("%s Lv %d!" % [str(res["prof_id"]).capitalize(), int(res["prof_level"])])
+	if int(res["char_xp"]) > 0:
+		parts.append("+%d Char XP" % int(res["char_xp"]))
+
+	if inst.combat_runtime != null:
+		inst.combat_runtime.queue_floating_text("+%s" % str(res["item_name"]), player.global_position + Vector2(0.0, -56.0), node_cfg.node_color)
+	_rpc_server_notice.rpc_id(peer_id, " | ".join(parts), bool(res["bag_full"]))
+
+
+func _execute_skill_in_instance(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	inst: ZoneInstanceManager.ZoneInstance,
+	skill: SkillConfig,
+	aim_dir: Vector2
+) -> void:
+	if inst.combat_runtime == null:
+		return
+	var players_in_inst: Dictionary = {}
+	var combat_in_inst: Dictionary = {}
+	for pid: int in inst.peers:
+		var p: PlayerController = _zone_manager.get_player(pid)
+		var cs: PlayerCombatState = _peer_combat_states.get(pid, null) as PlayerCombatState
+		if p != null and cs != null:
+			players_in_inst[pid] = p
+			combat_in_inst[pid] = cs
+	inst.combat_runtime.execute_player_skill(peer_id, player, cstate, skill, aim_dir, players_in_inst, combat_in_inst, _party_service)
 
 
 func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictionary) -> void:
@@ -295,23 +502,14 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 		var xp_void_reason: String = str(entry["xp_void_reason"])
 		var gold_gained: int = int(entry["gold_gained"])
 		var dropped_items: Array = entry["dropped_items"] as Array
-		var leveled_up: bool = false
-		if xp_gained > 0 and rec.level < CharacterRecord.MAX_PHASE_0_LEVEL:
-			rec.xp += xp_gained
-			while rec.level < CharacterRecord.MAX_PHASE_0_LEVEL:
-				var needed: int = CharacterRecord.get_xp_for_next_level(rec.level)
-				if rec.xp >= needed:
-					rec.xp -= needed
-					rec.level += 1
-					leveled_up = true
-				else:
-					break
-			if rec.level >= CharacterRecord.MAX_PHASE_0_LEVEL:
-				rec.xp = 0
+
+		var xp_res: Dictionary = ProfessionService.award_character_xp(rec, xp_gained)
+		var leveled_up: bool = bool(xp_res["leveled_up"])
 
 		if leveled_up:
 			cstate.update_level(rec.level, true)
 			_rpc_sync_player_meta.rpc_id(peer_id, rec.level, rec.class_id)
+			_push_talents_state(peer_id)
 			if player != null and inst.combat_runtime != null:
 				inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -72.0), Color(1.0, 0.92, 0.28, 1.0))
 
@@ -368,10 +566,11 @@ func _handle_server_skill_trigger(
 	var trigger_res: Dictionary = cstate.try_trigger_skill(frame.skill_slot_pressed, frame.aim_dir, player)
 	var status: String = str(trigger_res.get("status", ""))
 	if status == "execute":
-		inst.combat_runtime.execute_player_skill(
+		_execute_skill_in_instance(
 			peer_id,
 			player,
 			cstate,
+			inst,
 			trigger_res["skill"] as SkillConfig,
 			trigger_res["aim_dir"] as Vector2
 		)
@@ -392,12 +591,10 @@ func _handle_peer_death(peer_id: int) -> void:
 	if current_floor.is_empty():
 		current_floor = record.floor_id
 
-	# Record corpse per-player keyed by floor_id so it survives dynamic wing_N recycling.
 	record.is_ghost = true
 	record.corpse_floor_id = current_floor
 	record.corpse_position = player.global_position
 
-	# Apply 20% max-durability loss to all equipped gear; items at 0 durability lose stat bonuses.
 	var dur_res: Dictionary = InventoryService.apply_death_durability_loss(record)
 	_refresh_peer_equipment_stats(peer_id)
 	_repository.save(record)
@@ -426,6 +623,7 @@ func _handle_peer_death(peer_id: int) -> void:
 
 	print("[SERVER] Peer %d died at %s %s -> Ghost at %s::hub" % [peer_id, current_floor, str(record.corpse_position), current_floor])
 	_rpc_enter_zone.rpc_id(peer_id, current_floor, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_push_full_fog_for_floor(peer_id, current_floor)
 	_push_corpse_state(peer_id)
 	_push_inventory_state(peer_id)
 	_rpc_server_notice.rpc_id(peer_id, death_msg, true)
@@ -439,6 +637,7 @@ func _refresh_peer_equipment_stats(peer_id: int) -> void:
 		return
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(rec)
 	cstate.apply_equipment_bonuses(bonuses)
+	cstate.apply_talent_ranks(rec.talent_ranks)
 
 
 func _push_inventory_state(peer_id: int) -> void:
@@ -447,6 +646,20 @@ func _push_inventory_state(peer_id: int) -> void:
 		return
 	var repair_cost: int = InventoryService.compute_repair_all_cost(rec)
 	_rpc_sync_inventory.rpc_id(peer_id, rec.export_inventory_payload(), repair_cost)
+
+
+func _push_professions_state(peer_id: int) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null:
+		return
+	_rpc_sync_professions.rpc_id(peer_id, rec.export_professions_payload())
+
+
+func _push_talents_state(peer_id: int) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null:
+		return
+	_rpc_sync_talents.rpc_id(peer_id, rec.export_talents_payload())
 
 
 func _push_corpse_state(peer_id: int) -> void:
@@ -497,7 +710,7 @@ func _client_physics_tick(delta: float) -> void:
 		request_use_potion(0)
 
 
-# --- Client Public Actions (Called by Dev Overlay, Inventory, Vendor, Hotkeys) ---
+# --- Client Public Actions ---
 
 func request_dev_level_up() -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
@@ -544,6 +757,21 @@ func request_vendor_sell(instance_uid: int) -> void:
 		_rpc_request_vendor_sell.rpc_id(1, instance_uid)
 
 
+func request_craft_recipe(recipe_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_craft_recipe.rpc_id(1, recipe_id)
+
+
+func request_learn_talent(talent_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_learn_talent.rpc_id(1, talent_id)
+
+
+func request_reset_talents() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_reset_talents.rpc_id(1)
+
+
 # --- Multiplayer Peer Lifecycle Callbacks ---
 
 func _on_peer_connected(peer_id: int) -> void:
@@ -556,11 +784,12 @@ func _on_peer_connected(peer_id: int) -> void:
 	_peer_input_queues[peer_id] = []
 	_peer_highest_queued_seq[peer_id] = 0
 	_peer_last_processed_seq[peer_id] = 0
+	_peer_node_cooldowns[peer_id] = {}
 
 	var class_cfg: ClassConfig = get_class_config(record.class_id)
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
 	var cstate: PlayerCombatState = PlayerCombatState.new()
-	cstate.configure(class_cfg, record.level, true, bonuses)
+	cstate.configure(class_cfg, record.level, true, bonuses, record.talent_ranks)
 	_peer_combat_states[peer_id] = cstate
 
 	var player: PlayerController = _zone_manager.spawn_peer(peer_id, record.floor_id, "hub", record.spawn_id)
@@ -575,7 +804,11 @@ func _on_peer_connected(peer_id: int) -> void:
 
 	print("[SERVER] Peer %d joined -> %s::hub (%s Lv %d)" % [peer_id, record.floor_id, record.class_id, record.level])
 	_rpc_enter_zone.rpc_id(peer_id, record.floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(peer_id, record.floor_id, spawn_pos)
+	_push_full_fog_for_floor(peer_id, record.floor_id)
 	_push_inventory_state(peer_id)
+	_push_professions_state(peer_id)
+	_push_talents_state(peer_id)
 	_push_corpse_state(peer_id)
 	_emit_server_telemetry()
 
@@ -593,6 +826,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_peer_highest_queued_seq.erase(peer_id)
 	_peer_last_processed_seq.erase(peer_id)
 	_peer_last_frame.erase(peer_id)
+	_peer_node_cooldowns.erase(peer_id)
 
 	for member_id: int in affected_party_peers:
 		if member_id != peer_id and _peer_records.has(member_id):
@@ -663,7 +897,7 @@ func _rpc_request_interact() -> void:
 
 	var current_floor: String = _zone_manager.get_peer_floor_id(sender_id)
 
-	# 1. Ghost Corpse Reclaim (generous 120px WoW-style radius; blocks Portals & Vendors while Ghost).
+	# 1. Ghost Corpse Reclaim (120px WoW-style radius; blocks Portals, Vendors, & Gathering while Ghost).
 	if record.is_ghost:
 		if current_floor == record.corpse_floor_id and player.global_position.distance_to(record.corpse_position) <= CORPSE_RECLAIM_RADIUS:
 			record.is_ghost = false
@@ -680,7 +914,6 @@ func _rpc_request_interact() -> void:
 
 			_push_corpse_state(sender_id)
 			_rpc_server_notice.rpc_id(sender_id, "Corpse reclaimed! Revived at 50% HP / 50% Mana.", false)
-			print("[SERVER] Peer %d reclaimed corpse on %s" % [sender_id, current_floor])
 		else:
 			_rpc_server_notice.rpc_id(sender_id, "You are a Ghost! Reclaim your corpse before interacting.", true)
 		return
@@ -697,7 +930,24 @@ func _rpc_request_interact() -> void:
 			_rpc_open_vendor.rpc_id(sender_id, vendor.display_name, catalog_arr, repair_cost)
 			return
 
-	# 3. ZonePortal transition (Level 4 hard gate enforced server-side).
+	# 3. Shared Personal Gathering Nodes (Wing-only).
+	if current_layer != "hub":
+		var gather_node: GatheringNode = floor_node.find_gathering_node_at(player.global_position)
+		if gather_node != null and gather_node.config != null:
+			var cds: Dictionary = _peer_node_cooldowns.get(sender_id, {}) as Dictionary
+			var rem_cd: float = float(cds.get(gather_node.node_uid, 0.0))
+			if rem_cd > 0.0:
+				_rpc_server_notice.rpc_id(sender_id, "%s respawning in %.0fs." % [gather_node.config.display_name, ceilf(rem_cd)], true)
+				return
+			if cstate.is_gathering():
+				return
+			if not player.is_on_floor():
+				_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to gather.", true)
+				return
+			cstate.start_gather_channel(gather_node.node_uid, gather_node.config, player.global_position)
+			return
+
+	# 4. ZonePortal transition (Level 4 hard gate enforced server-side).
 	var portal: ZonePortal = floor_node.find_portal_at(player.global_position)
 	if portal == null:
 		return
@@ -712,7 +962,6 @@ func _rpc_request_interact() -> void:
 			target_cfg.min_level,
 			record.level,
 		]
-		print("[SERVER] Rejected Peer %d transition -> %s (%s)" % [sender_id, target_cfg.floor_id, msg])
 		_rpc_server_notice.rpc_id(sender_id, msg, true)
 		return
 
@@ -720,6 +969,7 @@ func _rpc_request_interact() -> void:
 	if result.is_empty():
 		return
 
+	cstate.cancel_gather_channel()
 	record.floor_id = str(result["floor_id"])
 	record.spawn_id = portal.target_spawn_id
 	_repository.save(record)
@@ -733,6 +983,8 @@ func _rpc_request_interact() -> void:
 
 	print("[SERVER] Peer %d transitioned -> %s::hub" % [sender_id, record.floor_id])
 	_rpc_enter_zone.rpc_id(sender_id, record.floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(sender_id, record.floor_id, spawn_pos)
+	_push_full_fog_for_floor(sender_id, record.floor_id)
 	_push_corpse_state(sender_id)
 	_rpc_server_notice.rpc_id(sender_id, "Entered %s" % target_cfg.display_name, false)
 	_emit_server_telemetry()
@@ -812,6 +1064,84 @@ func _rpc_request_use_potion(preferred_uid: int) -> void:
 	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
 	if inst != null and inst.combat_runtime != null:
 		inst.combat_runtime.queue_floating_text("+%d HP" % int(roundf(healed)), player.global_position + Vector2(0.0, -60.0), Color(0.36, 0.96, 0.48, 1.0))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_craft_recipe(recipe_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if rec == null or cstate == null:
+		return
+
+	var in_hub: bool = _zone_manager.get_peer_layer_id(sender_id) == "hub"
+	var res: Dictionary = ProfessionService.craft_recipe(rec, recipe_id, cstate.is_in_combat(), in_hub)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Craft failed.")), true)
+		return
+
+	if bool(res["char_leveled_up"]):
+		cstate.update_level(rec.level, true)
+		_rpc_sync_player_meta.rpc_id(sender_id, rec.level, rec.class_id)
+		_push_talents_state(sender_id)
+		var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+		if inst != null and inst.combat_runtime != null and player != null:
+			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_push_professions_state(sender_id)
+
+	var parts: Array[String] = ["Crafted %s" % str(res["output_name"])]
+	parts.append("+%d %s XP" % [int(res["prof_xp"]), str(res["prof_id"]).capitalize()])
+	if bool(res["first_craft"]):
+		parts.append("First-Craft Discovery! +%d Char XP" % int(res["char_xp"]))
+	_rpc_server_notice.rpc_id(sender_id, " | ".join(parts), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_learn_talent(talent_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+
+	var res: Dictionary = ProfessionService.learn_talent(rec, talent_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot learn talent.")), true)
+		return
+
+	_refresh_peer_equipment_stats(sender_id)
+	_repository.save(rec)
+	_push_talents_state(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "Learned %s (Rank %d)" % [str(res["talent_name"]), int(res["new_rank"])], false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_reset_talents() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+
+	var in_hub: bool = _zone_manager.get_peer_layer_id(sender_id) == "hub"
+	var res: Dictionary = ProfessionService.reset_talents(rec, in_hub)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot reset talents.")), true)
+		return
+
+	_refresh_peer_equipment_stats(sender_id)
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_push_talents_state(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "Talents reset for %dg. Points refunded!" % int(res["cost"]), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -916,6 +1246,7 @@ func _rpc_request_dev_level_up() -> void:
 
 	print("[SERVER] Dev Level +1 for Peer %d -> Lv %d" % [sender_id, record.level])
 	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
+	_push_talents_state(sender_id)
 	_rpc_server_notice.rpc_id(sender_id, "Level increased to Lv %d" % record.level, false)
 
 
@@ -930,18 +1261,23 @@ func _rpc_request_class_switch() -> void:
 	if record == null or cstate == null:
 		return
 
-	record.class_id = "wizard" if record.class_id == "knight" else "knight"
+	var idx: int = CLASS_CYCLE.find(record.class_id)
+	var next_class: String = CLASS_CYCLE[(idx + 1) % CLASS_CYCLE.size()]
+	record.class_id = next_class
+	# Guardrail: cleanly refund spent talent ranks on Dev Class Switch so points never strand.
+	record.talent_ranks.clear()
 	_repository.save(record)
 
 	var new_cfg: ClassConfig = get_class_config(record.class_id)
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
-	cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses)
+	cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
 	if player != null and new_cfg != null and new_cfg.movement_config != null:
 		player.config = new_cfg.movement_config
 
-	print("[SERVER] Peer %d switched class -> %s" % [sender_id, record.class_id])
+	print("[SERVER] Peer %d switched class -> %s (talents refunded)" % [sender_id, record.class_id])
 	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
-	_rpc_server_notice.rpc_id(sender_id, "Switched class to %s" % new_cfg.display_name, false)
+	_push_talents_state(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "Switched class to %s (talent points refunded)." % new_cfg.display_name, false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1089,6 +1425,8 @@ func _rpc_sync_party(party_id: int, member_ids: Array) -> void:
 	if _client_world != null:
 		_client_world.set_party_members(_local_party_members)
 	local_party_updated.emit(_local_party_id, _local_party_members)
+	if _local_party_members.size() <= 1:
+		local_party_pins_updated.emit(_current_floor_id, [])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1096,6 +1434,41 @@ func _rpc_sync_inventory(payload: Dictionary, repair_cost: int) -> void:
 	if not is_client_mode:
 		return
 	local_inventory_updated.emit(payload, repair_cost)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_professions(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	local_professions_updated.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_talents(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	local_talents_updated.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_fog_chunks(floor_id: String, revealed_chunks: Array) -> void:
+	if not is_client_mode:
+		return
+	local_fog_updated.emit(floor_id, revealed_chunks)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_party_map_pins(floor_id: String, pins: Array) -> void:
+	if not is_client_mode:
+		return
+	local_party_pins_updated.emit(floor_id, pins)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_node_cooldowns(cooldowns_by_uid: Dictionary) -> void:
+	if not is_client_mode or _client_world == null:
+		return
+	_client_world.set_personal_node_cooldowns(cooldowns_by_uid)
 
 
 @rpc("authority", "call_remote", "reliable")

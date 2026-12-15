@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "monk_mending_pulse"
+display_name = "Mending Pulse"
+key_hint = "1"
+slot_index = 2
+delivery_type = 7
+aim_mode = 0
+can_use_midair = true
+mana_cost = 24.0
+cooldown = 4.0
+windup_duration = 0.0
+active_duration = 0.2
+base_damage = 0.0
+knockback = Vector2(0, 0)
+heal_amount = 42.0
+ally_range = 200.0
+tint_color = Color(0.36, 0.96, 0.56, 0.9)

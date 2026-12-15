@@ -50,12 +50,18 @@ func execute_player_skill(
 	player: PlayerController,
 	combat_state: PlayerCombatState,
 	skill: SkillConfig,
-	aim_dir: Vector2
+	aim_dir: Vector2,
+	players_by_peer: Dictionary = {},
+	combat_states_by_peer: Dictionary = {},
+	party_service: PartyService = null
 ) -> void:
 	var resolved: Dictionary = combat_state.resolve_skill_stats(skill)
 	var damage: float = float(resolved["damage"])
 	var stagger: float = float(resolved["stagger"])
 	var knockback: Vector2 = resolved["knockback"] as Vector2
+	var mana_refund: float = float(resolved["mana_refund"])
+	var shield_amt: float = float(resolved["shield"])
+	var heal_amt: float = float(resolved["heal"])
 	var dir_x: int = 1 if aim_dir.x >= 0.0 else -1
 	if absf(aim_dir.x) < 0.05:
 		dir_x = player.facing
@@ -66,7 +72,15 @@ func execute_player_skill(
 			_queue_event("block_start", player.global_position + Vector2(float(dir_x) * 16.0, -24.0), skill.tint_color, float(dir_x), skill.active_duration)
 
 		SkillConfig.DeliveryType.MELEE_ARC:
-			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+			var valid_hits: int = _execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+			# Guardrail: Palm Strike only refunds Mana and grants Chi Empowerment on hitting a valid enemy!
+			if valid_hits > 0:
+				if mana_refund > 0.0:
+					var refunded: float = combat_state.refund_mana(mana_refund)
+					if refunded > 0.0:
+						_queue_text("+%d MP" % int(roundf(refunded)), player.global_position + Vector2(0.0, -58.0), Color(0.45, 0.78, 1.0, 1.0))
+				if skill.grants_chi_empowerment:
+					combat_state.grant_chi_empowerment()
 
 		SkillConfig.DeliveryType.DASH_MELEE:
 			var impulse: Vector2 = Vector2(float(dir_x) * skill.dash_impulse.x, skill.dash_impulse.y)
@@ -83,6 +97,12 @@ func execute_player_skill(
 		SkillConfig.DeliveryType.GROUND_AOE:
 			_execute_ground_aoe(peer_id, player, combat_state, skill, damage, knockback, stagger)
 
+		SkillConfig.DeliveryType.SHIELD_ALLY:
+			_execute_spirit_barrier(peer_id, player, combat_state, skill, shield_amt, players_by_peer, combat_states_by_peer, party_service)
+
+		SkillConfig.DeliveryType.HEAL_PULSE:
+			_execute_mending_pulse(peer_id, player, combat_state, skill, heal_amt, players_by_peer, combat_states_by_peer, party_service)
+
 
 func _execute_melee_box(
 	peer_id: int,
@@ -93,16 +113,101 @@ func _execute_melee_box(
 	damage: float,
 	knockback: Vector2,
 	stagger: float
-) -> void:
+) -> int:
 	var center: Vector2 = player.global_position + Vector2(float(dir_x) * skill.hitbox_offset.x, skill.hitbox_offset.y)
 	var hit_rect: Rect2 = Rect2(center - skill.hitbox_size * 0.5, skill.hitbox_size)
 	_queue_event("melee_arc", center, skill.tint_color, skill.hitbox_size.x, skill.hitbox_size.y)
 
+	var valid_hits: int = 0
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy) or not enemy.is_alive():
 			continue
 		if hit_rect.intersects(enemy.get_world_aabb()):
-			_apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration)
+			if _apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration):
+				valid_hits += 1
+	return valid_hits
+
+
+func _execute_spirit_barrier(
+	caster_peer_id: int,
+	caster_player: PlayerController,
+	caster_cstate: PlayerCombatState,
+	skill: SkillConfig,
+	base_shield: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService
+) -> void:
+	var empower_mult: float = caster_cstate.consume_chi_empowerment()
+	var final_shield: float = roundf(base_shield * empower_mult)
+
+	# Smart-target lowest-HP party ally within ally_range (or self if solo / no injured ally).
+	var target_player: PlayerController = caster_player
+	var target_cstate: PlayerCombatState = caster_cstate
+	var best_ratio: float = caster_cstate.hp / maxf(1.0, caster_cstate.max_hp)
+
+	var party_members: Array[int] = party_service.get_party_members(caster_peer_id) if party_service != null else []
+	for member_id: int in party_members:
+		if member_id == caster_peer_id:
+			continue
+		var ally: PlayerController = players_by_peer.get(member_id, null) as PlayerController
+		var ally_cs: PlayerCombatState = combat_states_by_peer.get(member_id, null) as PlayerCombatState
+		if not is_instance_valid(ally) or ally.is_ghost or ally_cs == null:
+			continue
+		if caster_player.global_position.distance_to(ally.global_position) > skill.ally_range:
+			continue
+		var ratio: float = ally_cs.hp / maxf(1.0, ally_cs.max_hp)
+		if ratio < best_ratio or (ratio <= best_ratio and ally_cs.is_in_combat() and not caster_cstate.is_in_combat()):
+			best_ratio = ratio
+			target_player = ally
+			target_cstate = ally_cs
+
+	var applied_shield: float = target_cstate.apply_shield(final_shield, skill.shield_duration)
+	if target_cstate.is_in_combat():
+		caster_cstate.enter_combat()
+
+	var tag: String = "+%d SHIELD!" % int(applied_shield) if empower_mult > 1.0 else "+%d SHIELD" % int(applied_shield)
+	_queue_event("aoe_ring", target_player.global_position + Vector2(0.0, -24.0), skill.tint_color, 34.0, 0.28)
+	_queue_text(tag, target_player.global_position + Vector2(0.0, -64.0), Color(0.45, 0.94, 1.0, 1.0))
+
+
+func _execute_mending_pulse(
+	caster_peer_id: int,
+	caster_player: PlayerController,
+	caster_cstate: PlayerCombatState,
+	skill: SkillConfig,
+	base_heal: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService
+) -> void:
+	var empower_mult: float = caster_cstate.consume_chi_empowerment()
+	var final_heal: float = roundf(base_heal * empower_mult)
+	var center: Vector2 = caster_player.global_position + Vector2(0.0, -24.0)
+	_queue_event("aoe_ring", center, skill.tint_color, skill.ally_range * 0.55, 0.30)
+
+	var party_members: Array[int] = party_service.get_party_members(caster_peer_id) if party_service != null else []
+	var targets: Array[int] = [caster_peer_id]
+	for member_id: int in party_members:
+		if not targets.has(member_id):
+			targets.append(member_id)
+
+	var any_target_in_combat: bool = false
+	for target_id: int in targets:
+		var ally: PlayerController = players_by_peer.get(target_id, null) as PlayerController
+		var ally_cs: PlayerCombatState = combat_states_by_peer.get(target_id, null) as PlayerCombatState
+		if not is_instance_valid(ally) or ally.is_ghost or ally_cs == null:
+			continue
+		if target_id != caster_peer_id and caster_player.global_position.distance_to(ally.global_position) > skill.ally_range:
+			continue
+		if ally_cs.is_in_combat():
+			any_target_in_combat = true
+		var healed: float = ally_cs.apply_heal(final_heal)
+		var label: String = "+%d HP" % int(roundf(healed)) if healed > 0.0 else "FULL HP"
+		_queue_text(label, ally.global_position + Vector2(0.0, -60.0), Color(0.36, 0.98, 0.54, 1.0))
+
+	if any_target_in_combat:
+		caster_cstate.enter_combat()
 
 
 func _execute_ground_aoe(
@@ -389,7 +494,7 @@ func _apply_player_hit_to_enemy(
 	stagger: float,
 	slow_mult: float,
 	slow_sec: float
-) -> void:
+) -> bool:
 	combat_state.enter_combat()
 	var res: Dictionary = enemy.apply_hit(damage, knockback, stagger, slow_mult, slow_sec, peer_id, player.global_position)
 	var outcome: String = str(res.get("outcome", ""))
@@ -397,6 +502,7 @@ func _apply_player_hit_to_enemy(
 
 	if outcome == "evade":
 		_queue_text("EVADE", text_pos, Color(0.85, 0.85, 0.92, 1.0))
+		return false
 	elif outcome == "hit":
 		_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, Color(1.0, 0.92, 0.42, 1.0))
 		if bool(res.get("staggered", false)):
@@ -409,6 +515,8 @@ func _apply_player_hit_to_enemy(
 				"death_pos": enemy.global_position,
 				"damage_by_peer": enemy.damage_by_peer.duplicate(),
 			})
+		return true
+	return false
 
 
 func _apply_enemy_hit_to_player(
@@ -426,12 +534,17 @@ func _apply_enemy_hit_to_player(
 
 	if outcome == "dodge":
 		_queue_text("DODGE!", text_pos, Color(0.45, 0.95, 0.88, 1.0))
+	elif outcome == "absorb":
+		_queue_text("ABSORBED!", text_pos, Color(0.45, 0.94, 1.0, 1.0))
 	elif outcome == "block":
 		var dmg: int = int(roundf(float(res["damage"])))
 		var label: String = "BLOCKED!" if dmg <= 0 else "BLOCKED (-%d)" % dmg
 		_queue_text(label, text_pos, Color(0.42, 0.82, 1.0, 1.0))
 	elif outcome == "hit":
-		_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, Color(1.0, 0.36, 0.36, 1.0))
+		var abs_amt: int = int(roundf(float(res.get("absorbed", 0.0))))
+		var dmg_amt: int = int(roundf(float(res["damage"])))
+		var hit_lbl: String = "-%d (%d abs)" % [dmg_amt, abs_amt] if abs_amt > 0 else "-%d" % dmg_amt
+		_queue_text(hit_lbl, text_pos, Color(1.0, 0.36, 0.36, 1.0))
 
 	if bool(res.get("died", false)) and not defeated_peers.has(peer_id):
 		defeated_peers.append(peer_id)

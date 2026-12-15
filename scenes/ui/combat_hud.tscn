@@ -41,6 +41,13 @@ modulate = Color(0.92, 0.3, 0.32, 1)
 value = 100.0
 show_percentage = false
 
+[node name="ShieldOverlay" type="ColorRect" parent="BottomCenter/Panel/VBox/HpBar"]
+visible = false
+offset_right = 80.0
+offset_bottom = 18.0
+mouse_filter = 2
+color = Color(0.42, 0.94, 1, 0.6)
+
 [node name="HpLabel" type="Label" parent="BottomCenter/Panel/VBox/HpBar"]
 layout_mode = 1
 anchors_preset = 15
@@ -96,11 +103,23 @@ vertical_alignment = 1
 
 [node name="CastBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
 visible = false
-custom_minimum_size = Vector2(0, 10)
+custom_minimum_size = Vector2(0, 15)
 layout_mode = 2
 mouse_filter = 2
-modulate = Color(1, 0.65, 0.2, 1)
+modulate = Color(1, 0.72, 0.25, 1)
 show_percentage = false
+
+[node name="CastLabel" type="Label" parent="BottomCenter/Panel/VBox/CastBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 10
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Hotbar" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
 layout_mode = 2
@@ -266,23 +285,41 @@ vertical_alignment = 1
 
 [node name="UtilityRow" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 mouse_filter = 2
 
 [node name="PotionLabel" type="Label" parent="BottomCenter/Panel/VBox/UtilityRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 12
-text = "[Q] Potion x2"
+theme_override_font_sizes/font_size = 11
+text = "[Q] Pot x2"
 
 [node name="GoldLabel" type="Label" parent="BottomCenter/Panel/VBox/UtilityRow"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 modulate = Color(1, 0.86, 0.3, 1)
-text = "Gold: 25g"
+text = "25g"
+
+[node name="MapButton" type="Button" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Map (M)"
+
+[node name="CraftButton" type="Button" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Craft (C)"
+
+[node name="TalentButton" type="Button" parent="BottomCenter/Panel/VBox/UtilityRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Talents (T)"
 
 [node name="BagButton" type="Button" parent="BottomCenter/Panel/VBox/UtilityRow"]
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "Bag (I)"

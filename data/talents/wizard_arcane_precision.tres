@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "wizard_arcane_precision"
+class_id = "wizard"
+tree_index = 0
+tree_name = "Arcane"
+display_name = "Arcane Precision"
+description = "+15% Arcane Bolt damage per rank."
+max_rank = 2
+target_skill_id = "wizard_arcane_bolt"
+damage_pct_per_rank = 0.15

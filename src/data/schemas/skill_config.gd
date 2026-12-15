@@ -1,7 +1,7 @@
 class_name SkillConfig
 extends Resource
-## Data-driven skill definition (Phase 0 / Slice 0.3).
-## Base values live here; future talent trees modify resolved stats cleanly via PlayerCombatState.
+## Data-driven skill definition (Phase 0 / Slice 0.3–0.4b).
+## Base values live here; equipment and talent modifiers resolve cleanly in PlayerCombatState.
 
 enum DeliveryType {
 	MELEE_ARC,
@@ -10,6 +10,8 @@ enum DeliveryType {
 	PROJECTILE,
 	TELEPORT_BLINK,
 	GROUND_AOE,
+	SHIELD_ALLY,
+	HEAL_PULSE,
 }
 
 enum AimMode {
@@ -38,6 +40,16 @@ enum AimMode {
 @export var stagger_duration: float = 0.0
 @export var slow_multiplier: float = 1.0
 @export var slow_duration: float = 0.0
+## Mana refunded strictly on hitting a valid enemy (Monk Palm Strike).
+@export var mana_refund_on_hit: float = 0.0
+## Grants Chi Empowerment (+25% next Spirit Barrier / Mending Pulse) strictly on valid enemy hit.
+@export var grants_chi_empowerment: bool = false
+
+@export_group("Healing & Shields")
+@export var shield_amount: float = 0.0
+@export var shield_duration: float = 5.0
+@export var heal_amount: float = 0.0
+@export var ally_range: float = 220.0
 
 @export_group("Geometry & Delivery")
 @export var hitbox_size: Vector2 = Vector2(52.0, 44.0)

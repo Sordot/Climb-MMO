@@ -33,9 +33,13 @@ var _remote_tint: Color = Color.WHITE
 var _facing: int = 1
 var _is_crouched: bool = false
 var _is_ghost: bool = false
+var _has_shield: bool = false
+var _is_chi_empowered: bool = false
 var _equipped_ids: Dictionary = {}
 ## slot_key -> ColorRect
 var _equip_rects: Dictionary = {}
+var _barrier_outline: ColorRect = null
+var _chi_pip: ColorRect = null
 
 
 func _ready() -> void:
@@ -45,6 +49,7 @@ func _ready() -> void:
 		return
 
 	_create_equip_slot_rects()
+	_create_buff_indicators()
 
 	var parent_node: Node = get_parent()
 	if parent_node is PlayerController:
@@ -75,6 +80,38 @@ func _create_equip_slot_rects() -> void:
 		rect.visible = false
 		container.add_child(rect)
 		_equip_rects[slot_key] = rect
+
+
+func _create_buff_indicators() -> void:
+	_barrier_outline = ColorRect.new()
+	_barrier_outline.name = "SpiritBarrierOverlay"
+	_barrier_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_barrier_outline.size = Vector2(30.0, 54.0)
+	_barrier_outline.position = Vector2(-15.0, -51.0)
+	_barrier_outline.color = Color(0.42, 0.94, 1.0, 0.28)
+	_barrier_outline.visible = false
+	add_child(_barrier_outline)
+
+	_chi_pip = ColorRect.new()
+	_chi_pip.name = "ChiEmpoweredPip"
+	_chi_pip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chi_pip.size = Vector2(8.0, 8.0)
+	_chi_pip.position = Vector2(-4.0, -62.0)
+	_chi_pip.color = Color(1.0, 0.88, 0.34, 0.95)
+	_chi_pip.visible = false
+	add_child(_chi_pip)
+
+
+func set_shield_visual(active: bool) -> void:
+	_has_shield = active
+	if _barrier_outline != null and DisplayServer.get_name() != "headless":
+		_barrier_outline.visible = active and not _is_ghost
+
+
+func set_chi_visual(active: bool) -> void:
+	_is_chi_empowered = active
+	if _chi_pip != null and DisplayServer.get_name() != "headless":
+		_chi_pip.visible = active and not _is_ghost
 
 
 func _process(delta: float) -> void:

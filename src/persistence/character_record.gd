@@ -1,10 +1,13 @@
 class_name CharacterRecord
 extends RefCounted
 ## Persisted character state model for Phase 0 (behind CharacterRepository).
-## Stores progression, inventory, equipped gear durability, and per-floor corpse state.
+## Stores progression, inventory, equipped gear durability, per-floor corpse state,
+## persistent fog-of-war chunk masks, 1-99 professions, discovered recipes, and talent ranks.
 
 const MAX_PHASE_0_LEVEL: int = 10
 const DEFAULT_BAG_CAPACITY: int = 16
+const MAX_PROFESSION_LEVEL: int = 99
+const TALENT_RESET_GOLD_COST: int = 10
 
 var character_id: String = ""
 var class_id: String = "knight"
@@ -25,6 +28,16 @@ var is_ghost: bool = false
 var corpse_floor_id: String = ""
 var corpse_position: Vector2 = Vector2.ZERO
 
+# Persistent Metroidvania Fog-of-War: floor_id -> Dictionary{ "cx,cy": true } (compact & JSON-ready).
+var explored_chunks_by_floor: Dictionary = {}
+
+# Independent 1-99 Professions: prof_id -> Dictionary{ "level": int, "xp": int }
+var professions: Dictionary = {}
+var discovered_recipes: Array[String] = []
+
+# Talent ranks: talent_id -> int rank
+var talent_ranks: Dictionary = {}
+
 
 static func get_xp_for_next_level(current_level: int) -> int:
 	if current_level >= MAX_PHASE_0_LEVEL:
@@ -32,10 +45,37 @@ static func get_xp_for_next_level(current_level: int) -> int:
 	return maxi(1, current_level) * 100
 
 
+static func get_profession_xp_for_next_level(prof_level: int) -> int:
+	if prof_level >= MAX_PROFESSION_LEVEL:
+		return 0
+	return maxi(1, prof_level) * 50
+
+
+func get_total_talent_points() -> int:
+	return int(level / 3)
+
+
+func get_spent_talent_points() -> int:
+	var spent: int = 0
+	for rank_val: Variant in talent_ranks.values():
+		spent += int(rank_val)
+	return spent
+
+
+func get_available_talent_points() -> int:
+	return maxi(0, get_total_talent_points() - get_spent_talent_points())
+
+
 func allocate_item_uid() -> int:
 	var uid: int = next_item_uid
 	next_item_uid += 1
 	return uid
+
+
+func ensure_profession(prof_id: String) -> Dictionary:
+	if not professions.has(prof_id):
+		professions[prof_id] = {"level": 1, "xp": 0}
+	return professions[prof_id] as Dictionary
 
 
 func duplicate_record() -> CharacterRecord:
@@ -61,6 +101,17 @@ func duplicate_record() -> CharacterRecord:
 	copy.is_ghost = is_ghost
 	copy.corpse_floor_id = corpse_floor_id
 	copy.corpse_position = corpse_position
+
+	for fid_val: Variant in explored_chunks_by_floor.keys():
+		var fid: String = str(fid_val)
+		copy.explored_chunks_by_floor[fid] = (explored_chunks_by_floor[fid] as Dictionary).duplicate()
+
+	for prof_val: Variant in professions.keys():
+		var pid: String = str(prof_val)
+		copy.professions[pid] = (professions[pid] as Dictionary).duplicate()
+
+	copy.discovered_recipes = discovered_recipes.duplicate()
+	copy.talent_ranks = talent_ranks.duplicate()
 	return copy
 
 
@@ -81,4 +132,34 @@ func export_inventory_payload() -> Dictionary:
 		"bag_capacity": bag_capacity,
 		"bag": bag_arr,
 		"equipped": eq_dict,
+	}
+
+
+func export_professions_payload() -> Dictionary:
+	var prof_copy: Dictionary = {}
+	for pid: String in ["botany", "mining", "alchemy", "first_aid"]:
+		var entry: Dictionary = ensure_profession(pid)
+		var lv: int = int(entry["level"])
+		prof_copy[pid] = {
+			"level": lv,
+			"xp": int(entry["xp"]),
+			"xp_to_next": get_profession_xp_for_next_level(lv),
+		}
+	var disc_arr: Array = []
+	for rid: String in discovered_recipes:
+		disc_arr.append(rid)
+	return {
+		"professions": prof_copy,
+		"discovered_recipes": disc_arr,
+	}
+
+
+func export_talents_payload() -> Dictionary:
+	return {
+		"class_id": class_id,
+		"total_points": get_total_talent_points(),
+		"spent_points": get_spent_talent_points(),
+		"available_points": get_available_talent_points(),
+		"ranks": talent_ranks.duplicate(),
+		"reset_cost": TALENT_RESET_GOLD_COST,
 	}
