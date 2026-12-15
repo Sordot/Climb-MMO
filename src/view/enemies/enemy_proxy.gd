@@ -3,6 +3,8 @@ extends Node2D
 ## Client-only greybox visual proxy for a server-authoritative enemy.
 ## Displays silhouette, overhead HP bar, windup/charge telegraph bar, and EVADE/STAGGER/SLOW tags.
 
+signal windup_started(world_pos: Vector2, is_boss_mob: bool)
+
 const MOB_CONFIG_MAP: Dictionary = {
 	"cave_spider": "res://data/mobs/cave_spider.tres",
 	"tunnel_boar": "res://data/mobs/tunnel_boar.tres",
@@ -19,6 +21,11 @@ var _target_pos: Vector2 = Vector2.ZERO
 var _facing: int = -1
 var _telegraph_progress: float = 0.0
 var _is_slowed: bool = false
+var _hit_flash_timer: float = 0.0
+var _hitstop_timer: float = 0.0
+var _hit_dir_x: float = 1.0
+var _base_body_pos: Vector2 = Vector2.ZERO
+var _current_body_color: Color = Color(0.6, 0.3, 0.3, 1.0)
 
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
@@ -44,11 +51,23 @@ func configure(snap: EnemySnapshot) -> void:
 func _apply_config_geometry() -> void:
 	var sz: Vector2 = _config.collider_size if _config != null else Vector2(32.0, 24.0)
 	_body_rect.size = sz
-	_body_rect.position = Vector2(-sz.x * 0.5, -sz.y)
+	_base_body_pos = Vector2(-sz.x * 0.5, -sz.y)
+	_body_rect.position = _base_body_pos
 
 	_hp_bg.position = Vector2(-20.0, -sz.y - 10.0)
 	_hp_fill.position = Vector2(-19.0, -sz.y - 9.0)
 	_state_label.position = Vector2(-48.0, -sz.y - 28.0)
+
+
+func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_hit_flash_timer = 0.075 if is_heavy else 0.06
+	_hit_dir_x = 1.0 if dir_x >= 0.0 else -1.0
+	if is_heavy:
+		_hitstop_timer = 0.048
+	if _body_rect != null:
+		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
 
 
 func get_world_position() -> Vector2:
@@ -56,6 +75,7 @@ func get_world_position() -> Vector2:
 
 
 func apply_snapshot(snap: EnemySnapshot) -> void:
+	var prev_state: int = ai_state
 	_target_pos = snap.position
 	_facing = snap.facing
 	ai_state = snap.ai_state
@@ -64,6 +84,9 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	telegraph_kind = snap.telegraph_kind
 	_telegraph_progress = snap.telegraph_progress
 	_is_slowed = snap.is_slowed
+
+	if prev_state != EnemyController.AIState.WINDUP and ai_state == EnemyController.AIState.WINDUP:
+		windup_started.emit(snap.position, is_boss)
 
 	var ratio: float = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
 	_hp_fill.size.x = 38.0 * ratio
@@ -146,6 +169,27 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	else:
 		_telegraph_bar.visible = false
 
+	_current_body_color = _body_rect.color
+	if _hit_flash_timer > 0.0:
+		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
+
 
 func _process(delta: float) -> void:
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+		if _body_rect != null:
+			_body_rect.color = Color(1.0, 1.0, 1.0, 1.0) if _hit_flash_timer > 0.0 else _current_body_color
+
+	# Visual-only micro-hitstop freeze/jitter on heavy impacts while server simulation keeps ticking.
+	if _hitstop_timer > 0.0:
+		_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+		if _body_rect != null:
+			var jitter_x: float = (_hit_dir_x * 2.5) + randf_range(-2.2, 2.2)
+			var jitter_y: float = randf_range(-1.6, 1.6)
+			_body_rect.position = _base_body_pos + Vector2(jitter_x, jitter_y)
+		return
+
+	if _body_rect != null and _body_rect.position != _base_body_pos:
+		_body_rect.position = _base_body_pos
+
 	global_position = global_position.lerp(_target_pos, minf(1.0, 18.0 * delta))

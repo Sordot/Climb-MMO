@@ -133,7 +133,8 @@ func apply_hit(
 	slow_mult: float,
 	slow_sec: float,
 	attacker_peer_id: int,
-	attacker_pos: Vector2
+	attacker_pos: Vector2,
+	hitstun_sec: float = 0.22
 ) -> Dictionary:
 	if ai_state == AIState.DEAD:
 		return {"outcome": "dead", "damage": 0.0, "killed": false}
@@ -157,7 +158,7 @@ func apply_hit(
 	var push_dir: float = 1.0 if global_position.x >= attacker_pos.x else -1.0
 	if knockback.length_squared() > 1.0:
 		velocity = Vector2(push_dir * absf(knockback.x), knockback.y)
-		_knockback_timer = maxf(_knockback_timer, 0.22)
+		_knockback_timer = maxf(_knockback_timer, hitstun_sec)
 
 	if hp <= 0.0:
 		_enter_dead()
@@ -172,6 +173,22 @@ func apply_hit(
 		did_stagger = true
 
 	return {"outcome": "hit", "damage": dmg, "killed": false, "staggered": did_stagger}
+
+
+## Applied when a Knight blocks this enemy's heavy charge/strike.
+func apply_block_recoil(defender_pos: Vector2, min_x: float = -INF, max_x: float = INF) -> void:
+	if ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return
+	var push_dir: float = 1.0 if global_position.x >= defender_pos.x else -1.0
+	velocity = Vector2(push_dir * 220.0, -90.0)
+	_knockback_timer = maxf(_knockback_timer, 0.28)
+	_climbing_ladder = null
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+	ai_state = AIState.STAGGERED
+	_state_timer = maxf(_state_timer, 0.35)
+	_attack_cooldown = maxf(_attack_cooldown, 0.9)
+	if min_x < max_x:
+		global_position.x = clampf(global_position.x, min_x, max_x)
 
 
 ## Steps AI & physics inside the zone SubViewport.

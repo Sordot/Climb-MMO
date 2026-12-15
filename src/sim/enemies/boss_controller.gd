@@ -64,11 +64,14 @@ func apply_hit(
 	slow_mult: float,
 	slow_sec: float,
 	attacker_peer_id: int,
-	attacker_pos: Vector2
+	attacker_pos: Vector2,
+	hitstun_sec: float = 0.22
 ) -> Dictionary:
-	# Boss resists light knockback during Phase transition roar, and takes reduced knockback overall.
-	var boss_kb: Vector2 = Vector2.ZERO if (ai_state == AIState.WINDUP and current_attack_kind == TELEGRAPH_PHASE_TRANSITION) else knockback * 0.4
-	var res: Dictionary = super(damage, boss_kb, stagger_sec, slow_mult, slow_sec, attacker_peer_id, attacker_pos)
+	# Guardrail: Boss resists knockback and stagger during Phase 2 transition roar, and takes reduced knockback overall.
+	var in_phase_transition: bool = ai_state == AIState.WINDUP and current_attack_kind == TELEGRAPH_PHASE_TRANSITION
+	var boss_kb: Vector2 = Vector2.ZERO if in_phase_transition else knockback * 0.4
+	var boss_stagger: float = 0.0 if in_phase_transition else stagger_sec
+	var res: Dictionary = super(damage, boss_kb, boss_stagger, slow_mult, slow_sec, attacker_peer_id, attacker_pos, hitstun_sec)
 
 	if str(res.get("outcome", "")) == "hit":
 		is_engaged = true
@@ -76,6 +79,23 @@ func apply_hit(
 			_trigger_phase_2()
 
 	return res
+
+
+## Guardrail: Knight heavy-block recoil stays clamped inside boss arena bounds and never interrupts Phase 2 transition.
+func apply_block_recoil(defender_pos: Vector2, min_x: float = -INF, max_x: float = INF) -> void:
+	if ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return
+	if ai_state == AIState.WINDUP and current_attack_kind == TELEGRAPH_PHASE_TRANSITION:
+		return
+	var push_dir: float = 1.0 if global_position.x >= defender_pos.x else -1.0
+	velocity = Vector2(push_dir * 150.0, -55.0)
+	_knockback_timer = maxf(_knockback_timer, 0.22)
+	if ai_state == AIState.ATTACK and current_attack_kind == TELEGRAPH_CHARGE:
+		ai_state = AIState.RECOVERY
+		_state_timer = maxf(0.45, config.attack_recovery_sec if config != null else 0.45)
+		_attack_cooldown = config.attack_cooldown_sec if config != null else 1.5
+	if min_x < max_x:
+		global_position.x = clampf(global_position.x, min_x, max_x)
 
 
 func _trigger_phase_2() -> void:

@@ -77,6 +77,7 @@ var _local_party_id: int = 0
 var _local_party_members: Array[int] = []
 var _ui_skills_blocked: bool = false
 var _bot_enabled: bool = false
+var _audio_manager: CombatAudioManager = null
 
 
 func _ready() -> void:
@@ -111,6 +112,12 @@ func set_bot_enabled(enabled: bool) -> void:
 	_bot_enabled = enabled
 	if is_instance_valid(_client_world):
 		_client_world.set_bot_enabled(_bot_enabled)
+
+
+func set_audio_manager(manager: CombatAudioManager) -> void:
+	_audio_manager = manager
+	if is_instance_valid(_client_world):
+		_client_world.set_audio_manager(_audio_manager)
 
 
 func is_bot_enabled() -> bool:
@@ -169,6 +176,7 @@ func start_client(host: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 	_client_world = ClientWorldController.new()
 	_client_world.name = "ClientWorldController"
 	_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
+	_client_world.set_audio_manager(_audio_manager)
 	_client_world.vendor_range_exited.connect(_on_client_vendor_range_exited)
 	add_child(_client_world)
 	return OK
@@ -231,7 +239,14 @@ func _server_physics_tick(delta: float) -> void:
 		if not queue.is_empty():
 			while not queue.is_empty() and steps_processed < MAX_INPUTS_PER_SERVER_TICK:
 				var frame: PlayerInputFrame = queue.pop_front() as PlayerInputFrame
+				var was_dodging: bool = player.current_state == PlayerController.MoveState.DODGE_ROLL
 				player.step_simulation(frame, delta)
+				if not was_dodging and player.current_state == PlayerController.MoveState.DODGE_ROLL:
+					var cancel_info: Dictionary = cstate.on_dodge_roll_started()
+					if inst.combat_runtime != null:
+						inst.combat_runtime.queue_dodge_feedback(peer_id, player)
+						if bool(cancel_info.get("cancelled", false)):
+							inst.combat_runtime.queue_floating_text("CANCELLED", player.global_position + Vector2(0.0, -64.0), Color(0.65, 0.88, 1.0, 1.0), CombatZoneRuntime.TEXT_STYLE_INFO)
 				_peer_last_processed_seq[peer_id] = frame.seq
 				_peer_last_frame[peer_id] = frame.duplicate_held_only()
 
@@ -241,7 +256,12 @@ func _server_physics_tick(delta: float) -> void:
 				steps_processed += 1
 		elif _peer_last_frame.has(peer_id):
 			var held_frame: PlayerInputFrame = _peer_last_frame[peer_id] as PlayerInputFrame
+			var was_dodging_held: bool = player.current_state == PlayerController.MoveState.DODGE_ROLL
 			player.step_simulation(held_frame, delta)
+			if not was_dodging_held and player.current_state == PlayerController.MoveState.DODGE_ROLL:
+				cstate.on_dodge_roll_started()
+				if inst.combat_runtime != null:
+					inst.combat_runtime.queue_dodge_feedback(peer_id, player)
 
 		var tick_out: Dictionary = cstate.tick(delta, player)
 		if tick_out.has("completed_cast") and inst.combat_runtime != null:

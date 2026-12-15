@@ -17,8 +17,11 @@ var traveled: float = 0.0
 
 var damage: float = 20.0
 var knockback: Vector2 = Vector2(120.0, -50.0)
+var knockback_hitstun_sec: float = 0.22
 var stagger_duration: float = 0.0
 var splash_radius: float = 0.0
+var is_heavy: bool = false
+var skill_id: String = ""
 var tint_color: Color = Color.WHITE
 var hit_targets: Dictionary = {}
 var alive: bool = true

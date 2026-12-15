@@ -11,6 +11,7 @@ signal god_mode_toggle_requested
 signal clear_lockouts_requested
 signal damage_boss_half_requested
 signal tp_floor2_requested
+signal audio_mute_toggle_requested
 
 const NOTICE_DURATION_SEC: float = 4.5
 
@@ -25,7 +26,8 @@ const NOTICE_DURATION_SEC: float = 4.5
 @onready var _god_mode_button: Button = $Panel/VBox/DevRow1/GodModeButton
 @onready var _clear_lockout_button: Button = $Panel/VBox/DevRow2/ClearLockoutButton
 @onready var _damage_boss_button: Button = $Panel/VBox/DevRow2/DamageBossButton
-@onready var _tp_floor2_button: Button = $Panel/VBox/TpFloor2Button
+@onready var _tp_floor2_button: Button = $Panel/VBox/DevRow3/TpFloor2Button
+@onready var _audio_mute_button: Button = $Panel/VBox/DevRow3/AudioMuteButton
 @onready var _notice_label: Label = $NoticeLabel
 
 var _notice_timer: float = 0.0
@@ -46,6 +48,7 @@ func _ready() -> void:
 		_clear_lockout_button,
 		_damage_boss_button,
 		_tp_floor2_button,
+		_audio_mute_button,
 	]:
 		btn.focus_mode = Control.FOCUS_NONE
 	_level_up_button.pressed.connect(_on_level_up_pressed)
@@ -56,6 +59,7 @@ func _ready() -> void:
 	_clear_lockout_button.pressed.connect(func() -> void: _clear_lockout_button.release_focus(); clear_lockouts_requested.emit())
 	_damage_boss_button.pressed.connect(func() -> void: _damage_boss_button.release_focus(); damage_boss_half_requested.emit())
 	_tp_floor2_button.pressed.connect(func() -> void: _tp_floor2_button.release_focus(); tp_floor2_requested.emit())
+	_audio_mute_button.pressed.connect(func() -> void: _audio_mute_button.release_focus(); audio_mute_toggle_requested.emit())
 	_notice_label.visible = false
 	visible = false
 
@@ -115,6 +119,12 @@ func set_god_mode_enabled(enabled: bool) -> void:
 	if _god_mode_button != null:
 		_god_mode_button.text = "God Mode: ON" if enabled else "God Mode: OFF"
 		_god_mode_button.modulate = Color(1.0, 0.85, 0.35, 1.0) if enabled else Color.WHITE
+
+
+func set_audio_muted(is_muted: bool) -> void:
+	if _audio_mute_button != null:
+		_audio_mute_button.text = "Audio: MUTE" if is_muted else "Audio: ON"
+		_audio_mute_button.modulate = Color(0.72, 0.74, 0.80, 1.0) if is_muted else Color(0.55, 0.96, 0.72, 1.0)
 
 
 func _on_level_up_pressed() -> void:

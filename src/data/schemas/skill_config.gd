@@ -33,10 +33,24 @@ enum AimMode {
 ## Brief cast/windup time before effect executes (player stays mobile while casting).
 @export var windup_duration: float = 0.0
 @export var active_duration: float = 0.14
+## Post-swing recovery window (cancellable by skills with can_cancel_recovery or Dodge Roll).
+@export var recovery_duration: float = 0.0
+## Defensive cancel hooks (e.g., Shield Block / Arcane Blink).
+@export var can_cancel_recovery: bool = false
+@export var can_cancel_cast: bool = false
+
+@export_group("Fairness & Impact Weight")
+## Grants enemy contact/bump immunity during active_duration + bump_immunity_linger_sec.
+@export var grants_bump_immunity: bool = false
+@export var bump_immunity_linger_sec: float = 0.0
+## Marks heavy skills for client-side hitstop, camera punch, heavy floating numbers, and crunch SFX.
+@export var is_heavy_hit: bool = false
 
 @export_group("Damage & Control")
 @export var base_damage: float = 20.0
 @export var knockback: Vector2 = Vector2(140.0, -70.0)
+## Duration the enemy pauses chasing while knocked back (hitstun window).
+@export var knockback_hitstun_sec: float = 0.22
 @export var stagger_duration: float = 0.0
 @export var slow_multiplier: float = 1.0
 @export var slow_duration: float = 0.0

@@ -74,6 +74,22 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		)
 		_visuals.set_shield_visual(snap.shield_hp > 0.0)
 		_visuals.set_chi_visual(snap.chi_empowered)
+		_visuals.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
+
+
+func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
+	if _visuals != null:
+		_visuals.trigger_hit_flash(is_heavy, dir_x)
+
+
+func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
+	if _visuals != null:
+		_visuals.trigger_melee_lunge(dir_x, is_heavy)
+
+
+func trigger_block_flash(is_heavy: bool) -> void:
+	if _visuals != null:
+		_visuals.trigger_block_flash(is_heavy)
 
 
 func _process(_delta: float) -> void:

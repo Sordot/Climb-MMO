@@ -16,6 +16,7 @@ var auto_run_timer: float = 0.0
 var dodge_timer: float = 0.0
 var dodge_cooldown: float = 0.0
 var dodge_direction: int = 1
+var dodge_buffer_timer: float = 0.0
 var drop_through_timer: float = 0.0
 var mantle_elapsed: float = 0.0
 var mantle_start_pos: Vector2 = Vector2.ZERO
@@ -99,6 +100,7 @@ func to_packet() -> Array:
 		equipped_item_ids,
 		shield_hp,
 		channel_label,
+		dodge_buffer_timer,
 	]
 
 
@@ -146,4 +148,6 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.equipped_item_ids = data[33] as Dictionary
 	snap.shield_hp = float(data[34])
 	snap.channel_label = str(data[35])
+	if data.size() >= 37:
+		snap.dodge_buffer_timer = float(data[36])
 	return snap

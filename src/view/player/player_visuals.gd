@@ -41,6 +41,21 @@ var _equip_rects: Dictionary = {}
 var _barrier_outline: ColorRect = null
 var _chi_pip: ColorRect = null
 
+# Slice 0.5.5 view-only kinesthetics & class diegetic indicators (strictly no-op under --headless)
+var _hit_flash_timer: float = 0.0
+var _hitstop_timer: float = 0.0
+var _hit_dir_x: float = 1.0
+var _lunge_timer: float = 0.0
+var _lunge_duration: float = 0.14
+var _lunge_dir: int = 1
+var _lunge_strength: float = 1.0
+var _block_flash_timer: float = 0.0
+var _cast_progress: float = 0.0
+var _is_casting_spell: bool = false
+var _aura_phase: float = 0.0
+var _base_body_color: Color = COLOR_IDLE
+var _base_body_pos: Vector2 = Vector2(-12.0, -48.0)
+
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -112,6 +127,47 @@ func set_chi_visual(active: bool) -> void:
 	_is_chi_empowered = active
 	if _chi_pip != null and DisplayServer.get_name() != "headless":
 		_chi_pip.visible = active and not _is_ghost
+	if DisplayServer.get_name() != "headless":
+		queue_redraw()
+
+
+func set_cast_progress(progress: float, is_casting_spell: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var changed: bool = (_is_casting_spell != is_casting_spell) or (absf(_cast_progress - progress) > 0.005)
+	_cast_progress = clampf(progress, 0.0, 1.0)
+	_is_casting_spell = is_casting_spell and _cast_progress > 0.001
+	if changed:
+		queue_redraw()
+
+
+func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_hit_flash_timer = 0.075 if is_heavy else 0.06
+	_hit_dir_x = 1.0 if dir_x >= 0.0 else -1.0
+	if is_heavy:
+		_hitstop_timer = 0.045
+	if _body_rect != null:
+		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
+
+
+func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_lunge_dir = 1 if dir_x >= 0 else -1
+	_lunge_duration = 0.16 if is_heavy else 0.12
+	_lunge_timer = _lunge_duration
+	_lunge_strength = 1.45 if is_heavy else 1.0
+
+
+func trigger_block_flash(is_heavy: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_block_flash_timer = 0.22 if is_heavy else 0.14
+	if _shield_bar != null:
+		_shield_bar.color = Color(0.82, 0.99, 1.0, 1.0)
+		_shield_bar.scale = Vector2(1.45, 1.18) if is_heavy else Vector2(1.2, 1.08)
 
 
 func _process(delta: float) -> void:
@@ -120,6 +176,66 @@ func _process(delta: float) -> void:
 		if _reconcile_offset.length_squared() <= 0.04:
 			_reconcile_offset = Vector2.ZERO
 		position = _reconcile_offset
+
+	var needs_redraw: bool = false
+	if (_is_chi_empowered or _is_casting_spell) and not _is_ghost:
+		_aura_phase += delta * 5.2
+		needs_redraw = true
+
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+		if _body_rect != null:
+			_body_rect.color = Color(1.0, 1.0, 1.0, 1.0) if _hit_flash_timer > 0.0 else _base_body_color
+
+	if _block_flash_timer > 0.0:
+		_block_flash_timer = maxf(0.0, _block_flash_timer - delta)
+		if _shield_bar != null:
+			var t_blk: float = clampf(_block_flash_timer / 0.22, 0.0, 1.0)
+			_shield_bar.color = Color(0.38, 0.78, 0.98, 0.95).lerp(Color(0.92, 1.0, 1.0, 1.0), t_blk)
+			_shield_bar.scale = Vector2.ONE.lerp(Vector2(1.45, 1.18), t_blk)
+
+	if _body_rect != null:
+		var body_offset: Vector2 = Vector2.ZERO
+		var body_rot: float = 0.0
+		if _hitstop_timer > 0.0:
+			_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
+			body_offset += Vector2(_hit_dir_x * 2.2 + randf_range(-2.0, 2.0), randf_range(-1.5, 1.5))
+		if _lunge_timer > 0.0:
+			_lunge_timer = maxf(0.0, _lunge_timer - delta)
+			var u: float = clampf(_lunge_timer / maxf(0.01, _lunge_duration), 0.0, 1.0)
+			var punch: float = sin(u * PI)
+			body_offset.x += float(_lunge_dir) * 5.5 * _lunge_strength * punch
+			body_rot = deg_to_rad(float(_lunge_dir) * 6.5 * _lunge_strength * punch)
+		_body_rect.position = _base_body_pos + body_offset
+		_body_rect.rotation = body_rot
+
+	if needs_redraw:
+		queue_redraw()
+
+
+func _draw() -> void:
+	if DisplayServer.get_name() == "headless" or _is_ghost:
+		return
+
+	var center: Vector2 = Vector2(0.0, -14.0 if _is_crouched else -24.0)
+
+	# Wizard diegetic Pyroclasm / spell cast charge-up ring.
+	if _is_casting_spell and _cast_progress > 0.001:
+		var outer_r: float = lerpf(32.0, 16.0, _cast_progress)
+		var ring_col: Color = Color(1.0, 0.54, 0.18, 0.35 + 0.55 * _cast_progress)
+		draw_circle(center, outer_r * 0.65, Color(1.0, 0.42, 0.14, 0.16 * _cast_progress))
+		draw_arc(center, outer_r, _aura_phase, _aura_phase + TAU * _cast_progress, 28, ring_col, 2.6)
+		draw_arc(center, outer_r - 4.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.42, 0.25 + 0.45 * _cast_progress), 1.4)
+
+	# Monk unmistakable glowing gold aura + orbiting Chi orb when Chi Empowerment is active.
+	if _is_chi_empowered:
+		var pulse: float = 0.5 + 0.5 * sin(_aura_phase * 1.4)
+		var aura_r: float = 21.0 + 2.5 * pulse
+		draw_circle(center, aura_r, Color(1.0, 0.86, 0.28, 0.13 + 0.08 * pulse))
+		draw_arc(center, aura_r, 0.0, TAU, 28, Color(1.0, 0.88, 0.32, 0.55 + 0.35 * pulse), 2.0)
+		var orb_pos: Vector2 = center + Vector2(cos(_aura_phase * 1.5) * 20.0, sin(_aura_phase * 1.5) * 14.0)
+		draw_circle(orb_pos, 4.2, Color(1.0, 0.94, 0.55, 0.96))
+		draw_circle(orb_pos, 7.0, Color(1.0, 0.82, 0.22, 0.35))
 
 
 func add_reconciliation_offset(offset: Vector2) -> void:
@@ -217,31 +333,34 @@ func _apply_state_visual(state: PlayerController.MoveState) -> void:
 	_is_crouched = state == PlayerController.MoveState.CROUCH or state == PlayerController.MoveState.DODGE_ROLL
 	var target_size: Vector2 = CROUCHING_SIZE if _is_crouched else STANDING_SIZE
 	_body_rect.size = target_size
-	_body_rect.position = Vector2(-target_size.x * 0.5, -target_size.y)
+	_base_body_pos = Vector2(-target_size.x * 0.5, -target_size.y)
+	_body_rect.position = _base_body_pos
+	_body_rect.pivot_offset = Vector2(target_size.x * 0.5, target_size.y)
 
 	if _facing_marker != null:
 		_facing_marker.position = Vector2(0.0, -target_size.y + 10.0)
 
 	match state:
 		PlayerController.MoveState.IDLE:
-			_body_rect.color = COLOR_IDLE
+			_base_body_color = COLOR_IDLE
 		PlayerController.MoveState.WALK:
-			_body_rect.color = COLOR_WALK
+			_base_body_color = COLOR_WALK
 		PlayerController.MoveState.RUN:
-			_body_rect.color = COLOR_RUN
+			_base_body_color = COLOR_RUN
 		PlayerController.MoveState.JUMP:
-			_body_rect.color = COLOR_JUMP
+			_base_body_color = COLOR_JUMP
 		PlayerController.MoveState.FALL:
-			_body_rect.color = COLOR_FALL
+			_base_body_color = COLOR_FALL
 		PlayerController.MoveState.CROUCH:
-			_body_rect.color = COLOR_CROUCH
+			_base_body_color = COLOR_CROUCH
 		PlayerController.MoveState.CLIMB:
-			_body_rect.color = COLOR_CLIMB
+			_base_body_color = COLOR_CLIMB
 		PlayerController.MoveState.MANTLE:
-			_body_rect.color = COLOR_MANTLE
+			_base_body_color = COLOR_MANTLE
 		PlayerController.MoveState.DODGE_ROLL:
-			_body_rect.color = COLOR_DODGE
+			_base_body_color = COLOR_DODGE
 
+	_body_rect.color = Color(1.0, 1.0, 1.0, 1.0) if _hit_flash_timer > 0.0 else _base_body_color
 	_apply_overall_modulate()
 	_refresh_equip_slot_visuals()
 

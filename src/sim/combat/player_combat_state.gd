@@ -8,6 +8,7 @@ const SKILL_SLOT_COUNT: int = 4
 const POTION_COOLDOWN_SEC: float = 3.0
 const CHI_EMPOWER_DURATION_SEC: float = 8.0
 const CHI_EMPOWER_MULTIPLIER: float = 1.25
+const CAST_CANCEL_LOCKOUT_SEC: float = 0.50
 
 var class_config: ClassConfig = null
 var level: int = 1
@@ -39,8 +40,14 @@ var block_timer: float = 0.0
 var block_facing: int = 1
 var block_damage_reduction: float = 0.90
 
+# Data-driven bump immunity (e.g., Vanguard Lunge, Shield Block, Arcane Blink) & attack recovery
+var bump_immunity_timer: float = 0.0
+var attack_recovery_timer: float = 0.0
+
 # Mobile cast windup (e.g., Wizard Pyroclasm 0.40s — player keeps moving/jumping!)
 var casting_skill: SkillConfig = null
+var cast_slot_index: int = -1
+var cast_mana_spent: float = 0.0
 var cast_remaining: float = 0.0
 var cast_total: float = 0.0
 var cast_aim_dir: Vector2 = Vector2.RIGHT
@@ -130,10 +137,14 @@ func _recompute_max_vitals(refill: bool) -> void:
 func clear_transient_combat() -> void:
 	combat_timer = 0.0
 	block_timer = 0.0
+	bump_immunity_timer = 0.0
+	attack_recovery_timer = 0.0
 	shield_hp = 0.0
 	shield_timer = 0.0
 	chi_empowered_timer = 0.0
 	casting_skill = null
+	cast_slot_index = -1
+	cast_mana_spent = 0.0
 	cast_remaining = 0.0
 	cast_total = 0.0
 	cancel_gather_channel()
@@ -148,6 +159,48 @@ func is_in_combat() -> bool:
 
 func is_blocking() -> bool:
 	return block_timer > 0.0
+
+
+func has_bump_immunity() -> bool:
+	return bump_immunity_timer > 0.0 or block_timer > 0.0
+
+
+func grant_bump_immunity(duration_sec: float) -> void:
+	if duration_sec > 0.0:
+		bump_immunity_timer = maxf(bump_immunity_timer, duration_sec)
+
+
+func is_in_recovery() -> bool:
+	return attack_recovery_timer > 0.0
+
+
+## Cancels an active windup cast (e.g. Pyroclasm 0.40s) via defensive Blink/Dodge:
+## refunds spent Mana and sets a brief 0.5s lockout cooldown on the cancelled slot.
+func cancel_active_cast_with_refund() -> Dictionary:
+	if casting_skill == null:
+		return {"cancelled": false}
+	var cancelled_name: String = casting_skill.display_name
+	var refunded: float = 0.0
+	if class_config != null and class_config.uses_mana and cast_mana_spent > 0.0:
+		refunded = refund_mana(cast_mana_spent)
+	if cast_slot_index >= 0 and cast_slot_index < SKILL_SLOT_COUNT:
+		cooldowns[cast_slot_index] = CAST_CANCEL_LOCKOUT_SEC
+	casting_skill = null
+	cast_slot_index = -1
+	cast_mana_spent = 0.0
+	cast_remaining = 0.0
+	cast_total = 0.0
+	return {
+		"cancelled": true,
+		"skill_name": cancelled_name,
+		"mana_refunded": refunded,
+	}
+
+
+## Called when Dodge Roll begins: cancels basic attack recovery and active cast windups.
+func on_dodge_roll_started() -> Dictionary:
+	attack_recovery_timer = 0.0
+	return cancel_active_cast_with_refund()
 
 
 func is_chi_empowered() -> bool:
@@ -299,6 +352,12 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if block_timer > 0.0:
 		block_timer = maxf(0.0, block_timer - delta)
 
+	if bump_immunity_timer > 0.0:
+		bump_immunity_timer = maxf(0.0, bump_immunity_timer - delta)
+
+	if attack_recovery_timer > 0.0:
+		attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
+
 	if shield_timer > 0.0:
 		shield_timer = maxf(0.0, shield_timer - delta)
 		if shield_timer <= 0.0:
@@ -310,7 +369,11 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if player != null and player.is_ghost:
 		combat_timer = 0.0
 		player.in_combat = false
+		bump_immunity_timer = 0.0
+		attack_recovery_timer = 0.0
 		casting_skill = null
+		cast_slot_index = -1
+		cast_mana_spent = 0.0
 		cast_remaining = 0.0
 		cast_total = 0.0
 		cancel_gather_channel()
@@ -369,6 +432,8 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 			var completed_skill: SkillConfig = casting_skill
 			var aim: Vector2 = cast_aim_dir
 			casting_skill = null
+			cast_slot_index = -1
+			cast_mana_spent = 0.0
 			cast_remaining = 0.0
 			cast_total = 0.0
 			out["completed_cast"] = {
@@ -390,7 +455,10 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 	if skill == null:
 		return {"status": "rejected", "reason": ""}
 
-	if casting_skill != null:
+	if casting_skill != null and not skill.can_cancel_cast:
+		return {"status": "rejected", "reason": ""}
+
+	if attack_recovery_timer > 0.0 and not skill.can_cancel_recovery:
 		return {"status": "rejected", "reason": ""}
 
 	if cooldowns[slot_index] > 0.0:
@@ -404,8 +472,18 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 
 	var resolved: Dictionary = resolve_skill_stats(skill)
 	var cost: float = float(resolved["mana_cost"])
-	if class_config.uses_mana and mana < cost:
+	# Check mana including any refund that would arrive from cancelling an active cast (e.g. Pyroclasm -> Blink).
+	var pending_refund: float = cast_mana_spent if (casting_skill != null and skill.can_cancel_cast) else 0.0
+	if class_config.uses_mana and (mana + pending_refund) < cost:
 		return {"status": "rejected", "reason": "Not enough Mana"}
+
+	# Apply defensive cancel cleanly before spending mana / starting the new skill.
+	var cancelled_cast: bool = false
+	if casting_skill != null and skill.can_cancel_cast:
+		var cancel_res: Dictionary = cancel_active_cast_with_refund()
+		cancelled_cast = bool(cancel_res.get("cancelled", false))
+	if attack_recovery_timer > 0.0 and skill.can_cancel_recovery:
+		attack_recovery_timer = 0.0
 
 	# Using a skill cancels an active gathering channel cleanly.
 	cancel_gather_channel()
@@ -420,15 +498,23 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 
 	if skill.windup_duration > 0.0:
 		casting_skill = skill
+		cast_slot_index = slot_index
+		cast_mana_spent = cost
 		cast_remaining = skill.windup_duration
 		cast_total = skill.windup_duration
 		cast_aim_dir = resolved_aim
-		return {"status": "casting", "skill": skill}
+		return {"status": "casting", "skill": skill, "cancelled_cast": cancelled_cast}
+
+	if skill.recovery_duration > 0.0:
+		attack_recovery_timer = skill.recovery_duration
+	if skill.grants_bump_immunity:
+		grant_bump_immunity(skill.active_duration + skill.bump_immunity_linger_sec)
 
 	return {
 		"status": "execute",
 		"skill": skill,
 		"aim_dir": resolved_aim,
+		"cancelled_cast": cancelled_cast,
 	}
 
 
@@ -436,6 +522,8 @@ func activate_shield_block(skill: SkillConfig, facing_dir: int) -> void:
 	block_timer = skill.active_duration
 	block_facing = 1 if facing_dir >= 0 else -1
 	block_damage_reduction = clampf(skill.block_damage_reduction, 0.0, 1.0)
+	if skill.grants_bump_immunity:
+		grant_bump_immunity(skill.active_duration + skill.bump_immunity_linger_sec)
 
 
 func can_take_bump_from(mob_uid: int) -> bool:

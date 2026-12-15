@@ -32,6 +32,7 @@ var _is_headless: bool = false
 var _auto_client_mode: bool = false
 var _cli_bot_enabled: bool = false
 var _cli_class_id: String = ""
+var _audio_manager: CombatAudioManager = null
 var _target_host: String = "127.0.0.1"
 var _target_port: int = NetworkSession.DEFAULT_PORT
 var _retry_count: int = 0
@@ -76,6 +77,11 @@ func _ready() -> void:
 		_debug_overlay.clear_lockouts_requested.connect(_session.request_dev_clear_lockouts)
 		_debug_overlay.damage_boss_half_requested.connect(_session.request_dev_damage_boss_half)
 		_debug_overlay.tp_floor2_requested.connect(_session.request_dev_tp_floor2)
+		_debug_overlay.audio_mute_toggle_requested.connect(_on_audio_mute_toggle_requested)
+		_audio_manager = CombatAudioManager.new()
+		_audio_manager.name = "CombatAudioManager"
+		add_child(_audio_manager)
+		_session.set_audio_manager(_audio_manager)
 		_combat_hud.toggle_inventory_requested.connect(_toggle_inventory_panel)
 		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
 		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
@@ -283,6 +289,13 @@ func _on_client_connected(peer_id: int) -> void:
 	if _cli_bot_enabled:
 		_session.set_bot_enabled(true)
 		_debug_overlay.set_bot_enabled(true)
+		if _audio_manager != null:
+			_audio_manager.set_muted(true)
+		_debug_overlay.set_audio_muted(true)
+	else:
+		if _audio_manager != null:
+			_audio_manager.set_muted(false)
+		_debug_overlay.set_audio_muted(false)
 
 
 func _on_client_disconnected(reason: String) -> void:
@@ -348,6 +361,16 @@ func _on_bot_toggle_requested() -> void:
 	if is_instance_valid(_debug_overlay):
 		_debug_overlay.set_bot_enabled(next_state)
 		_debug_overlay.show_notice("Dev Auto-Pilot: %s" % ("ON" if next_state else "OFF"), false)
+
+
+func _on_audio_mute_toggle_requested() -> void:
+	if _audio_manager == null:
+		return
+	var next_muted: bool = not _audio_manager.is_muted()
+	_audio_manager.set_muted(next_muted)
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.set_audio_muted(next_muted)
+		_debug_overlay.show_notice("Combat Audio: %s" % ("MUTED" if next_muted else "ON"), false)
 
 
 func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:

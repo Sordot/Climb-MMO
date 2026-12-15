@@ -22,6 +22,7 @@ const LAYER_LADDER: int = 3
 const LAYER_PLAYER: int = 4
 
 const STANDING_CLEARANCE_SIZE: Vector2 = Vector2(20.0, 44.0)
+const DODGE_BUFFER_WINDOW: float = 0.14
 
 signal state_changed(previous_state: MoveState, new_state: MoveState)
 signal facing_changed(new_facing: int)
@@ -57,6 +58,7 @@ var _ladder_regrab_timer: float = 0.0
 var _dodge_timer: float = 0.0
 var _dodge_cooldown_remaining: float = 0.0
 var _dodge_direction: int = 1
+var _dodge_buffer_timer: float = 0.0
 
 var _mantle_elapsed: float = 0.0
 var _mantle_start_pos: Vector2 = Vector2.ZERO
@@ -100,6 +102,9 @@ func _physics_process(delta: float) -> void:
 func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
 	_tick_timers(delta)
 
+	if frame.dodge_just_pressed:
+		_dodge_buffer_timer = DODGE_BUFFER_WINDOW
+
 	match current_state:
 		MoveState.MANTLE:
 			_step_mantle(delta)
@@ -115,8 +120,9 @@ func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
 
 	_update_facing(frame.move_axis)
 
-	# Check dodge roll trigger (pure cooldown, ground-only when allow_air_dodge == false).
-	if frame.dodge_just_pressed and _can_start_dodge():
+	# Check buffered dodge roll trigger (pure cooldown, ground-only when allow_air_dodge == false).
+	if _dodge_buffer_timer > 0.0 and _can_start_dodge():
+		_dodge_buffer_timer = 0.0
 		_start_dodge_roll(frame.move_axis)
 		return
 
@@ -242,6 +248,7 @@ func export_snapshot(
 	snap.dodge_timer = _dodge_timer
 	snap.dodge_cooldown = _dodge_cooldown_remaining
 	snap.dodge_direction = _dodge_direction
+	snap.dodge_buffer_timer = _dodge_buffer_timer
 	snap.drop_through_timer = _drop_through_timer
 	snap.mantle_elapsed = _mantle_elapsed
 	snap.mantle_start_pos = _mantle_start_pos
@@ -293,6 +300,7 @@ func apply_authoritative_state(snap: PlayerSnapshot) -> void:
 	_dodge_timer = snap.dodge_timer
 	_dodge_cooldown_remaining = snap.dodge_cooldown
 	_dodge_direction = snap.dodge_direction
+	_dodge_buffer_timer = snap.dodge_buffer_timer
 	is_dodge_invulnerable = (
 		snap.state == int(MoveState.DODGE_ROLL)
 		and (config.dodge_duration - _dodge_timer) < config.dodge_iframe_duration
@@ -369,6 +377,7 @@ func reset_for_zone_transfer(new_pos: Vector2) -> void:
 	_drop_through_timer = 0.0
 	_ladder_regrab_timer = 0.0
 	_dodge_timer = 0.0
+	_dodge_buffer_timer = 0.0
 	is_dodge_invulnerable = false
 	_active_ladder = null
 	_overlapping_ladders.clear()
@@ -408,6 +417,8 @@ func _tick_timers(delta: float) -> void:
 
 	if _dodge_cooldown_remaining > 0.0:
 		_dodge_cooldown_remaining = maxf(0.0, _dodge_cooldown_remaining - delta)
+	if _dodge_buffer_timer > 0.0:
+		_dodge_buffer_timer = maxf(0.0, _dodge_buffer_timer - delta)
 		dodge_cooldown_changed.emit(_dodge_cooldown_remaining, config.dodge_cooldown)
 
 

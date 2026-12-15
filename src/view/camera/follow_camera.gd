@@ -15,8 +15,16 @@ extends Camera2D
 @export var zoom_step: float = 0.15
 @export var zoom_smoothing: float = 12.0
 
+@export_group("Camera Trauma (View-Only)")
+@export var max_shake_px: float = 11.0
+@export var trauma_decay_per_sec: float = 2.4
+@export var directional_recoil_decay: float = 18.0
+
 var _target: Node2D = null
 var _target_zoom: float = 1.5
+var _trauma: float = 0.0
+var _directional_punch: Vector2 = Vector2.ZERO
+var _shake_phase: float = 0.0
 
 
 func _ready() -> void:
@@ -54,6 +62,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_target_zoom = clampf(default_zoom, min_zoom, max_zoom)
 
 
+func add_trauma(amount: float, push_dir: Vector2 = Vector2.ZERO) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_trauma = clampf(_trauma + maxf(0.0, amount), 0.0, 1.0)
+	if push_dir.length_squared() > 0.001:
+		var punch_mag: float = clampf(amount * 14.0, 1.5, 9.0)
+		_directional_punch = (_directional_punch + push_dir.normalized() * punch_mag).limit_length(10.0)
+
+
 func _process(delta: float) -> void:
 	if _target != null:
 		var desired_pos: Vector2 = _target.global_position + follow_offset
@@ -61,3 +78,16 @@ func _process(delta: float) -> void:
 
 	var next_zoom: float = lerpf(zoom.x, _target_zoom, minf(1.0, zoom_smoothing * delta))
 	zoom = Vector2(next_zoom, next_zoom)
+
+	if _trauma > 0.001 or _directional_punch.length_squared() > 0.01:
+		_shake_phase += delta * 62.0
+		var shake_amt: float = _trauma * _trauma * max_shake_px
+		var jitter: Vector2 = Vector2(
+			sin(_shake_phase * 1.13) + cos(_shake_phase * 2.31) * 0.5,
+			cos(_shake_phase * 1.47) + sin(_shake_phase * 2.77) * 0.5
+		) * (shake_amt * 0.65)
+		offset = jitter + _directional_punch
+		_trauma = maxf(0.0, _trauma - trauma_decay_per_sec * delta)
+		_directional_punch = _directional_punch.lerp(Vector2.ZERO, minf(1.0, directional_recoil_decay * delta))
+	elif offset != Vector2.ZERO:
+		offset = Vector2.ZERO

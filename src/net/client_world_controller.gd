@@ -18,6 +18,8 @@ const MAX_PENDING_INPUTS: int = 120
 const REDUNDANT_INPUT_SEND_COUNT: int = 3
 const RECONCILE_POS_TOLERANCE: float = 4.0
 const VENDOR_AUTO_CLOSE_RADIUS: float = 96.0
+const SKILL_BUFFER_WINDOW_SEC: float = 0.14
+const SKILL_BUFFER_LEAD_SEC: float = 0.025
 
 var _floor_configs: Dictionary = {}
 var _floor_scenes: Dictionary = {}
@@ -38,6 +40,13 @@ var _ui_panel_blocks_skills: bool = false
 var _bot_enabled: bool = false
 var _bot_pilot: DevBotPilot = DevBotPilot.new()
 var _last_local_snap: PlayerSnapshot = null
+var _local_peer_id: int = 0
+var _audio_manager: CombatAudioManager = null
+
+# Client-side 140 ms skill input buffer (cleared immediately on defensive cancels, Ghost, or UI panels).
+var _buffered_skill_slot: int = -1
+var _buffered_skill_timer: float = 0.0
+var _buffered_aim_dir: Vector2 = Vector2.RIGHT
 
 ## peer_id -> RemotePlayerProxy
 var _remote_proxies: Dictionary = {}
@@ -79,6 +88,7 @@ func clear_world() -> void:
 	_last_displacement_epoch = -1
 	_last_local_snap = null
 	_bot_pilot.reset()
+	_clear_skill_buffer()
 	if is_instance_valid(_current_floor):
 		_current_floor.queue_free()
 	_current_floor = null
@@ -91,6 +101,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 
 	clear_world()
 	_current_floor_id = floor_id
+	_local_peer_id = local_peer_id
 
 	var packed: PackedScene = _floor_scenes[floor_id] as PackedScene
 	_current_floor = packed.instantiate() as FloorBase
@@ -123,6 +134,8 @@ func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vecto
 	_is_ghost = is_ghost
 	_corpse_floor_id = corpse_floor_id
 	_corpse_pos = corpse_pos
+	if _is_ghost:
+		_clear_skill_buffer()
 	if is_instance_valid(_local_player):
 		_local_player.is_ghost = _is_ghost
 		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
@@ -180,11 +193,25 @@ func set_party_members(member_ids: Array[int]) -> void:
 
 func set_ui_panel_blocks_skills(blocked: bool) -> void:
 	_ui_panel_blocks_skills = blocked
+	if blocked:
+		_clear_skill_buffer()
+
+
+func set_audio_manager(manager: CombatAudioManager) -> void:
+	_audio_manager = manager
 
 
 func set_bot_enabled(enabled: bool) -> void:
 	_bot_enabled = enabled
 	_bot_pilot.reset()
+	_clear_skill_buffer()
+	if _bot_enabled and is_instance_valid(_vfx_layer):
+		_vfx_layer.set_aim_reticle(false, Vector2.ZERO)
+
+
+func _clear_skill_buffer() -> void:
+	_buffered_skill_slot = -1
+	_buffered_skill_timer = 0.0
 
 
 func is_bot_enabled() -> bool:
@@ -255,13 +282,56 @@ func sample_and_predict(delta: float) -> Array:
 		var player_center: Vector2 = _local_player.global_position + Vector2(0.0, -24.0)
 		var mouse_world: Vector2 = _local_player.get_global_mouse_position()
 		var aim_vec: Vector2 = mouse_world - player_center
-		var aim_dir: Vector2 = aim_vec.normalized() if aim_vec.length_squared() > 1.0 else Vector2(float(_local_player.facing), 0.0)
+		var move_input: float = Input.get_axis(&"move_left", &"move_right")
+		var local_class_id: String = _last_local_snap.class_id if _last_local_snap != null else "knight"
+
+		# Forgiving facing/aim: snap cursor when >= 6px offset; fall back to held move direction or facing.
+		var aim_dir: Vector2 = Vector2(float(_local_player.facing), 0.0)
+		if local_class_id == "wizard":
+			if aim_vec.length_squared() >= 36.0:
+				aim_dir = aim_vec.normalized()
+			elif absf(move_input) > 0.1:
+				aim_dir = Vector2(signf(move_input), 0.0)
+		else:
+			if absf(aim_vec.x) >= 6.0:
+				aim_dir = Vector2(signf(aim_vec.x), 0.0)
+			elif absf(move_input) > 0.1:
+				aim_dir = Vector2(signf(move_input), 0.0)
+
+		# Subtle client-only mouse-aim reticle for Wizard (disabled on headless or when UI panels open).
+		if is_instance_valid(_vfx_layer):
+			var show_reticle: bool = (local_class_id == "wizard") and not _is_ghost and not _ui_panel_blocks_skills
+			_vfx_layer.set_aim_reticle(show_reticle, mouse_world)
 
 		# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
 		# and suppress LMB/RMB whenever hovering interactive HUD/Dev Overlay buttons.
 		var allow_all_skills: bool = not _ui_panel_blocks_skills
 		var allow_mouse_skills: bool = allow_all_skills and not _is_pointer_over_interactive_ui()
 		frame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills, allow_all_skills)
+
+		# Buffer hygiene & 140 ms skill input buffer:
+		# Clear stale buffered attacks immediately on Dodge Roll, Ghost state, or defensive RMB cancel.
+		if _is_ghost or _ui_panel_blocks_skills or frame.dodge_just_pressed:
+			_clear_skill_buffer()
+		elif frame.skill_slot_pressed == 1 and (local_class_id == "knight" or local_class_id == "wizard"):
+			# Defensive RMB (Shield Block / Arcane Blink) cancels any buffered offensive press immediately.
+			_clear_skill_buffer()
+		elif frame.skill_slot_pressed >= 0:
+			if _is_local_skill_ready(frame.skill_slot_pressed):
+				_clear_skill_buffer()
+			else:
+				_buffered_skill_slot = frame.skill_slot_pressed
+				_buffered_skill_timer = SKILL_BUFFER_WINDOW_SEC
+				_buffered_aim_dir = frame.aim_dir
+				frame.skill_slot_pressed = -1
+		elif _buffered_skill_slot >= 0:
+			_buffered_skill_timer -= delta
+			if _buffered_skill_timer <= 0.0:
+				_clear_skill_buffer()
+			elif _is_local_skill_ready(_buffered_skill_slot):
+				frame.skill_slot_pressed = _buffered_skill_slot
+				frame.aim_dir = _buffered_aim_dir
+				_clear_skill_buffer()
 
 	_local_player.step_simulation(frame, delta)
 
@@ -334,14 +404,143 @@ func apply_world_snapshot(
 	return {"local_player": local_snap, "boss": boss_snap}
 
 
+func _is_local_skill_ready(slot_index: int) -> bool:
+	if _is_ghost or not is_instance_valid(_local_player) or _last_local_snap == null:
+		return false
+	if _local_player.current_state == PlayerController.MoveState.MANTLE or _local_player.current_state == PlayerController.MoveState.DODGE_ROLL:
+		return false
+	if slot_index < 0 or slot_index >= _last_local_snap.skill_cooldowns.size():
+		return false
+	var cd_rem: float = float(_last_local_snap.skill_cooldowns[slot_index])
+	if cd_rem > SKILL_BUFFER_LEAD_SEC:
+		return false
+	var casting_now: bool = _last_local_snap.cast_progress > 0.001 and _last_local_snap.channel_label.begins_with("Casting")
+	if casting_now and not (slot_index == 1 and _last_local_snap.class_id == "wizard"):
+		return false
+	return true
+
+
 func play_combat_events(events: Array) -> void:
 	if is_instance_valid(_vfx_layer):
 		_vfx_layer.push_events(events)
+
+	var listener_pos: Vector2 = get_local_player_position()
+	for ev_val: Variant in events:
+		var ev: Array = ev_val as Array
+		if ev.size() < 6:
+			continue
+		var kind: String = str(ev[0])
+		var world_pos: Vector2 = Vector2(float(ev[1]), float(ev[2]))
+
+		if kind == "melee_arc":
+			var dir_x: int = int(roundf(float(ev[6]))) if ev.size() >= 7 else 1
+			var is_heavy: bool = ev.size() >= 8 and int(ev[7]) != 0
+			var actor_peer: int = int(ev[8]) if ev.size() >= 9 else 0
+			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else "sword_swing"
+			_trigger_player_melee_lunge(actor_peer, dir_x, is_heavy)
+			if _audio_manager != null and not sfx_id.is_empty():
+				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, actor_peer == _local_peer_id)
+
+		elif kind == "hit_impact":
+			var dir_x: float = float(ev[4])
+			var is_heavy: bool = int(ev[5]) != 0
+			var target_kind: int = int(ev[6]) if ev.size() >= 7 else 0
+			var target_id: int = int(ev[7]) if ev.size() >= 8 else 0
+			var actor_peer: int = int(ev[8]) if ev.size() >= 9 else 0
+			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else ""
+
+			if target_kind == 1 and _enemy_proxies.has(target_id):
+				var eproxy: EnemyProxy = _enemy_proxies[target_id] as EnemyProxy
+				if is_instance_valid(eproxy):
+					eproxy.trigger_hit_flash(is_heavy, dir_x)
+			elif target_kind == 2:
+				_trigger_player_hit_flash(target_id, is_heavy, dir_x)
+
+			var involves_local: bool = (actor_peer == _local_peer_id) or (target_kind == 2 and target_id == _local_peer_id)
+			if involves_local and is_instance_valid(_camera):
+				var trauma: float = 0.36 if is_heavy else 0.14
+				_camera.add_trauma(trauma, Vector2(dir_x, -0.25))
+			if _audio_manager != null and not sfx_id.is_empty():
+				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, involves_local)
+
+		elif kind == "shield_block_hit":
+			var dir_x: float = float(ev[4])
+			var is_heavy: bool = int(ev[5]) != 0
+			var defender_peer: int = int(ev[6]) if ev.size() >= 7 else 0
+			var sfx_id: String = str(ev[7]) if ev.size() >= 8 else "shield_clang"
+			_trigger_player_block_flash(defender_peer, is_heavy)
+			var is_local_def: bool = (defender_peer == _local_peer_id)
+			if is_local_def and is_instance_valid(_camera):
+				_camera.add_trauma(0.40 if is_heavy else 0.18, Vector2(-dir_x, 0.0))
+			if _audio_manager != null and not sfx_id.is_empty():
+				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local_def, 1.5 if is_heavy else 0.0)
+
+		elif kind == "block_start" or kind == "aoe_ring" or kind == "blink_flash":
+			var actor_peer: int = int(ev[6]) if ev.size() >= 7 else 0
+			var sfx_id: String = str(ev[7]) if ev.size() >= 8 else ""
+			if _audio_manager != null and not sfx_id.is_empty():
+				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
+				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
+
+		elif kind == "sfx":
+			var actor_peer: int = int(roundf(float(ev[4])))
+			var sfx_id: String = str(ev[6]) if ev.size() >= 7 else ""
+			if _audio_manager != null and not sfx_id.is_empty():
+				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
+				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
+
+		elif kind == "tremor_hit":
+			var trauma: float = float(ev[4])
+			if is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 720.0:
+				_camera.add_trauma(trauma, Vector2(0.0, 1.0))
+
+
+func _trigger_player_melee_lunge(peer_id: int, dir_x: int, is_heavy: bool) -> void:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			(visuals_node as PlayerVisuals).trigger_melee_lunge(dir_x, is_heavy)
+	elif _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			rproxy.trigger_melee_lunge(dir_x, is_heavy)
+
+
+func _trigger_player_hit_flash(peer_id: int, is_heavy: bool, dir_x: float) -> void:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			(visuals_node as PlayerVisuals).trigger_hit_flash(is_heavy, dir_x)
+	elif _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			rproxy.trigger_hit_flash(is_heavy, dir_x)
+
+
+func _trigger_player_block_flash(peer_id: int, is_heavy: bool) -> void:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			(visuals_node as PlayerVisuals).trigger_block_flash(is_heavy)
+	elif _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			rproxy.trigger_block_flash(is_heavy)
+
+
+func _on_enemy_windup_started(world_pos: Vector2, is_boss_mob: bool) -> void:
+	if _audio_manager == null:
+		return
+	var listener_pos: Vector2 = get_local_player_position()
+	var sfx: String = "enemy_telegraph"
+	_audio_manager.play_sfx(sfx, world_pos, listener_pos, is_boss_mob, 1.0 if is_boss_mob else -1.5, is_boss_mob)
 
 
 func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 	_local_player.in_combat = snap.in_combat
 	_local_player.is_ghost = snap.is_ghost
+	if snap.is_ghost:
+		_clear_skill_buffer()
 	var visuals_node: Node = _local_player.get_node_or_null("Visuals")
 	if visuals_node is PlayerVisuals:
 		var pvis: PlayerVisuals = visuals_node as PlayerVisuals
@@ -349,6 +548,7 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		pvis.set_ghost_visual(snap.is_ghost)
 		pvis.set_shield_visual(snap.shield_hp > 0.0)
 		pvis.set_chi_visual(snap.chi_empowered)
+		pvis.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
 		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
 	var has_predicted_at_ack: bool = _predicted_positions.has(snap.ack_seq)
@@ -424,6 +624,7 @@ func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 		var proxy: EnemyProxy = ENEMY_PROXY_SCENE.instantiate() as EnemyProxy
 		proxy.name = "EnemyProxy_%d" % snap.mob_uid
 		_current_floor.get_entities_container().add_child(proxy)
+		proxy.windup_started.connect(_on_enemy_windup_started)
 		proxy.configure(snap)
 		_enemy_proxies[snap.mob_uid] = proxy
 
