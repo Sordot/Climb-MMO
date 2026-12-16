@@ -10,6 +10,14 @@ var _is_ground_wave: bool = false
 var _tint: Color = Color.WHITE
 
 
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		visible = false
+		set_process(false)
+		return
+	material = LightTextureCache.get_unshaded_material()
+
+
 func configure(snap: ProjectileSnapshot) -> void:
 	proj_uid = snap.proj_uid
 	global_position = snap.position

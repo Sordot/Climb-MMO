@@ -79,7 +79,9 @@ shape = SubResource("RectangleShape2D_ladder_detector")
 [node name="Visuals" type="Node2D" parent="."]
 script = ExtResource("3_visuals")
 
-[node name="BodyRect" type="ColorRect" parent="Visuals"]
+[node name="VisualPivot" type="Node2D" parent="Visuals"]
+
+[node name="BodyRect" type="ColorRect" parent="Visuals/VisualPivot"]
 offset_left = -12.0
 offset_top = -48.0
 offset_right = 12.0
@@ -87,10 +89,19 @@ offset_bottom = 0.0
 mouse_filter = 2
 color = Color(0.82, 0.84, 0.88, 1)
 
-[node name="FacingMarker" type="Polygon2D" parent="Visuals"]
+[node name="FacingMarker" type="Polygon2D" parent="Visuals/VisualPivot"]
 position = Vector2(0, -38)
 color = Color(0.12, 0.14, 0.18, 1)
 polygon = PackedVector2Array(4, -4, 12, 0, 4, 4)
+
+[node name="ShieldBar" type="ColorRect" parent="Visuals/VisualPivot"]
+visible = false
+offset_left = 13.0
+offset_top = -44.0
+offset_right = 19.0
+offset_bottom = -4.0
+mouse_filter = 2
+color = Color(0.38, 0.82, 1, 0.95)
 
 [node name="LedgeIndicator" type="ColorRect" parent="Visuals"]
 visible = false
@@ -109,12 +120,3 @@ offset_right = 12.0
 offset_bottom = -51.0
 mouse_filter = 2
 color = Color(0.96, 0.42, 0.48, 1)
-
-[node name="ShieldBar" type="ColorRect" parent="Visuals"]
-visible = false
-offset_left = 13.0
-offset_top = -44.0
-offset_right = 19.0
-offset_bottom = -4.0
-mouse_filter = 2
-color = Color(0.38, 0.82, 1, 0.95)

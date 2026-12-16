@@ -20,6 +20,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	z_index = 8
+	material = LightTextureCache.get_unshaded_material()
 
 
 func configure(snap: TrapSnapshot) -> void:

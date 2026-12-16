@@ -1570,7 +1570,7 @@ func _rpc_enter_zone(
 	_local_party_id = party_id
 	_local_party_members = _to_int_array(party_members)
 
-	_client_world.load_floor(floor_id, spawn_pos, _local_peer_id)
+	_client_world.load_floor(floor_id, spawn_pos, _local_peer_id, layer_id)
 	_client_world.set_party_members(_local_party_members)
 	_client_world.set_bot_enabled(_bot_enabled)
 	var enter_cls: ClassConfig = get_class_config(_local_class_id)
@@ -1593,7 +1593,7 @@ func _rpc_phase_layer(floor_id: String, new_layer_id: String) -> void:
 
 	_current_layer_id = new_layer_id
 	_current_instance_key = ZoneInstanceManager.make_instance_key(floor_id, new_layer_id)
-	_client_world.on_phase_changed()
+	_client_world.on_phase_changed(new_layer_id)
 	if new_layer_id != "hub":
 		vendor_closed.emit()
 

@@ -11,6 +11,7 @@ extends Resource
 @export var has_hub_phasing: bool = true
 @export var phase_threshold_x: float = 0.0
 @export var phase_hysteresis_px: float = 16.0
+@export var atmosphere: FloorAtmosphereConfig
 
 @export_group("Instanced Dungeon Settings")
 @export var is_dungeon: bool = false

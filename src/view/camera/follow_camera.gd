@@ -15,6 +15,13 @@ extends Camera2D
 @export var zoom_step: float = 0.15
 @export var zoom_smoothing: float = 12.0
 
+@export_group("Look-Ahead & Floor Bounds (Slice 0.6b)")
+@export var look_ahead_walk_px: float = 44.0
+@export var look_ahead_run_px: float = 72.0
+@export var look_ahead_smoothing: float = 4.2
+@export var fall_look_down_px: float = 24.0
+@export var crouch_look_down_px: float = 28.0
+
 @export_group("Camera Trauma (View-Only)")
 @export var max_shake_px: float = 11.0
 @export var trauma_decay_per_sec: float = 2.4
@@ -25,6 +32,10 @@ var _target_zoom: float = 1.5
 var _trauma: float = 0.0
 var _directional_punch: Vector2 = Vector2.ZERO
 var _shake_phase: float = 0.0
+var _look_ahead_offset: Vector2 = Vector2.ZERO
+var _has_bounds: bool = false
+var _bound_min_x: float = -600.0
+var _bound_max_x: float = 1600.0
 
 
 func _ready() -> void:
@@ -46,7 +57,31 @@ func _ready() -> void:
 func set_target(node: Node2D) -> void:
 	_target = node
 	if _target != null:
-		global_position = _target.global_position + follow_offset
+		global_position = _clamp_to_floor_bounds(_target.global_position + follow_offset)
+
+
+func set_horizontal_bounds(min_x: float, max_x: float) -> void:
+	_bound_min_x = min_x
+	_bound_max_x = max_x
+	_has_bounds = max_x > min_x
+	if _target != null:
+		global_position = _clamp_to_floor_bounds(global_position)
+
+
+func _clamp_to_floor_bounds(pos: Vector2) -> Vector2:
+	if not _has_bounds:
+		return pos
+	var vp_width: float = get_viewport_rect().size.x
+	var safe_zoom: float = maxf(0.1, zoom.x)
+	var half_visible_w: float = (vp_width * 0.5) / safe_zoom
+	var min_cam_x: float = _bound_min_x + half_visible_w
+	var max_cam_x: float = _bound_max_x - half_visible_w
+	# Guardrail: Center cleanly when zoomed out wider than the floor so clampf() never receives inverted bounds.
+	if min_cam_x >= max_cam_x:
+		pos.x = (_bound_min_x + _bound_max_x) * 0.5
+	else:
+		pos.x = clampf(pos.x, min_cam_x, max_cam_x)
+	return pos
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -72,12 +107,24 @@ func add_trauma(amount: float, push_dir: Vector2 = Vector2.ZERO) -> void:
 
 
 func _process(delta: float) -> void:
-	if _target != null:
-		var desired_pos: Vector2 = _target.global_position + follow_offset
-		global_position = global_position.lerp(desired_pos, minf(1.0, follow_smoothing * delta))
-
 	var next_zoom: float = lerpf(zoom.x, _target_zoom, minf(1.0, zoom_smoothing * delta))
 	zoom = Vector2(next_zoom, next_zoom)
+
+	if _target != null:
+		var target_look: Vector2 = Vector2.ZERO
+		if _target is PlayerController:
+			var pc: PlayerController = _target as PlayerController
+			var horiz_dist: float = look_ahead_run_px if pc.current_state == PlayerController.MoveState.RUN else (look_ahead_walk_px if absf(pc.velocity.x) > 15.0 else look_ahead_walk_px * 0.45)
+			target_look.x = float(pc.facing) * horiz_dist
+			if pc.current_state == PlayerController.MoveState.FALL and pc.velocity.y > 240.0:
+				target_look.y = fall_look_down_px
+			elif pc.current_state == PlayerController.MoveState.CROUCH:
+				target_look.y = crouch_look_down_px
+
+		_look_ahead_offset = _look_ahead_offset.lerp(target_look, minf(1.0, look_ahead_smoothing * delta))
+		var desired_pos: Vector2 = _clamp_to_floor_bounds(_target.global_position + follow_offset + _look_ahead_offset)
+		global_position = global_position.lerp(desired_pos, minf(1.0, follow_smoothing * delta))
+		global_position = _clamp_to_floor_bounds(global_position)
 
 	if _trauma > 0.001 or _directional_punch.length_squared() > 0.01:
 		_shake_phase += delta * 62.0

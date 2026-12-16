@@ -25,11 +25,19 @@ var _floor_configs: Dictionary = {}
 var _floor_scenes: Dictionary = {}
 
 var _current_floor_id: String = ""
+var _current_layer_id: String = "hub"
 var _current_floor: FloorBase = null
+var _atmosphere_layer: FloorAtmosphereLayer = null
+var _current_atmosphere: FloorAtmosphereConfig = null
 var _local_player: PlayerController = null
 var _camera: FollowCamera = null
 var _vfx_layer: CombatVfxLayer = null
 var _corpse_marker: CorpseMarker = null
+var _has_loaded_initial_floor: bool = false
+var _local_step_timer: float = 0.0
+var _local_ladder_timer: float = 0.0
+var _local_gather_timer: float = 0.0
+var _was_local_gathering: bool = false
 
 var _is_ghost: bool = false
 var _corpse_floor_id: String = ""
@@ -87,6 +95,8 @@ func clear_world() -> void:
 	_camera = null
 	_vfx_layer = null
 	_corpse_marker = null
+	_atmosphere_layer = null
+	_current_atmosphere = null
 	_was_near_vendor = false
 	_current_floor_id = ""
 	_last_displacement_epoch = -1
@@ -98,18 +108,29 @@ func clear_world() -> void:
 	_current_floor = null
 
 
-func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> void:
+func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_id: String = "hub") -> void:
 	if not _floor_scenes.has(floor_id):
 		push_error("ClientWorldController: Missing scene for floor_id '%s'" % floor_id)
 		return
 
+	var is_transition: bool = _has_loaded_initial_floor and not _current_floor_id.is_empty()
 	clear_world()
 	_current_floor_id = floor_id
+	_current_layer_id = layer_id
 	_local_peer_id = local_peer_id
+	_has_loaded_initial_floor = true
 
 	var packed: PackedScene = _floor_scenes[floor_id] as PackedScene
 	_current_floor = packed.instantiate() as FloorBase
 	add_child(_current_floor)
+
+	var floor_cfg: FloorConfig = _floor_configs.get(floor_id, null) as FloorConfig
+	_current_atmosphere = floor_cfg.atmosphere if floor_cfg != null else null
+	if DisplayServer.get_name() != "headless" and _current_atmosphere != null:
+		_atmosphere_layer = FloorAtmosphereLayer.new()
+		_atmosphere_layer.name = "FloorAtmosphereLayer"
+		_current_floor.add_child(_atmosphere_layer)
+		_atmosphere_layer.setup(_current_floor, _current_atmosphere)
 
 	_vfx_layer = CombatVfxLayer.new()
 	_vfx_layer.name = "CombatVfxLayer"
@@ -124,16 +145,24 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 	_local_player.is_ghost = _is_ghost
 	if _pending_movement_config != null:
 		_local_player.config = _pending_movement_config
+	var pvis_node: Node = _local_player.get_node_or_null("Visuals")
+	if pvis_node is PlayerVisuals and _current_atmosphere != null:
+		(pvis_node as PlayerVisuals).enable_personal_lantern(_current_atmosphere, false)
 
 	_camera = FollowCamera.new()
 	_camera.name = "FollowCamera"
 	_current_floor.add_child(_camera)
 	_camera.target_path = _camera.get_path_to(_local_player)
+	var hbounds: Vector2 = _current_floor.get_horizontal_bounds()
+	_camera.set_horizontal_bounds(hbounds.x, hbounds.y)
 	_camera.set_target(_local_player)
 	_camera.make_current()
 
 	_sync_corpse_marker()
 	_refresh_gathering_node_visuals()
+	_update_zone_ambience()
+	if is_transition and _audio_manager != null:
+		_audio_manager.play_sfx("portal_chime", spawn_pos, spawn_pos, true, -1.5, true)
 
 
 func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2) -> void:
@@ -167,7 +196,10 @@ func _sync_corpse_marker() -> void:
 	_current_floor.add_child(_corpse_marker)
 
 
-func on_phase_changed() -> void:
+func on_phase_changed(new_layer_id: String = "") -> void:
+	if not new_layer_id.is_empty():
+		_current_layer_id = new_layer_id
+		_update_zone_ambience()
 	# Seamless mid-stride phasing: keep floor, local player, and CorpseMarker intact; swap layer proxies.
 	for proxy_val: Variant in _remote_proxies.values():
 		var proxy: RemotePlayerProxy = proxy_val as RemotePlayerProxy
@@ -211,6 +243,15 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 
 func set_audio_manager(manager: CombatAudioManager) -> void:
 	_audio_manager = manager
+	_update_zone_ambience()
+
+
+func _update_zone_ambience() -> void:
+	if _audio_manager == null or _current_atmosphere == null:
+		return
+	var amb_id: String = _current_atmosphere.ambience_hub_id if _current_layer_id == "hub" else _current_atmosphere.ambience_wild_id
+	if not amb_id.is_empty():
+		_audio_manager.set_ambience(amb_id, 0.85)
 
 
 func set_local_movement_config(cfg: MovementConfig) -> void:
@@ -352,7 +393,10 @@ func sample_and_predict(delta: float) -> Array:
 				frame.aim_dir = _buffered_aim_dir
 				_clear_skill_buffer()
 
+	var prev_state: PlayerController.MoveState = _local_player.current_state
+	var prev_vy: float = _local_player.velocity.y
 	_local_player.step_simulation(frame, delta)
+	_step_local_movement_feedback(prev_state, prev_vy, delta)
 
 	_pending_inputs.append(frame)
 	_predicted_positions[seq] = _local_player.global_position
@@ -368,6 +412,123 @@ func sample_and_predict(delta: float) -> Array:
 	for i: int in range(start_idx, _pending_inputs.size()):
 		batch.append(_pending_inputs[i].to_packet())
 	return batch
+
+
+func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_vy: float, delta: float) -> void:
+	# Guardrail: Ghosts are completely silent and leave zero dust puffs.
+	if _is_ghost or not is_instance_valid(_local_player):
+		return
+	var curr_state: PlayerController.MoveState = _local_player.current_state
+	var feet_pos: Vector2 = _local_player.global_position
+
+	if curr_state != prev_state:
+		if curr_state == PlayerController.MoveState.JUMP:
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_dust_burst(feet_pos, 5, 58.0, 44.0)
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("jump_whoosh", feet_pos, feet_pos, true, -2.0)
+		elif (
+			(prev_state == PlayerController.MoveState.FALL or prev_state == PlayerController.MoveState.JUMP)
+			and (
+				curr_state == PlayerController.MoveState.IDLE
+				or curr_state == PlayerController.MoveState.WALK
+				or curr_state == PlayerController.MoveState.RUN
+				or curr_state == PlayerController.MoveState.CROUCH
+			)
+		):
+			var impact_speed: float = maxf(180.0, absf(prev_vy))
+			var impact_t: float = clampf((impact_speed - 140.0) / 520.0, 0.0, 1.0)
+			var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+			if visuals_node is PlayerVisuals:
+				(visuals_node as PlayerVisuals).trigger_land_squash(impact_speed)
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_dust_burst(feet_pos, int(lerpf(4.0, 9.0, impact_t)), lerpf(55.0, 115.0, impact_t), lerpf(32.0, 58.0, impact_t))
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("land_thud", feet_pos, feet_pos, true, lerpf(-6.5, 0.5, impact_t))
+		elif curr_state == PlayerController.MoveState.MANTLE:
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_dust_burst(feet_pos + Vector2(float(_local_player.facing) * 10.0, -30.0), 4, 42.0, 36.0)
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("mantle_scuff", feet_pos, feet_pos, true, -2.5)
+		elif curr_state == PlayerController.MoveState.DODGE_ROLL:
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_dust_burst(feet_pos, 6, 75.0, 35.0)
+
+	# Cadenced Walk vs. Auto-Run footsteps (+ subtle Auto-Run dust puffs).
+	if curr_state == PlayerController.MoveState.WALK or curr_state == PlayerController.MoveState.RUN:
+		var is_run: bool = (curr_state == PlayerController.MoveState.RUN)
+		var cadence: float = 0.24 if is_run else 0.36
+		_local_step_timer -= delta
+		if _local_step_timer <= 0.0:
+			_local_step_timer = cadence
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("footstep_stone", feet_pos, feet_pos, true, -18.0 if is_run else -20.5)
+			if is_run and is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_dust_burst(feet_pos, 2, 34.0, 26.0)
+	else:
+		_local_step_timer = 0.08
+
+	# Ladder rung taps while climbing vertically.
+	if curr_state == PlayerController.MoveState.CLIMB and absf(_local_player.velocity.y) > 20.0:
+		_local_ladder_timer -= delta
+		if _local_ladder_timer <= 0.0:
+			_local_ladder_timer = 0.24
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("ladder_tap", feet_pos, feet_pos, true, -4.5)
+	else:
+		_local_ladder_timer = 0.06
+
+	# Rhythmic gathering sounds & particle bursts (mining vs. herb harvesting).
+	var is_gathering_now: bool = (
+		_last_local_snap != null
+		and _last_local_snap.cast_progress > 0.001
+		and _last_local_snap.channel_label.begins_with("Gathering ")
+	)
+	if is_gathering_now:
+		var lower_lbl: String = _last_local_snap.channel_label.to_lower()
+		var is_mining: bool = lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam")
+		if not _was_local_gathering:
+			_local_gather_timer = 0.0
+		_local_gather_timer -= delta
+		if _local_gather_timer <= 0.0:
+			_local_gather_timer = 0.58
+			var sfx_id: String = "gather_mine" if is_mining else "gather_herb"
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx(sfx_id, feet_pos, feet_pos, true, -1.5)
+			if is_instance_valid(_vfx_layer):
+				var puff_col: Color = Color(1.0, 0.82, 0.45, 0.92) if is_mining else Color(0.36, 0.96, 0.72, 0.88)
+				_vfx_layer.spawn_dust_burst(feet_pos + Vector2(float(_local_player.facing) * 14.0, -14.0), 4, 52.0, 48.0, puff_col)
+	else:
+		_local_gather_timer = 0.0
+	_was_local_gathering = is_gathering_now
+
+
+func _on_remote_movement_feedback(kind: String, world_pos: Vector2, intensity: float) -> void:
+	var listener_pos: Vector2 = get_local_player_position()
+	if kind == "jump":
+		if is_instance_valid(_vfx_layer):
+			_vfx_layer.spawn_dust_burst(world_pos, 3, 44.0, 34.0)
+		if _audio_manager != null:
+			_audio_manager.play_movement_sfx("jump_whoosh", world_pos, listener_pos, false, -3.0)
+	elif kind == "land":
+		if is_instance_valid(_vfx_layer):
+			_vfx_layer.spawn_dust_burst(world_pos, maxi(3, int(roundf(5.0 * intensity))), 64.0, 36.0)
+		if _audio_manager != null:
+			_audio_manager.play_movement_sfx("land_thud", world_pos, listener_pos, false, lerpf(-6.0, -1.0, intensity))
+	elif kind == "mantle":
+		if _audio_manager != null:
+			_audio_manager.play_movement_sfx("mantle_scuff", world_pos, listener_pos, false, -3.0)
+	elif kind == "gather_mine" or kind == "gather_herb":
+		if _audio_manager != null:
+			_audio_manager.play_movement_sfx(kind, world_pos, listener_pos, false, -2.0)
+		if is_instance_valid(_vfx_layer):
+			var puff_col: Color = Color(1.0, 0.82, 0.45, 0.85) if kind == "gather_mine" else Color(0.36, 0.96, 0.72, 0.80)
+			_vfx_layer.spawn_dust_burst(world_pos + Vector2(0.0, -14.0), 3, 42.0, 38.0, puff_col)
+	elif kind == "step_run" or kind == "step_walk":
+		if _audio_manager != null:
+			_audio_manager.play_movement_sfx("footstep_stone", world_pos, listener_pos, false, -18.5 if kind == "step_run" else -20.5)
+		if kind == "step_run" and is_instance_valid(_vfx_layer):
+			_vfx_layer.spawn_dust_burst(world_pos, 2, 26.0, 20.0)
 
 
 func _is_pointer_over_interactive_ui() -> bool:
@@ -420,6 +581,8 @@ func apply_world_snapshot(
 			proxy.queue_free()
 
 	var boss_snap: EnemySnapshot = _sync_enemies(enemy_packets)
+	if is_instance_valid(_atmosphere_layer):
+		_atmosphere_layer.set_boss_phase_2(boss_snap != null and boss_snap.boss_phase >= 2)
 	_sync_projectiles(proj_packets)
 	_sync_traps(trap_packets)
 	return {"local_player": local_snap, "boss": boss_snap}
@@ -625,6 +788,9 @@ func _update_remote_peer(snap: PlayerSnapshot) -> void:
 	new_proxy.name = "RemotePeer_%d" % snap.peer_id
 	_current_floor.get_entities_container().add_child(new_proxy)
 	new_proxy.configure(snap.peer_id, snap, in_party)
+	if _current_atmosphere != null:
+		new_proxy.enable_lantern(_current_atmosphere)
+	new_proxy.movement_feedback.connect(_on_remote_movement_feedback)
 	_remote_proxies[snap.peer_id] = new_proxy
 
 

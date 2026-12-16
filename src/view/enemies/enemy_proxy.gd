@@ -5,6 +5,56 @@ extends Node2D
 
 signal windup_started(world_pos: Vector2, is_boss_mob: bool)
 
+
+class StatusAggroOverlay extends Node2D:
+	var proxy_ref: EnemyProxy = null
+
+	func _draw() -> void:
+		if DisplayServer.get_name() == "headless" or proxy_ref == null:
+			return
+		var sz: Vector2 = proxy_ref.get_body_size()
+		var font: Font = ThemeDB.fallback_font
+
+		if proxy_ref.target_peer_id > 0:
+			var is_me: bool = (proxy_ref.local_peer_id > 0 and proxy_ref.target_peer_id == proxy_ref.local_peer_id)
+			var pip_pos: Vector2 = Vector2(26.0, -sz.y - 7.0)
+			var pip_col: Color = Color(1.0, 0.78, 0.22, 1.0) if is_me else Color(0.42, 0.85, 1.0, 0.9)
+			draw_circle(pip_pos, 4.0, pip_col)
+			if proxy_ref.taunt_remaining > 0.05:
+				draw_arc(pip_pos, 6.2, 0.0, TAU, 14, Color(1.0, 0.88, 0.25, 0.95), 1.6)
+			if font != null:
+				var tag: String = "TNT" if proxy_ref.taunt_remaining > 0.05 else ("YOU" if is_me else "P%d" % (proxy_ref.target_peer_id % 100))
+				draw_string(font, pip_pos + Vector2(6.0, 3.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, pip_col)
+
+		if not proxy_ref.statuses.is_empty():
+			var count: int = mini(proxy_ref.statuses.size(), 5)
+			var bw: float = 22.0
+			var bh: float = 11.0
+			var gap: float = 2.0
+			var total_w: float = float(count) * bw + float(maxi(0, count - 1)) * gap
+			var start_x: float = -total_w * 0.5
+			var by: float = -sz.y - 24.0
+			for i: int in range(count):
+				var arr: Array = proxy_ref.statuses[i] as Array
+				if arr.size() < 4:
+					continue
+				var eid: String = str(arr[0])
+				var rem: float = float(arr[1])
+				var dur: float = maxf(0.1, float(arr[2]))
+				var stacks: int = int(arr[3])
+				var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+				var col: Color = cfg.badge_color if cfg != null else Color(0.8, 0.85, 0.95, 1.0)
+				var code: String = cfg.badge_code if cfg != null else eid.left(3).to_upper()
+				var bx: float = start_x + float(i) * (bw + gap)
+				draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(0.08, 0.09, 0.12, 0.90), true)
+				var frac: float = clampf(rem / dur, 0.0, 1.0)
+				draw_rect(Rect2(Vector2(bx, by + bh - 2.5), Vector2(bw * frac, 2.5)), col, true)
+				draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(col.r, col.g, col.b, 0.85), false, 1.0)
+				if font != null:
+					var txt: String = "%s%d" % [code, stacks] if stacks > 1 else code
+					draw_string(font, Vector2(bx + 2.0, by + 8.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color.WHITE)
+
+
 const MOB_CONFIG_MAP: Dictionary = {
 	"cave_spider": "res://data/mobs/cave_spider.tres",
 	"tunnel_boar": "res://data/mobs/tunnel_boar.tres",
@@ -37,6 +87,35 @@ var _current_body_color: Color = Color(0.6, 0.3, 0.3, 1.0)
 @onready var _hp_bg: ColorRect = $HpBg
 @onready var _hp_fill: ColorRect = $HpFill
 @onready var _state_label: Label = $StateLabel
+var _overlay_draw: StatusAggroOverlay = null
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		visible = false
+		set_process(false)
+		return
+	# Strict Combat Readability Rule: telegraphs, HP bars, state labels, and status/aggro badges stay unshaded.
+	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
+	if _telegraph_bar != null:
+		_telegraph_bar.material = unshaded
+	if _hp_bg != null:
+		_hp_bg.material = unshaded
+	if _hp_fill != null:
+		_hp_fill.material = unshaded
+	if _state_label != null:
+		_state_label.material = unshaded
+
+	_overlay_draw = StatusAggroOverlay.new()
+	_overlay_draw.name = "StatusAggroOverlay"
+	_overlay_draw.proxy_ref = self
+	_overlay_draw.z_index = 4
+	_overlay_draw.material = unshaded
+	add_child(_overlay_draw)
+
+
+func get_body_size() -> Vector2:
+	return _config.collider_size if _config != null else Vector2(32.0, 24.0)
 
 
 func configure(snap: EnemySnapshot, viewer_peer_id: int = 0) -> void:
@@ -196,56 +275,8 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	_current_body_color = _body_rect.color
 	if _hit_flash_timer > 0.0:
 		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
-	if DisplayServer.get_name() != "headless":
-		queue_redraw()
-
-
-func _draw() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	var sz: Vector2 = _config.collider_size if _config != null else Vector2(32.0, 24.0)
-	var font: Font = ThemeDB.fallback_font
-
-	# Subtle aggro pip next to HP bar (gold if targeting YOU, cyan if targeting ally, bright gold ring if Taunted).
-	if target_peer_id > 0:
-		var is_me: bool = (local_peer_id > 0 and target_peer_id == local_peer_id)
-		var pip_pos: Vector2 = Vector2(26.0, -sz.y - 7.0)
-		var pip_col: Color = Color(1.0, 0.78, 0.22, 1.0) if is_me else Color(0.42, 0.85, 1.0, 0.9)
-		draw_circle(pip_pos, 4.0, pip_col)
-		if taunt_remaining > 0.05:
-			draw_arc(pip_pos, 6.2, 0.0, TAU, 14, Color(1.0, 0.88, 0.25, 0.95), 1.6)
-		if font != null:
-			var tag: String = "TNT" if taunt_remaining > 0.05 else ("YOU" if is_me else "P%d" % (target_peer_id % 100))
-			draw_string(font, pip_pos + Vector2(6.0, 3.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, pip_col)
-
-	# Compact overhead status-effect badges with remaining duration fill bar.
-	if not statuses.is_empty():
-		var count: int = mini(statuses.size(), 5)
-		var bw: float = 22.0
-		var bh: float = 11.0
-		var gap: float = 2.0
-		var total_w: float = float(count) * bw + float(maxi(0, count - 1)) * gap
-		var start_x: float = -total_w * 0.5
-		var by: float = -sz.y - 24.0
-		for i: int in range(count):
-			var arr: Array = statuses[i] as Array
-			if arr.size() < 4:
-				continue
-			var eid: String = str(arr[0])
-			var rem: float = float(arr[1])
-			var dur: float = maxf(0.1, float(arr[2]))
-			var stacks: int = int(arr[3])
-			var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
-			var col: Color = cfg.badge_color if cfg != null else Color(0.8, 0.85, 0.95, 1.0)
-			var code: String = cfg.badge_code if cfg != null else eid.left(3).to_upper()
-			var bx: float = start_x + float(i) * (bw + gap)
-			draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(0.08, 0.09, 0.12, 0.88), true)
-			var frac: float = clampf(rem / dur, 0.0, 1.0)
-			draw_rect(Rect2(Vector2(bx, by + bh - 2.5), Vector2(bw * frac, 2.5)), col, true)
-			draw_rect(Rect2(Vector2(bx, by), Vector2(bw, bh)), Color(col.r, col.g, col.b, 0.8), false, 1.0)
-			if font != null:
-				var txt: String = "%s%d" % [code, stacks] if stacks > 1 else code
-				draw_string(font, Vector2(bx + 2.0, by + 8.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color.WHITE)
+	if _overlay_draw != null and DisplayServer.get_name() != "headless":
+		_overlay_draw.queue_redraw()
 
 
 func _process(delta: float) -> void:

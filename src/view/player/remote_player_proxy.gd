@@ -3,6 +3,8 @@ extends Node2D
 ## Lightweight client-side representation of a remote peer inside the same (floor_id, layer_id).
 ## Uses snapshot interpolation (no local physics simulation) and shares PlayerVisuals.
 
+signal movement_feedback(kind: String, world_pos: Vector2, intensity: float)
+
 const INTERPOLATION_DELAY_SEC: float = 0.085
 const MAX_SNAPSHOT_BUFFER: int = 20
 const DEFAULT_DODGE_COOLDOWN: float = 1.1
@@ -14,6 +16,12 @@ var _snapshots: Array[Dictionary] = []
 var _is_party_member: bool = false
 var _is_ghost: bool = false
 var _is_stealthed: bool = false
+var _last_move_state: int = -1
+var _last_vy: float = 0.0
+var _step_timer: float = 0.0
+var _is_gathering: bool = false
+var _gather_kind: String = "gather_herb"
+var _gather_timer: float = 0.0
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
@@ -22,7 +30,14 @@ var _is_stealthed: bool = false
 func _ready() -> void:
 	if _visuals != null:
 		_visuals.set_remote_tint(Color(0.92, 0.94, 1.0, 0.92))
+	if _name_label != null and DisplayServer.get_name() != "headless":
+		_name_label.material = LightTextureCache.get_unshaded_material()
 	_refresh_label()
+
+
+func enable_lantern(cfg: FloorAtmosphereConfig) -> void:
+	if _visuals != null:
+		_visuals.enable_personal_lantern(cfg, true)
 
 
 func configure(remote_peer_id: int, initial_snap: PlayerSnapshot, in_same_party: bool) -> void:
@@ -63,6 +78,38 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		_is_stealthed = snap.is_stealthed
 		_refresh_label()
 
+	# Drive subtle remote squash/stretch & attenuated movement SFX/dust (silent while Ghost).
+	if not snap.is_ghost and _last_move_state >= 0 and snap.state != _last_move_state:
+		if snap.state == int(PlayerController.MoveState.JUMP):
+			if _visuals != null:
+				_visuals.trigger_jump_stretch()
+			movement_feedback.emit("jump", snap.position, 1.0)
+		elif (
+			(_last_move_state == int(PlayerController.MoveState.FALL) or _last_move_state == int(PlayerController.MoveState.JUMP))
+			and (
+				snap.state == int(PlayerController.MoveState.IDLE)
+				or snap.state == int(PlayerController.MoveState.WALK)
+				or snap.state == int(PlayerController.MoveState.RUN)
+				or snap.state == int(PlayerController.MoveState.CROUCH)
+			)
+		):
+			var impact: float = maxf(200.0, absf(_last_vy))
+			if _visuals != null:
+				_visuals.trigger_land_squash(impact)
+			movement_feedback.emit("land", snap.position, clampf(impact / 600.0, 0.35, 1.0))
+		elif snap.state == int(PlayerController.MoveState.MANTLE):
+			movement_feedback.emit("mantle", snap.position, 1.0)
+	_last_move_state = snap.state
+	_last_vy = snap.velocity.y
+
+	var now_gathering: bool = not snap.is_ghost and snap.cast_progress > 0.001 and snap.channel_label.begins_with("Gathering ")
+	if now_gathering:
+		var lower_lbl: String = snap.channel_label.to_lower()
+		_gather_kind = "gather_mine" if (lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam")) else "gather_herb"
+		if not _is_gathering:
+			_gather_timer = 0.0
+	_is_gathering = now_gathering
+
 	if _visuals != null:
 		_visuals.apply_external_state(
 			snap.state as PlayerController.MoveState,
@@ -95,9 +142,24 @@ func trigger_block_flash(is_heavy: bool) -> void:
 		_visuals.trigger_block_flash(is_heavy)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _snapshots.is_empty():
 		return
+
+	if not _is_ghost and (_last_move_state == int(PlayerController.MoveState.WALK) or _last_move_state == int(PlayerController.MoveState.RUN)):
+		var cadence: float = 0.25 if _last_move_state == int(PlayerController.MoveState.RUN) else 0.38
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			_step_timer = cadence
+			movement_feedback.emit("step_run" if _last_move_state == int(PlayerController.MoveState.RUN) else "step_walk", global_position, 1.0)
+	else:
+		_step_timer = 0.12
+
+	if _is_gathering and not _is_ghost:
+		_gather_timer -= delta
+		if _gather_timer <= 0.0:
+			_gather_timer = 0.58
+			movement_feedback.emit(_gather_kind, global_position, 1.0)
 
 	var render_time: float = float(Time.get_ticks_msec()) * 0.001 - INTERPOLATION_DELAY_SEC
 

@@ -28,12 +28,22 @@ class SparkParticle extends RefCounted:
 	var duration: float = 0.22
 
 
+class DustParticle extends RefCounted:
+	var pos: Vector2 = Vector2.ZERO
+	var vel: Vector2 = Vector2.ZERO
+	var color: Color = Color(0.76, 0.78, 0.84, 0.85)
+	var size: float = 2.0
+	var elapsed: float = 0.0
+	var duration: float = 0.24
+
+
 var show_aim_reticle: bool = false
 var aim_reticle_pos: Vector2 = Vector2.ZERO
 var aim_reticle_color: Color = Color(0.55, 0.88, 1.0, 0.72)
 
 var _vfx_items: Array[VfxItem] = []
 var _sparks: Array[SparkParticle] = []
+var _dusts: Array[DustParticle] = []
 var _disabled: bool = false
 
 
@@ -44,6 +54,28 @@ func _ready() -> void:
 		set_process(false)
 		return
 	z_index = 20
+	material = LightTextureCache.get_unshaded_material()
+
+
+## Spawns crisp 2x2 / 3x3 pixel-square movement dust puffs (client-only, suppressed for Ghosts).
+func spawn_dust_burst(
+	feet_pos: Vector2,
+	count: int,
+	spread_vx: float = 55.0,
+	lift_vy: float = 42.0,
+	tint: Color = Color(0.76, 0.78, 0.85, 0.82)
+) -> void:
+	if _disabled or count <= 0:
+		return
+	for i: int in range(count):
+		var d: DustParticle = DustParticle.new()
+		d.pos = feet_pos + Vector2(randf_range(-8.0, 8.0), randf_range(-3.0, 0.0))
+		d.vel = Vector2(randf_range(-spread_vx, spread_vx), randf_range(-lift_vy, -10.0))
+		d.color = tint
+		d.size = 3.0 if (i % 2 == 0 and count >= 5) else 2.0
+		d.duration = randf_range(0.18, 0.30)
+		_dusts.append(d)
+	queue_redraw()
 
 
 func set_aim_reticle(active: bool, world_pos: Vector2, color: Color = Color(0.55, 0.88, 1.0, 0.72)) -> void:
@@ -148,6 +180,7 @@ func _spawn_floating_text(text: String, world_pos: Vector2, color: Color, style:
 	var lbl: Label = Label.new()
 	lbl.text = text
 	lbl.modulate = color
+	lbl.material = LightTextureCache.get_unshaded_material()
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.custom_minimum_size = Vector2(110.0, 24.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -208,7 +241,7 @@ func _spawn_floating_text(text: String, world_pos: Vector2, color: Color, style:
 
 
 func _process(delta: float) -> void:
-	if _vfx_items.is_empty() and _sparks.is_empty():
+	if _vfx_items.is_empty() and _sparks.is_empty() and _dusts.is_empty():
 		return
 
 	if not _vfx_items.is_empty():
@@ -229,6 +262,17 @@ func _process(delta: float) -> void:
 				sp.vel.x *= maxf(0.0, 1.0 - 4.5 * delta)
 				kept_sparks.append(sp)
 		_sparks = kept_sparks
+
+	if not _dusts.is_empty():
+		var kept_dust: Array[DustParticle] = []
+		for d: DustParticle in _dusts:
+			d.elapsed += delta
+			if d.elapsed < d.duration:
+				d.pos += d.vel * delta
+				d.vel.x *= maxf(0.0, 1.0 - 6.0 * delta)
+				d.vel.y = move_toward(d.vel.y, 12.0, 110.0 * delta)
+				kept_dust.append(d)
+		_dusts = kept_dust
 
 	queue_redraw()
 
@@ -285,6 +329,11 @@ func _draw() -> void:
 		var tail: Vector2 = sp.pos - sp.vel.normalized() * (sp.size * 2.4)
 		draw_line(tail, sp.pos, Color(sp.color.r, sp.color.g, sp.color.b, sa), sp.size * 0.85)
 		draw_circle(sp.pos, sp.size * 0.65 * sa, Color(1.0, 1.0, 1.0, sa))
+
+	for d: DustParticle in _dusts:
+		var dt: float = clampf(d.elapsed / maxf(0.01, d.duration), 0.0, 1.0)
+		var da: float = (1.0 - dt) * d.color.a
+		draw_rect(Rect2(d.pos - Vector2(d.size * 0.5, d.size * 0.5), Vector2(d.size, d.size)), Color(d.color.r, d.color.g, d.color.b, da), true)
 
 	# Subtle client-only mouse-aim reticle (shown for Wizard / directional aiming).
 	if show_aim_reticle:

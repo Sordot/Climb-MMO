@@ -6,121 +6,56 @@
 layer = 10
 script = ExtResource("1_overlay")
 
-[node name="Panel" type="PanelContainer" parent="."]
-offset_left = 12.0
-offset_top = 12.0
-offset_right = 316.0
-offset_bottom = 322.0
+[node name="TelemetryPanel" type="PanelContainer" parent="."]
+visible = false
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 276.0
+offset_bottom = 58.0
+mouse_filter = 2
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
+[node name="VBox" type="VBoxContainer" parent="TelemetryPanel"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2
+mouse_filter = 2
 
-[node name="PeerLabel" type="Label" parent="Panel/VBox"]
+[node name="TopLine" type="Label" parent="TelemetryPanel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Peer ID: -"
+theme_override_font_sizes/font_size = 11
+text = "P- | floor_01::hub | Lv 1"
 
-[node name="ZoneLabel" type="Label" parent="Panel/VBox"]
+[node name="PartyLine" type="Label" parent="TelemetryPanel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Floor: -  |  Layer: -"
-
-[node name="LevelLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-text = "Level: 1"
-
-[node name="PartyLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.75, 0.88, 0.96, 1)
 text = "Party: Solo"
 
-[node name="Buttons" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="LevelUpButton" type="Button" parent="Panel/VBox/Buttons"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-text = "Level +1"
-
-[node name="PartyToggleButton" type="Button" parent="Panel/VBox/Buttons"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-text = "Party Up"
-
-[node name="ClassSwitchButton" type="Button" parent="Panel/VBox"]
-layout_mode = 2
-focus_mode = 0
-text = "Switch Class (Knight -> Wizard)"
-
-[node name="DevRow1" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="BotToggleButton" type="Button" parent="Panel/VBox/DevRow1"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
+[node name="MenuHintLabel" type="Label" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -196.0
+offset_top = 10.0
+offset_right = -12.0
+offset_bottom = 30.0
+grow_horizontal = 0
+mouse_filter = 2
 theme_override_font_sizes/font_size = 11
-text = "Auto-Pilot: OFF"
-
-[node name="GodModeButton" type="Button" parent="Panel/VBox/DevRow1"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "God Mode: OFF"
-
-[node name="DevRow2" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ClearLockoutButton" type="Button" parent="Panel/VBox/DevRow2"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "Clear Lockout"
-
-[node name="DamageBossButton" type="Button" parent="Panel/VBox/DevRow2"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "Dmg Boss 50%"
-
-[node name="DevRow3" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="TpFloor2Button" type="Button" parent="Panel/VBox/DevRow3"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "TP Floor 2 (Lv4)"
-
-[node name="AudioMuteButton" type="Button" parent="Panel/VBox/DevRow3"]
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 11
-text = "Audio: ON"
+modulate = Color(0.78, 0.84, 0.92, 0.65)
+text = "[Esc] Menu  |  [F3] Telemetry"
+horizontal_alignment = 2
 
 [node name="NoticeLabel" type="Label" parent="."]
 visible = false
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -280.0
-offset_top = 16.0
-offset_right = 280.0
-offset_bottom = 44.0
+offset_left = -300.0
+offset_top = 14.0
+offset_right = 300.0
+offset_bottom = 42.0
 grow_horizontal = 2
+mouse_filter = 2
 theme_override_font_sizes/font_size = 15
 text = "Notice"
 horizontal_alignment = 1

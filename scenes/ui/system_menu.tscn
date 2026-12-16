@@ -1,0 +1,277 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/system_menu.gd" id="1_sys"]
+
+[node name="SystemMenu" type="CanvasLayer"]
+layer = 20
+script = ExtResource("1_sys")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.04, 0.06, 0.52)
+
+[node name="Center" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(476, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TitleLabel" type="Label" parent="Center/Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "System Menu (Esc)"
+horizontal_alignment = 1
+
+[node name="Tabs" type="TabContainer" parent="Center/Panel/VBox"]
+custom_minimum_size = Vector2(0, 230)
+layout_mode = 2
+current_tab = 0
+
+[node name="Audio" type="VBoxContainer" parent="Center/Panel/VBox/Tabs"]
+layout_mode = 2
+theme_override_constants/separation = 10
+metadata/_tab_index = 0
+
+[node name="BotAudioNote" type="Label" parent="Center/Panel/VBox/Tabs/Audio"]
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(1, 0.82, 0.36, 1)
+text = "--bot instance force-muted (saved user://client_settings.cfg untouched)"
+horizontal_alignment = 1
+
+[node name="MasterRow" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/Audio"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Panel/VBox/Tabs/Audio/MasterRow"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Master Volume"
+
+[node name="MasterSlider" type="HSlider" parent="Center/Panel/VBox/Tabs/Audio/MasterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 100.0
+step = 1.0
+value = 85.0
+
+[node name="MasterPct" type="Label" parent="Center/Panel/VBox/Tabs/Audio/MasterRow"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "85%"
+horizontal_alignment = 2
+
+[node name="MasterMute" type="CheckBox" parent="Center/Panel/VBox/Tabs/Audio/MasterRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Mute"
+
+[node name="SfxRow" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/Audio"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Panel/VBox/Tabs/Audio/SfxRow"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Sound Effects"
+
+[node name="SfxSlider" type="HSlider" parent="Center/Panel/VBox/Tabs/Audio/SfxRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 100.0
+step = 1.0
+value = 85.0
+
+[node name="SfxPct" type="Label" parent="Center/Panel/VBox/Tabs/Audio/SfxRow"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "85%"
+horizontal_alignment = 2
+
+[node name="SfxMute" type="CheckBox" parent="Center/Panel/VBox/Tabs/Audio/SfxRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Mute"
+
+[node name="MoveRow" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/Audio"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Panel/VBox/Tabs/Audio/MoveRow"]
+custom_minimum_size = Vector2(142, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Footsteps & Move"
+
+[node name="MoveSlider" type="HSlider" parent="Center/Panel/VBox/Tabs/Audio/MoveRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 100.0
+step = 1.0
+value = 100.0
+
+[node name="MovePct" type="Label" parent="Center/Panel/VBox/Tabs/Audio/MoveRow"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "100%"
+horizontal_alignment = 2
+
+[node name="MoveMute" type="CheckBox" parent="Center/Panel/VBox/Tabs/Audio/MoveRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Mute"
+
+[node name="AmbRow" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/Audio"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Center/Panel/VBox/Tabs/Audio/AmbRow"]
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Cavern Ambience"
+
+[node name="AmbSlider" type="HSlider" parent="Center/Panel/VBox/Tabs/Audio/AmbRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+focus_mode = 0
+max_value = 100.0
+step = 1.0
+value = 65.0
+
+[node name="AmbPct" type="Label" parent="Center/Panel/VBox/Tabs/Audio/AmbRow"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "65%"
+horizontal_alignment = 2
+
+[node name="AmbMute" type="CheckBox" parent="Center/Panel/VBox/Tabs/Audio/AmbRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Mute"
+
+[node name="SavedNote" type="Label" parent="Center/Panel/VBox/Tabs/Audio"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.66, 0.72, 0.82, 1)
+text = "Settings save automatically to user://client_settings.cfg"
+horizontal_alignment = 1
+
+[node name="DevTools" type="VBoxContainer" parent="Center/Panel/VBox/Tabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 6
+metadata/_tab_index = 1
+
+[node name="StatusLabel" type="Label" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.75, 0.88, 0.96, 1)
+text = "P- | floor_01::hub | Lv 1 | Solo"
+horizontal_alignment = 1
+
+[node name="Row1" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LevelUpButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row1"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Level +1"
+
+[node name="PartyToggleButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row1"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Party Up"
+
+[node name="ClassSwitchButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+focus_mode = 0
+text = "Switch Class (Knight -> Wizard)"
+
+[node name="Row2" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BotToggleButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row2"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Auto-Pilot: OFF"
+
+[node name="GodModeButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row2"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "God Mode: OFF"
+
+[node name="Row3" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ClearLockoutButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row3"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Clear Lockout"
+
+[node name="DamageBossButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row3"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Dmg Boss 50%"
+
+[node name="Row4" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TpFloor2Button" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "TP Floor 2 (Lv4)"
+
+[node name="TelemetryButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Telemetry (F3): OFF"
+
+[node name="ResumeButton" type="Button" parent="Center/Panel/VBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Resume Game (Esc)"

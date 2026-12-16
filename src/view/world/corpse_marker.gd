@@ -10,13 +10,19 @@ var _in_range: bool = false
 
 
 func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		visible = false
+		return
 	z_index = 5
+	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
+	material = unshaded
 
 	var base_rect: ColorRect = ColorRect.new()
 	base_rect.size = Vector2(28.0, 12.0)
 	base_rect.position = Vector2(-14.0, -12.0)
 	base_rect.color = Color(0.72, 0.92, 1.0, 0.75)
 	base_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	base_rect.material = unshaded
 	add_child(base_rect)
 
 	var cross_rect: ColorRect = ColorRect.new()
@@ -24,6 +30,7 @@ func _ready() -> void:
 	cross_rect.position = Vector2(-3.0, -30.0)
 	cross_rect.color = Color(0.86, 0.96, 1.0, 0.85)
 	cross_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cross_rect.material = unshaded
 	add_child(cross_rect)
 
 	var title_lbl: Label = Label.new()
@@ -33,6 +40,7 @@ func _ready() -> void:
 	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_lbl.add_theme_font_size_override(&"font_size", 11)
 	title_lbl.modulate = Color(0.68, 0.94, 1.0, 0.95)
+	title_lbl.material = unshaded
 	add_child(title_lbl)
 
 	_prompt_label = Label.new()
@@ -42,6 +50,7 @@ func _ready() -> void:
 	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.add_theme_font_size_override(&"font_size", 12)
 	_prompt_label.modulate = Color(0.42, 0.98, 0.72, 1.0)
+	_prompt_label.material = unshaded
 	_prompt_label.visible = false
 	add_child(_prompt_label)
 
