@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "bandit_shadow_lunge"
+display_name = "Shadow Lunge"
+key_hint = "2"
+slot_index = 3
+delivery_type = 2
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 5.0
+windup_duration = 0.0
+active_duration = 0.16
+recovery_duration = 0.14
+grants_bump_immunity = true
+bump_immunity_linger_sec = 0.22
+is_heavy_hit = true
+base_damage = 28.0
+knockback = Vector2(280, -110)
+stagger_duration = 0.3
+bleed_bonus_pct = 0.4
+hitbox_size = Vector2(66, 40)
+hitbox_offset = Vector2(34, -22)
+dash_impulse = Vector2(470, -40)
+tint_color = Color(0.72, 0.42, 0.98, 0.92)

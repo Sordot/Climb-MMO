@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "mystic_dark_frailty"
+class_id = "mystic"
+tree_index = 2
+tree_name = "Hexweaver"
+display_name = "Withering Hex"
+description = "+20% Curse of Frailty impact & DoT damage per rank."
+max_rank = 2
+target_skill_id = "mystic_curse_frailty"
+damage_pct_per_rank = 0.2

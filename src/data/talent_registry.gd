@@ -12,6 +12,15 @@ const TALENT_PATHS: Array[String] = [
 	"res://data/talents/monk_disciplined_strikes.tres",
 	"res://data/talents/monk_aegis_mastery.tres",
 	"res://data/talents/monk_soothing_flow.tres",
+	"res://data/talents/bandit_backstab_edge.tres",
+	"res://data/talents/bandit_deep_wounds.tres",
+	"res://data/talents/bandit_shadow_tempo.tres",
+	"res://data/talents/trapper_steady_aim.tres",
+	"res://data/talents/trapper_steel_jaws.tres",
+	"res://data/talents/trapper_quick_vault.tres",
+	"res://data/talents/mystic_spirit_flow.tres",
+	"res://data/talents/mystic_lingering_rejuv.tres",
+	"res://data/talents/mystic_dark_frailty.tres",
 ]
 
 static var _cache: Dictionary = {}

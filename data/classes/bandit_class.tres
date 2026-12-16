@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
+[ext_resource type="Resource" path="res://data/configs/bandit_movement_config.tres" id="3_move"]
+[ext_resource type="Resource" path="res://data/skills/bandit_twin_daggers.tres" id="4_daggers"]
+[ext_resource type="Resource" path="res://data/skills/bandit_vanish.tres" id="5_vanish"]
+[ext_resource type="Resource" path="res://data/skills/bandit_serrated_cut.tres" id="6_bleed"]
+[ext_resource type="Resource" path="res://data/skills/bandit_shadow_lunge.tres" id="7_lunge"]
+
+[resource]
+script = ExtResource("1_class")
+class_id = "bandit"
+display_name = "Bandit"
+uses_mana = false
+threat_multiplier = 0.9
+base_max_hp = 118.0
+hp_per_level = 13.0
+base_max_mana = 0.0
+mana_per_level = 0.0
+combat_timeout_sec = 5.0
+ooc_hp_regen_per_sec = 16.0
+ooc_mana_regen_per_sec = 0.0
+in_combat_mana_regen_per_sec = 0.0
+movement_config = ExtResource("3_move")
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_daggers"), ExtResource("5_vanish"), ExtResource("6_bleed"), ExtResource("7_lunge")])
+accent_color = Color(0.76, 0.42, 0.96, 1)

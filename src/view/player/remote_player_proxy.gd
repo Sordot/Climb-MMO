@@ -13,6 +13,7 @@ var in_combat: bool = false
 var _snapshots: Array[Dictionary] = []
 var _is_party_member: bool = false
 var _is_ghost: bool = false
+var _is_stealthed: bool = false
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
@@ -57,8 +58,9 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 	while _snapshots.size() > MAX_SNAPSHOT_BUFFER:
 		_snapshots.remove_at(0)
 
-	if _is_ghost != snap.is_ghost:
+	if _is_ghost != snap.is_ghost or _is_stealthed != snap.is_stealthed:
 		_is_ghost = snap.is_ghost
+		_is_stealthed = snap.is_stealthed
 		_refresh_label()
 
 	if _visuals != null:
@@ -74,6 +76,7 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		)
 		_visuals.set_shield_visual(snap.shield_hp > 0.0)
 		_visuals.set_chi_visual(snap.chi_empowered)
+		_visuals.set_stealth_visual(snap.is_stealthed, _is_party_member)
 		_visuals.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
 
 
@@ -118,10 +121,16 @@ func _process(_delta: float) -> void:
 func _refresh_label() -> void:
 	if _name_label == null:
 		return
+	if _is_stealthed and not _is_party_member:
+		_name_label.visible = false
+		return
+	_name_label.visible = true
 	var prefix: String = "[Party] " if _is_party_member else ""
-	var ghost_tag: String = " [GHOST]" if _is_ghost else ""
+	var ghost_tag: String = " [GHOST]" if _is_ghost else (" [STEALTH]" if _is_stealthed else "")
 	_name_label.text = "%sP%d%s" % [prefix, peer_id, ghost_tag]
 	if _is_ghost:
 		_name_label.modulate = Color(0.62, 0.94, 1.0, 0.85)
+	elif _is_stealthed:
+		_name_label.modulate = Color(0.72, 0.62, 1.0, 0.72)
 	else:
 		_name_label.modulate = Color(0.45, 0.96, 0.62, 1.0) if _is_party_member else Color(0.85, 0.88, 0.95, 0.9)

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
@@ -7,12 +7,14 @@
 [ext_resource type="Resource" path="res://data/skills/knight_block.tres" id="5_block"]
 [ext_resource type="Resource" path="res://data/skills/knight_shield_bash.tres" id="6_bash"]
 [ext_resource type="Resource" path="res://data/skills/knight_lunge.tres" id="7_lunge"]
+[ext_resource type="Resource" path="res://data/skills/knight_challenging_shout.tres" id="8_taunt"]
 
 [resource]
 script = ExtResource("1_class")
 class_id = "knight"
 display_name = "Knight"
 uses_mana = false
+threat_multiplier = 1.6
 base_max_hp = 140.0
 hp_per_level = 16.0
 base_max_mana = 0.0
@@ -22,5 +24,5 @@ ooc_hp_regen_per_sec = 16.0
 ooc_mana_regen_per_sec = 0.0
 in_combat_mana_regen_per_sec = 0.0
 movement_config = ExtResource("3_move")
-skills = Array[ExtResource("2_skill_script")]([ExtResource("4_slash"), ExtResource("5_block"), ExtResource("6_bash"), ExtResource("7_lunge")])
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_slash"), ExtResource("5_block"), ExtResource("6_bash"), ExtResource("7_lunge"), ExtResource("8_taunt")])
 accent_color = Color(0.88, 0.74, 0.34, 1)

@@ -54,6 +54,8 @@ static func sample_local(
 			frame.skill_slot_pressed = 2
 		elif Input.is_action_just_pressed(&"skill_2"):
 			frame.skill_slot_pressed = 3
+		elif Input.is_action_just_pressed(&"skill_3"):
+			frame.skill_slot_pressed = 4
 	return frame
 
 

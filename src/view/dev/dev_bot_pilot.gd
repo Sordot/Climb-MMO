@@ -109,8 +109,84 @@ func generate_frame(
 			move_target_pos = nearest_ally.global_position
 			has_move_target = true
 
+	elif class_id == "bandit":
+		if nearest_enemy != null:
+			var enemy_pos: Vector2 = nearest_enemy.get_world_position()
+			var dist_e: float = my_pos.distance_to(enemy_pos)
+			frame.aim_dir = _dir_to(my_center, enemy_pos + Vector2(0.0, -24.0), local_player.facing)
+			if dist_e > 48.0:
+				move_target_pos = enemy_pos
+				has_move_target = true
+
+			var my_hp_ratio: float = local_snap.hp / maxf(1.0, local_snap.max_hp)
+			if not local_snap.is_stealthed and (my_hp_ratio < 0.6 or dist_e > 140.0) and _can_use_skill(local_snap, 1, 0.0):
+				frame.skill_slot_pressed = 1 # Vanish
+			elif dist_e <= 125.0 and (nearest_enemy.has_bleed() or dist_e > 66.0) and _can_use_skill(local_snap, 3, 0.0):
+				frame.skill_slot_pressed = 3 # Shadow Lunge
+			elif dist_e <= 62.0 and not nearest_enemy.has_bleed() and _can_use_skill(local_snap, 2, 0.0):
+				frame.skill_slot_pressed = 2 # Serrated Cut
+			elif dist_e <= 60.0 and _can_use_skill(local_snap, 0, 0.0):
+				frame.skill_slot_pressed = 0 # Twin Daggers
+		elif nearest_ally != null and my_pos.distance_to(nearest_ally.global_position) > FOLLOW_STOP_DIST_PX:
+			move_target_pos = nearest_ally.global_position
+			has_move_target = true
+
+	elif class_id == "trapper":
+		if nearest_enemy != null:
+			var enemy_pos: Vector2 = nearest_enemy.get_world_position()
+			var enemy_center: Vector2 = enemy_pos + Vector2(0.0, -24.0)
+			frame.aim_dir = _dir_to(my_center, enemy_center, local_player.facing)
+			var dx: float = enemy_pos.x - my_pos.x
+			var abs_dx: float = absf(dx)
+
+			if abs_dx < 75.0 and _can_use_skill(local_snap, 1, 0.0):
+				frame.skill_slot_pressed = 1 # Disengage Vault
+			elif local_player.is_on_floor() and abs_dx <= 210.0 and _can_use_skill(local_snap, 2, 0.0):
+				frame.skill_slot_pressed = 2 # Bear Trap
+			elif local_player.is_on_floor() and abs_dx <= 220.0 and _can_use_skill(local_snap, 3, 0.0):
+				frame.skill_slot_pressed = 3 # Caltrops
+			elif abs_dx <= 450.0 and _can_use_skill(local_snap, 0, 0.0):
+				frame.skill_slot_pressed = 0 # Hunting Shot
+
+			if abs_dx < WIZARD_IDEAL_MIN_PX:
+				frame.move_axis = -signf(dx) if abs_dx > 4.0 else -float(local_player.facing)
+			elif abs_dx > WIZARD_IDEAL_MAX_PX:
+				move_target_pos = enemy_pos
+				has_move_target = true
+		elif nearest_ally != null and my_pos.distance_to(nearest_ally.global_position) > FOLLOW_STOP_DIST_PX + 20.0:
+			move_target_pos = nearest_ally.global_position
+			has_move_target = true
+
+	elif class_id == "mystic":
+		var ally_or_self_combat: bool = any_party_in_combat or local_snap.in_combat
+		if (lowest_hp_ratio < 0.85 or ally_or_self_combat) and _can_use_skill(local_snap, 1, 16.0):
+			frame.skill_slot_pressed = 1 # Rejuvenation HoT
+		elif nearest_enemy != null:
+			var enemy_pos: Vector2 = nearest_enemy.get_world_position()
+			var enemy_center: Vector2 = enemy_pos + Vector2(0.0, -24.0)
+			frame.aim_dir = _dir_to(my_center, enemy_center, local_player.facing)
+			var dx: float = enemy_pos.x - my_pos.x
+			var abs_dx: float = absf(dx)
+
+			if abs_dx <= 440.0:
+				if not nearest_enemy.has_status("curse_frailty") and _can_use_skill(local_snap, 2, 18.0):
+					frame.skill_slot_pressed = 2 # Curse of Frailty
+				elif _can_use_skill(local_snap, 3, 22.0):
+					frame.skill_slot_pressed = 3 # Soul Siphon
+				elif _can_use_skill(local_snap, 0, 6.0):
+					frame.skill_slot_pressed = 0 # Spirit Bolt
+
+			if abs_dx < WIZARD_IDEAL_MIN_PX:
+				frame.move_axis = -signf(dx) if abs_dx > 4.0 else -float(local_player.facing)
+			elif abs_dx > WIZARD_IDEAL_MAX_PX:
+				move_target_pos = enemy_pos
+				has_move_target = true
+		elif nearest_ally != null and my_pos.distance_to(nearest_ally.global_position) > FOLLOW_STOP_DIST_PX + 20.0:
+			move_target_pos = nearest_ally.global_position
+			has_move_target = true
+
 	else:
-		# Knight (default melee vanguard)
+		# Knight (default melee vanguard — uses 3 Challenging Shout when an ally pulls aggro!)
 		if nearest_enemy != null:
 			var enemy_pos: Vector2 = nearest_enemy.get_world_position()
 			var dist_e: float = my_pos.distance_to(enemy_pos)
@@ -119,8 +195,15 @@ func generate_frame(
 				move_target_pos = enemy_pos
 				has_move_target = true
 
+			var ally_has_aggro: bool = (
+				nearest_enemy.target_peer_id > 0
+				and nearest_enemy.target_peer_id != local_snap.peer_id
+				and nearest_enemy.taunt_remaining <= 0.1
+			)
 			var enemy_winding_up: bool = nearest_enemy.ai_state == EnemyController.AIState.WINDUP
-			if enemy_winding_up and dist_e <= 240.0 and _can_use_skill(local_snap, 1, 0.0):
+			if ally_has_aggro and dist_e <= 250.0 and _can_use_skill(local_snap, 4, 0.0):
+				frame.skill_slot_pressed = 4 # Challenging Shout (Taunt)
+			elif enemy_winding_up and dist_e <= 240.0 and _can_use_skill(local_snap, 1, 0.0):
 				frame.skill_slot_pressed = 1 # Shield Block
 			elif dist_e <= 58.0 and _can_use_skill(local_snap, 2, 0.0):
 				frame.skill_slot_pressed = 2 # Shield Bash

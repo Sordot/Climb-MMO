@@ -54,7 +54,10 @@ var _remote_proxies: Dictionary = {}
 var _enemy_proxies: Dictionary = {}
 ## proj_uid -> ProjectileProxy
 var _projectile_proxies: Dictionary = {}
+## trap_uid -> TrapProxy
+var _trap_proxies: Dictionary = {}
 var _party_member_ids: Array[int] = []
+var _pending_movement_config: MovementConfig = null
 
 var _next_input_seq: int = 1
 var _last_displacement_epoch: int = -1
@@ -79,6 +82,7 @@ func clear_world() -> void:
 	_remote_proxies.clear()
 	_enemy_proxies.clear()
 	_projectile_proxies.clear()
+	_trap_proxies.clear()
 	_local_player = null
 	_camera = null
 	_vfx_layer = null
@@ -118,6 +122,8 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int) -> voi
 	_current_floor.get_entities_container().add_child(_local_player)
 	_local_player.reset_for_zone_transfer(spawn_pos)
 	_local_player.is_ghost = _is_ghost
+	if _pending_movement_config != null:
+		_local_player.config = _pending_movement_config
 
 	_camera = FollowCamera.new()
 	_camera.name = "FollowCamera"
@@ -181,6 +187,12 @@ func on_phase_changed() -> void:
 			pproxy.queue_free()
 	_projectile_proxies.clear()
 
+	for trap_val: Variant in _trap_proxies.values():
+		var tproxy: TrapProxy = trap_val as TrapProxy
+		if is_instance_valid(tproxy):
+			tproxy.queue_free()
+	_trap_proxies.clear()
+
 
 func set_party_members(member_ids: Array[int]) -> void:
 	_party_member_ids = member_ids.duplicate()
@@ -199,6 +211,12 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 
 func set_audio_manager(manager: CombatAudioManager) -> void:
 	_audio_manager = manager
+
+
+func set_local_movement_config(cfg: MovementConfig) -> void:
+	_pending_movement_config = cfg
+	if is_instance_valid(_local_player) and cfg != null:
+		_local_player.config = cfg
 
 
 func set_bot_enabled(enabled: bool) -> void:
@@ -286,8 +304,9 @@ func sample_and_predict(delta: float) -> Array:
 		var local_class_id: String = _last_local_snap.class_id if _last_local_snap != null else "knight"
 
 		# Forgiving facing/aim: snap cursor when >= 6px offset; fall back to held move direction or facing.
+		var is_ranged_aim_class: bool = (local_class_id == "wizard" or local_class_id == "trapper" or local_class_id == "mystic")
 		var aim_dir: Vector2 = Vector2(float(_local_player.facing), 0.0)
-		if local_class_id == "wizard":
+		if is_ranged_aim_class:
 			if aim_vec.length_squared() >= 36.0:
 				aim_dir = aim_vec.normalized()
 			elif absf(move_input) > 0.1:
@@ -298,9 +317,9 @@ func sample_and_predict(delta: float) -> Array:
 			elif absf(move_input) > 0.1:
 				aim_dir = Vector2(signf(move_input), 0.0)
 
-		# Subtle client-only mouse-aim reticle for Wizard (disabled on headless or when UI panels open).
+		# Subtle client-only mouse-aim reticle for ranged classes (disabled on headless or when UI panels open).
 		if is_instance_valid(_vfx_layer):
-			var show_reticle: bool = (local_class_id == "wizard") and not _is_ghost and not _ui_panel_blocks_skills
+			var show_reticle: bool = is_ranged_aim_class and not _is_ghost and not _ui_panel_blocks_skills
 			_vfx_layer.set_aim_reticle(show_reticle, mouse_world)
 
 		# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
@@ -313,8 +332,8 @@ func sample_and_predict(delta: float) -> Array:
 		# Clear stale buffered attacks immediately on Dodge Roll, Ghost state, or defensive RMB cancel.
 		if _is_ghost or _ui_panel_blocks_skills or frame.dodge_just_pressed:
 			_clear_skill_buffer()
-		elif frame.skill_slot_pressed == 1 and (local_class_id == "knight" or local_class_id == "wizard"):
-			# Defensive RMB (Shield Block / Arcane Blink) cancels any buffered offensive press immediately.
+		elif frame.skill_slot_pressed == 1 and (local_class_id == "knight" or local_class_id == "wizard" or local_class_id == "bandit" or local_class_id == "trapper"):
+			# Defensive RMB (Block / Blink / Vanish / Disengage Vault) cancels any buffered offensive press immediately.
 			_clear_skill_buffer()
 		elif frame.skill_slot_pressed >= 0:
 			if _is_local_skill_ready(frame.skill_slot_pressed):
@@ -370,7 +389,8 @@ func apply_world_snapshot(
 	player_packets: Array,
 	enemy_packets: Array,
 	proj_packets: Array,
-	fixed_delta: float
+	fixed_delta: float,
+	trap_packets: Array = []
 ) -> Dictionary:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
 		return {"local_player": null, "boss": null}
@@ -401,6 +421,7 @@ func apply_world_snapshot(
 
 	var boss_snap: EnemySnapshot = _sync_enemies(enemy_packets)
 	_sync_projectiles(proj_packets)
+	_sync_traps(trap_packets)
 	return {"local_player": local_snap, "boss": boss_snap}
 
 
@@ -475,7 +496,7 @@ func play_combat_events(events: Array) -> void:
 			if _audio_manager != null and not sfx_id.is_empty():
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local_def, 1.5 if is_heavy else 0.0)
 
-		elif kind == "block_start" or kind == "aoe_ring" or kind == "blink_flash":
+		elif kind == "block_start" or kind == "aoe_ring" or kind == "blink_flash" or kind == "tether":
 			var actor_peer: int = int(ev[6]) if ev.size() >= 7 else 0
 			var sfx_id: String = str(ev[7]) if ev.size() >= 8 else ""
 			if _audio_manager != null and not sfx_id.is_empty():
@@ -548,6 +569,7 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		pvis.set_ghost_visual(snap.is_ghost)
 		pvis.set_shield_visual(snap.shield_hp > 0.0)
 		pvis.set_chi_visual(snap.chi_empowered)
+		pvis.set_stealth_visual(snap.is_stealthed, true)
 		pvis.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
 		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
@@ -625,7 +647,7 @@ func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 		proxy.name = "EnemyProxy_%d" % snap.mob_uid
 		_current_floor.get_entities_container().add_child(proxy)
 		proxy.windup_started.connect(_on_enemy_windup_started)
-		proxy.configure(snap)
+		proxy.configure(snap, _local_peer_id)
 		_enemy_proxies[snap.mob_uid] = proxy
 
 	var dead_mobs: Array[int] = []
@@ -667,6 +689,36 @@ func _sync_projectiles(proj_packets: Array) -> void:
 	for uid: int in gone_projs:
 		var proxy: ProjectileProxy = _projectile_proxies[uid] as ProjectileProxy
 		_projectile_proxies.erase(uid)
+		if is_instance_valid(proxy):
+			proxy.queue_free()
+
+
+func _sync_traps(trap_packets: Array) -> void:
+	var seen_traps: Dictionary = {}
+	for pkt_val: Variant in trap_packets:
+		var snap: TrapSnapshot = TrapSnapshot.from_packet(pkt_val as Array)
+		if snap.trap_uid <= 0:
+			continue
+		seen_traps[snap.trap_uid] = true
+		if _trap_proxies.has(snap.trap_uid):
+			var existing: TrapProxy = _trap_proxies[snap.trap_uid] as TrapProxy
+			if is_instance_valid(existing):
+				existing.apply_snapshot(snap)
+				continue
+		var proxy: TrapProxy = TrapProxy.new()
+		proxy.name = "TrapProxy_%d" % snap.trap_uid
+		_current_floor.get_entities_container().add_child(proxy)
+		proxy.configure(snap)
+		_trap_proxies[snap.trap_uid] = proxy
+
+	var gone_traps: Array[int] = []
+	for uid_val: Variant in _trap_proxies.keys():
+		var uid: int = int(uid_val)
+		if not seen_traps.has(uid):
+			gone_traps.append(uid)
+	for uid: int in gone_traps:
+		var proxy: TrapProxy = _trap_proxies[uid] as TrapProxy
+		_trap_proxies.erase(uid)
 		if is_instance_valid(proxy):
 			proxy.queue_free()
 

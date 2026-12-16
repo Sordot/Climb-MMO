@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "mystic_spirit_bolt"
+display_name = "Spirit Bolt"
+key_hint = "LMB"
+slot_index = 0
+delivery_type = 3
+aim_mode = 1
+can_use_midair = true
+mana_cost = 6.0
+cooldown = 0.48
+windup_duration = 0.0
+active_duration = 0.1
+base_damage = 22.0
+knockback = Vector2(0, 0)
+knockback_hitstun_sec = 0.0
+stagger_duration = 0.0
+projectile_speed = 520.0
+projectile_range = 460.0
+projectile_radius = 7.0
+tint_color = Color(0.62, 0.88, 0.92, 1)
+sfx_override = "arcane_zap"

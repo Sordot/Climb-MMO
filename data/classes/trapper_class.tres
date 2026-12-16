@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
+[ext_resource type="Resource" path="res://data/configs/human_movement_config.tres" id="3_move"]
+[ext_resource type="Resource" path="res://data/skills/trapper_hunting_shot.tres" id="4_shot"]
+[ext_resource type="Resource" path="res://data/skills/trapper_disengage_vault.tres" id="5_vault"]
+[ext_resource type="Resource" path="res://data/skills/trapper_bear_trap.tres" id="6_bear"]
+[ext_resource type="Resource" path="res://data/skills/trapper_caltrops.tres" id="7_caltrops"]
+
+[resource]
+script = ExtResource("1_class")
+class_id = "trapper"
+display_name = "Trapper"
+uses_mana = false
+threat_multiplier = 1.0
+base_max_hp = 122.0
+hp_per_level = 13.0
+base_max_mana = 0.0
+mana_per_level = 0.0
+combat_timeout_sec = 5.0
+ooc_hp_regen_per_sec = 16.0
+ooc_mana_regen_per_sec = 0.0
+in_combat_mana_regen_per_sec = 0.0
+movement_config = ExtResource("3_move")
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_shot"), ExtResource("5_vault"), ExtResource("6_bear"), ExtResource("7_caltrops")])
+accent_color = Color(0.68, 0.88, 0.42, 1)

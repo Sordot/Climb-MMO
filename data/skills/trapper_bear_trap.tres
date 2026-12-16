@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "trapper_bear_trap"
+display_name = "Bear Trap"
+key_hint = "1"
+slot_index = 2
+delivery_type = 11
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 6.0
+windup_duration = 0.0
+active_duration = 0.12
+is_heavy_hit = true
+base_damage = 34.0
+knockback = Vector2(0, 0)
+stagger_duration = 0.0
+applies_status_ids = Array[String](["root_bear_trap", "bleed_bear_trap"])
+trap_kind = "bear_trap"
+trap_arm_sec = 0.5
+trap_lifetime_sec = 20.0
+trap_radius = 22.0
+tint_color = Color(0.95, 0.58, 0.24, 1)
+sfx_override = "trap_place"

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "bandit_twin_daggers"
+display_name = "Twin Daggers"
+key_hint = "LMB"
+slot_index = 0
+delivery_type = 0
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 0.38
+windup_duration = 0.0
+active_duration = 0.12
+recovery_duration = 0.12
+base_damage = 19.0
+knockback = Vector2(140, -60)
+knockback_hitstun_sec = 0.16
+stagger_duration = 0.1
+backstab_bonus_pct = 0.45
+hitbox_size = Vector2(52, 26)
+hitbox_offset = Vector2(28, -22)
+tint_color = Color(0.86, 0.88, 0.96, 0.92)

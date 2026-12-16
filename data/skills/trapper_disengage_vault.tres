@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "trapper_disengage_vault"
+display_name = "Disengage Vault"
+key_hint = "RMB"
+slot_index = 1
+delivery_type = 10
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 4.2
+windup_duration = 0.0
+active_duration = 0.18
+can_cancel_recovery = true
+grants_bump_immunity = true
+bump_immunity_linger_sec = 0.2
+base_damage = 0.0
+dash_impulse = Vector2(340, -250)
+tint_color = Color(0.62, 0.92, 0.52, 0.95)
+sfx_override = "dodge_whoosh"

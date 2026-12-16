@@ -126,6 +126,8 @@ func remove_peer(peer_id: int) -> void:
 		if _instances.has(old_key):
 			var inst: ZoneInstance = _instances[old_key] as ZoneInstance
 			inst.peers.erase(peer_id)
+			if inst.combat_runtime != null:
+				inst.combat_runtime.remove_traps_for_peer(peer_id)
 			_cleanup_instance_if_empty(old_key)
 
 	if _peer_players.has(peer_id):
@@ -307,6 +309,8 @@ func transfer_peer_seamless(peer_id: int, target_layer_id: String) -> Dictionary
 	player.on_reparented_layer()
 
 	old_inst.peers.erase(peer_id)
+	if old_inst.combat_runtime != null:
+		old_inst.combat_runtime.remove_traps_for_peer(peer_id)
 	new_inst.peers.append(peer_id)
 
 	_peer_instance_key[peer_id] = new_inst.key
@@ -339,6 +343,8 @@ func transfer_peer_to_floor(
 	if _instances.has(old_key):
 		var old_inst: ZoneInstance = _instances[old_key] as ZoneInstance
 		old_inst.peers.erase(peer_id)
+		if old_inst.combat_runtime != null:
+			old_inst.combat_runtime.remove_traps_for_peer(peer_id)
 
 	var old_parent: Node = player.get_parent()
 	if old_parent != null:

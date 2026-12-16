@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "bandit_deep_wounds"
+class_id = "bandit"
+tree_index = 1
+tree_name = "Cutthroat"
+display_name = "Deep Wounds"
+description = "+20% Serrated Cut & Bleed damage per rank."
+max_rank = 2
+target_skill_id = "bandit_serrated_cut"
+damage_pct_per_rank = 0.2

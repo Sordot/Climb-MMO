@@ -15,11 +15,14 @@ const FOG_CHUNK_WIDTH: float = 128.0
 const FOG_CHUNK_HEIGHT: float = 96.0
 const PARTY_PIN_SYNC_INTERVAL: float = 0.25
 
-const CLASS_CYCLE: Array[String] = ["knight", "wizard", "monk"]
+const CLASS_CYCLE: Array[String] = ["knight", "wizard", "monk", "bandit", "trapper", "mystic"]
 const CLASS_CONFIG_PATHS: Array[String] = [
 	"res://data/classes/knight_class.tres",
 	"res://data/classes/wizard_class.tres",
 	"res://data/classes/monk_class.tres",
+	"res://data/classes/bandit_class.tres",
+	"res://data/classes/trapper_class.tres",
+	"res://data/classes/mystic_class.tres",
 ]
 
 signal server_started(port: int)
@@ -318,7 +321,7 @@ func _server_physics_tick(delta: float) -> void:
 				players_in_inst[peer_id] = p
 				combat_in_inst[peer_id] = cs
 
-		var defeated_here: Array[int] = inst.combat_runtime.step_runtime(delta, players_in_inst, combat_in_inst)
+		var defeated_here: Array[int] = inst.combat_runtime.step_runtime(delta, players_in_inst, combat_in_inst, _party_service)
 		for dead_id: int in defeated_here:
 			if not all_defeated.has(dead_id):
 				all_defeated.append(dead_id)
@@ -614,6 +617,13 @@ func _handle_server_skill_trigger(
 ) -> void:
 	if inst.combat_runtime == null:
 		return
+	# Guardrail: Validate Trap ground-snap BEFORE consuming cooldown; reject cleanly if no surface is below.
+	if cstate.class_config != null:
+		var preview_skill: SkillConfig = cstate.class_config.get_skill_in_slot(frame.skill_slot_pressed)
+		if preview_skill != null and preview_skill.delivery_type == SkillConfig.DeliveryType.PLACE_TRAP:
+			if inst.combat_runtime.find_trap_ground_pos(player.global_position) == null:
+				_rpc_server_notice.rpc_id(peer_id, "No solid surface below to place %s!" % preview_skill.display_name, true)
+				return
 	var trigger_res: Dictionary = cstate.try_trigger_skill(frame.skill_slot_pressed, frame.aim_dir, player)
 	var status: String = str(trigger_res.get("status", ""))
 	if status == "execute":
@@ -744,6 +754,7 @@ func _broadcast_zone_snapshots() -> void:
 
 		var enemy_packets: Array = inst.combat_runtime.export_enemy_packets() if inst.combat_runtime != null else []
 		var proj_packets: Array = inst.combat_runtime.export_projectile_packets() if inst.combat_runtime != null else []
+		var trap_packets: Array = inst.combat_runtime.export_trap_packets() if inst.combat_runtime != null else []
 		var dungeon_flags: int = 0
 		if inst.combat_runtime != null:
 			if inst.combat_runtime.arena_sealed:
@@ -752,7 +763,7 @@ func _broadcast_zone_snapshots() -> void:
 				dungeon_flags |= 1 << 1
 
 		for recipient_id: int in inst.peers:
-			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets, dungeon_flags)
+			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets, dungeon_flags, trap_packets)
 
 
 func _client_physics_tick(delta: float) -> void:
@@ -1562,6 +1573,9 @@ func _rpc_enter_zone(
 	_client_world.load_floor(floor_id, spawn_pos, _local_peer_id)
 	_client_world.set_party_members(_local_party_members)
 	_client_world.set_bot_enabled(_bot_enabled)
+	var enter_cls: ClassConfig = get_class_config(_local_class_id)
+	if enter_cls != null and enter_cls.movement_config != null:
+		_client_world.set_local_movement_config(enter_cls.movement_config)
 	vendor_closed.emit()
 
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
@@ -1592,7 +1606,8 @@ func _rpc_receive_snapshot(
 	player_packets: Array,
 	enemy_packets: Array,
 	proj_packets: Array,
-	dungeon_flags: int = 0
+	dungeon_flags: int = 0,
+	trap_packets: Array = []
 ) -> void:
 	if not is_client_mode or _client_world == null:
 		return
@@ -1609,7 +1624,8 @@ func _rpc_receive_snapshot(
 		player_packets,
 		enemy_packets,
 		proj_packets,
-		fixed_delta
+		fixed_delta,
+		trap_packets
 	)
 	var local_snap: PlayerSnapshot = snap_result.get("local_player", null) as PlayerSnapshot
 	var boss_snap: EnemySnapshot = snap_result.get("boss", null) as EnemySnapshot
@@ -1644,6 +1660,9 @@ func _rpc_sync_player_meta(level: int, class_id: String) -> void:
 		return
 	_local_level = level
 	_local_class_id = class_id
+	var cls_cfg: ClassConfig = get_class_config(_local_class_id)
+	if _client_world != null and cls_cfg != null and cls_cfg.movement_config != null:
+		_client_world.set_local_movement_config(cls_cfg.movement_config)
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 	local_class_updated.emit(_local_class_id)
 

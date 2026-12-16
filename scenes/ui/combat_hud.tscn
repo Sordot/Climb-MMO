@@ -11,7 +11,7 @@ visible = false
 anchors_preset = 10
 anchor_right = 1.0
 offset_top = 48.0
-offset_bottom = 114.0
+offset_bottom = 140.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -60,12 +60,29 @@ modulate = Color(1, 0.42, 0.96, 1)
 text = "CAVERN TREMOR INCOMING!"
 horizontal_alignment = 1
 
+[node name="BossMetaRow" type="HBoxContainer" parent="TopCenterBoss/BossPanel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+mouse_filter = 2
+
+[node name="BossAggroLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossMetaRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.85, 0.9, 1, 1)
+text = "Aggro: None"
+
+[node name="BossStatusRow" type="HBoxContainer" parent="TopCenterBoss/BossPanel/VBox/BossMetaRow"]
+layout_mode = 2
+theme_override_constants/separation = 4
+mouse_filter = 2
+
 [node name="BottomCenter" type="CenterContainer" parent="."]
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -192.0
+offset_top = -216.0
 offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -79,6 +96,13 @@ mouse_filter = 2
 [node name="VBox" type="VBoxContainer" parent="BottomCenter/Panel"]
 layout_mode = 2
 theme_override_constants/separation = 4
+mouse_filter = 2
+
+[node name="PlayerStatusRow" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 5
+alignment = 1
 mouse_filter = 2
 
 [node name="HeaderLabel" type="Label" parent="BottomCenter/Panel/VBox"]
@@ -329,6 +353,46 @@ mouse_filter = 2
 color = Color(0.05, 0.06, 0.09, 0.72)
 
 [node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot3"]
+visible = false
+offset_right = 104.0
+offset_bottom = 54.0
+theme_override_font_sizes/font_size = 16
+text = "0.0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Slot4" type="Panel" parent="BottomCenter/Panel/VBox/Hotbar"]
+visible = false
+custom_minimum_size = Vector2(104, 54)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="KeyLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot4"]
+offset_left = 4.0
+offset_top = 2.0
+offset_right = 44.0
+offset_bottom = 18.0
+theme_override_font_sizes/font_size = 10
+text = "3"
+
+[node name="NameLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot4"]
+offset_left = 4.0
+offset_top = 16.0
+offset_right = 100.0
+offset_bottom = 52.0
+theme_override_font_sizes/font_size = 11
+text = "Skill 5"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="CooldownFill" type="ColorRect" parent="BottomCenter/Panel/VBox/Hotbar/Slot4"]
+visible = false
+offset_right = 104.0
+offset_bottom = 54.0
+mouse_filter = 2
+color = Color(0.05, 0.06, 0.09, 0.72)
+
+[node name="CooldownLabel" type="Label" parent="BottomCenter/Panel/VBox/Hotbar/Slot4"]
 visible = false
 offset_right = 104.0
 offset_bottom = 54.0

@@ -5,6 +5,8 @@ extends Resource
 @export var class_id: String = "knight"
 @export var display_name: String = "Knight"
 @export var uses_mana: bool = false
+## Baseline threat multiplier for damage dealt (e.g. Knight = 1.6x tank threat).
+@export var threat_multiplier: float = 1.0
 
 @export_group("Base Vitals & Scaling")
 @export var base_max_hp: float = 140.0

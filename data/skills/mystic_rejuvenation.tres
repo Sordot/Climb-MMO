@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "mystic_rejuvenation"
+display_name = "Rejuvenation"
+key_hint = "RMB"
+slot_index = 1
+delivery_type = 12
+aim_mode = 0
+can_use_midair = true
+mana_cost = 16.0
+cooldown = 3.0
+windup_duration = 0.0
+active_duration = 0.14
+base_damage = 0.0
+heal_amount = 12.0
+ally_range = 280.0
+applies_status_ids = Array[String](["hot_rejuvenation"])
+tint_color = Color(0.36, 0.96, 0.56, 0.95)
+sfx_override = "heal_chime"

@@ -32,6 +32,12 @@ var ai_state: AIState = AIState.IDLE_PATROL
 var target_peer_id: int = 0
 ## Cumulative damage dealt per peer_id since spawn/last Evade reset (for 15% tag credit).
 var damage_by_peer: Dictionary = {}
+## Authoritative threat table (peer_id -> threat value). Cleared on Evade/death/wipe; zeroed on Ghost/Stealth.
+var threat_by_peer: Dictionary = {}
+var taunt_target_peer_id: int = 0
+var taunt_timer: float = 0.0
+## Unified data-driven status effects (slows, bleeds, curses, roots).
+var status_effects: StatusEffectContainer = StatusEffectContainer.new()
 
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
@@ -40,8 +46,6 @@ var _drop_through_timer: float = 0.0
 var _patrol_dir: int = 1
 var _respawn_timer: float = 0.0
 
-var _slow_timer: float = 0.0
-var _slow_multiplier: float = 1.0
 var _knockback_timer: float = 0.0
 
 var _climbing_ladder: ClimbableLadder = null
@@ -95,7 +99,15 @@ func is_evading() -> bool:
 
 
 func is_slowed() -> bool:
-	return _slow_timer > 0.0
+	return status_effects.is_slowed()
+
+
+func is_rooted() -> bool:
+	return status_effects.is_rooted()
+
+
+func get_speed_multiplier() -> float:
+	return status_effects.get_move_speed_multiplier()
 
 
 func get_telegraph_progress() -> float:
@@ -107,6 +119,44 @@ func get_telegraph_progress() -> float:
 func get_world_aabb() -> Rect2:
 	var sz: Vector2 = config.collider_size if config != null else Vector2(32.0, 24.0)
 	return Rect2(global_position + Vector2(-sz.x * 0.5, -sz.y), sz)
+
+
+func add_threat(peer_id: int, amount: float) -> void:
+	if peer_id <= 0 or amount <= 0.0 or ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return
+	threat_by_peer[peer_id] = float(threat_by_peer.get(peer_id, 0.0)) + amount
+
+
+func clear_peer_threat(peer_id: int) -> void:
+	threat_by_peer.erase(peer_id)
+	if taunt_target_peer_id == peer_id:
+		taunt_target_peer_id = 0
+		taunt_timer = 0.0
+	if target_peer_id == peer_id:
+		target_peer_id = 0
+
+
+func apply_taunt(taunter_peer_id: int, duration_sec: float) -> bool:
+	if taunter_peer_id <= 0 or ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return false
+	var top_threat: float = 0.0
+	for val: Variant in threat_by_peer.values():
+		top_threat = maxf(top_threat, float(val))
+	var current_own: float = float(threat_by_peer.get(taunter_peer_id, 0.0))
+	threat_by_peer[taunter_peer_id] = maxf(maxf(current_own, top_threat * 1.15), 25.0)
+	taunt_target_peer_id = taunter_peer_id
+	taunt_timer = maxf(taunt_timer, duration_sec)
+	target_peer_id = taunter_peer_id
+	if ai_state == AIState.IDLE_PATROL:
+		_enter_chase()
+	return true
+
+
+func apply_status_effect(cfg: StatusEffectConfig, source_peer_id: int, power_mult: float = 1.0) -> void:
+	if cfg == null or ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return
+	var is_boss_mob: bool = config != null and config.is_boss
+	status_effects.apply_effect(cfg, source_peer_id, is_boss_mob, power_mult)
 
 
 func export_snapshot() -> EnemySnapshot:
@@ -123,6 +173,9 @@ func export_snapshot() -> EnemySnapshot:
 	snap.is_boss = config != null and config.is_boss
 	snap.boss_phase = 1
 	snap.telegraph_kind = 1 if (config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE) else 2
+	snap.target_peer_id = target_peer_id
+	snap.taunt_remaining = taunt_timer
+	snap.statuses = status_effects.export_packet()
 	return snap
 
 
@@ -134,29 +187,34 @@ func apply_hit(
 	slow_sec: float,
 	attacker_peer_id: int,
 	attacker_pos: Vector2,
-	hitstun_sec: float = 0.22
+	hitstun_sec: float = 0.22,
+	threat_mult: float = 1.0
 ) -> Dictionary:
 	if ai_state == AIState.DEAD:
 		return {"outcome": "dead", "damage": 0.0, "killed": false}
 	if ai_state == AIState.EVADE_RESET:
 		return {"outcome": "evade", "damage": 0.0, "killed": false}
 
-	var dmg: float = roundf(damage)
+	var vuln_mult: float = status_effects.get_damage_taken_multiplier()
+	var dmg: float = roundf(damage * vuln_mult)
 	var actual_dmg: float = minf(hp, dmg)
 	hp = maxf(0.0, hp - dmg)
 
 	if attacker_peer_id > 0:
 		damage_by_peer[attacker_peer_id] = float(damage_by_peer.get(attacker_peer_id, 0.0)) + actual_dmg
-		target_peer_id = attacker_peer_id
+		add_threat(attacker_peer_id, maxf(1.0, dmg) * maxf(0.1, threat_mult))
+		if target_peer_id == 0:
+			target_peer_id = attacker_peer_id
 		if ai_state == AIState.IDLE_PATROL:
 			_enter_chase()
 
 	if slow_sec > 0.0 and slow_mult < 1.0:
-		_slow_timer = maxf(_slow_timer, slow_sec)
-		_slow_multiplier = minf(_slow_multiplier, slow_mult)
+		var chill_cfg: StatusEffectConfig = StatusEffectRegistry.get_effect("frost_chill")
+		if chill_cfg != null:
+			apply_status_effect(chill_cfg, attacker_peer_id, 1.0)
 
 	var push_dir: float = 1.0 if global_position.x >= attacker_pos.x else -1.0
-	if knockback.length_squared() > 1.0:
+	if knockback.length_squared() > 1.0 and not status_effects.is_rooted():
 		velocity = Vector2(push_dir * absf(knockback.x), knockback.y)
 		_knockback_timer = maxf(_knockback_timer, hitstun_sec)
 
@@ -173,6 +231,23 @@ func apply_hit(
 		did_stagger = true
 
 	return {"outcome": "hit", "damage": dmg, "killed": false, "staggered": did_stagger}
+
+
+## Applies a ticking DoT hit (scales with Armor Shred, credits 15% damage_by_peer and threat_by_peer).
+func apply_dot_tick(raw_damage: float, source_peer_id: int, threat_mult: float = 1.0) -> Dictionary:
+	if ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET or raw_damage <= 0.0:
+		return {"outcome": "ignored", "damage": 0.0, "killed": false}
+	var vuln_mult: float = status_effects.get_damage_taken_multiplier()
+	var dmg: float = maxf(1.0, roundf(raw_damage * vuln_mult))
+	var actual_dmg: float = minf(hp, dmg)
+	hp = maxf(0.0, hp - dmg)
+	if source_peer_id > 0:
+		damage_by_peer[source_peer_id] = float(damage_by_peer.get(source_peer_id, 0.0)) + actual_dmg
+		add_threat(source_peer_id, dmg * maxf(0.1, threat_mult))
+	if hp <= 0.0:
+		_enter_dead()
+		return {"outcome": "hit", "damage": dmg, "killed": true}
+	return {"outcome": "hit", "damage": dmg, "killed": false}
 
 
 ## Applied when a Knight blocks this enemy's heavy charge/strike.
@@ -196,7 +271,8 @@ func apply_block_recoil(defender_pos: Vector2, min_x: float = -INF, max_x: float
 func step_ai(
 	delta: float,
 	players_by_peer: Dictionary,
-	ladders: Array[ClimbableLadder]
+	ladders: Array[ClimbableLadder],
+	combat_states_by_peer: Dictionary = {}
 ) -> Dictionary:
 	if config == null:
 		return {}
@@ -218,12 +294,13 @@ func step_ai(
 		_step_staggered(delta)
 		return {}
 
-	var target: PlayerController = _resolve_target(players_by_peer)
+	var target: PlayerController = _resolve_target(players_by_peer, combat_states_by_peer)
 
 	match ai_state:
 		AIState.IDLE_PATROL:
 			if target != null:
 				target_peer_id = target.peer_id
+				add_threat(target.peer_id, 5.0)
 				_enter_chase()
 			else:
 				_step_idle_patrol(delta)
@@ -231,7 +308,13 @@ func step_ai(
 
 		AIState.CHASE:
 			if target == null:
-				_enter_evade_reset()
+				# Guardrail: When Vanish / death empties threat_by_peer, transition cleanly out of CHASE without stalling.
+				if global_position.distance_to(home_position) <= config.patrol_radius + 32.0:
+					target_peer_id = 0
+					velocity.x = 0.0
+					ai_state = AIState.IDLE_PATROL
+				else:
+					_enter_evade_reset()
 				return {}
 			return _step_chase(delta, target, ladders)
 
@@ -255,10 +338,10 @@ func _tick_timers(delta: float) -> void:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	if _jump_cooldown > 0.0:
 		_jump_cooldown = maxf(0.0, _jump_cooldown - delta)
-	if _slow_timer > 0.0:
-		_slow_timer = maxf(0.0, _slow_timer - delta)
-		if _slow_timer <= 0.0:
-			_slow_multiplier = 1.0
+	if taunt_timer > 0.0:
+		taunt_timer = maxf(0.0, taunt_timer - delta)
+		if taunt_timer <= 0.0:
+			taunt_target_peer_id = 0
 	if _drop_through_timer > 0.0:
 		_drop_through_timer = maxf(0.0, _drop_through_timer - delta)
 		if _drop_through_timer <= 0.0 and _climbing_ladder == null and ai_state != AIState.EVADE_RESET:
@@ -267,24 +350,68 @@ func _tick_timers(delta: float) -> void:
 		_knockback_timer = maxf(0.0, _knockback_timer - delta)
 
 
-func _resolve_target(players_by_peer: Dictionary) -> PlayerController:
-	# Keep current aggro target if alive (non-ghost) and within leash range of camp.
-	if target_peer_id > 0 and players_by_peer.has(target_peer_id):
-		var existing: PlayerController = players_by_peer[target_peer_id] as PlayerController
-		if is_instance_valid(existing) and not existing.is_ghost:
-			if existing.global_position.distance_to(home_position) <= config.leash_range:
-				return existing
-			return null
+func _is_peer_eligible_target(peer_id: int, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> bool:
+	if peer_id <= 0 or not players_by_peer.has(peer_id):
+		return false
+	var p: PlayerController = players_by_peer[peer_id] as PlayerController
+	if not is_instance_valid(p) or p.is_ghost:
+		return false
+	var cs: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+	if cs != null and cs.is_stealthed():
+		return false
+	if p.global_position.distance_to(home_position) > config.leash_range:
+		return false
+	return true
 
+
+func _resolve_target(players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> PlayerController:
+	# 1. Zero threat for Ghosts, Stealthed peers, or disconnected peers.
+	var stale_peers: Array[int] = []
+	for pid_val: Variant in threat_by_peer.keys():
+		var pid: int = int(pid_val)
+		if not _is_peer_eligible_target(pid, players_by_peer, combat_states_by_peer):
+			stale_peers.append(pid)
+	for pid: int in stale_peers:
+		clear_peer_threat(pid)
+
+	# 2. Active Taunt override (if taunter is still alive/visible/in-leash).
+	if taunt_timer > 0.0 and _is_peer_eligible_target(taunt_target_peer_id, players_by_peer, combat_states_by_peer):
+		target_peer_id = taunt_target_peer_id
+		return players_by_peer[taunt_target_peer_id] as PlayerController
+
+	# 3. Threat-table selection with 110% pull threshold to prevent rapid ping-ponging.
+	if not threat_by_peer.is_empty():
+		var current_valid: bool = _is_peer_eligible_target(target_peer_id, players_by_peer, combat_states_by_peer) and threat_by_peer.has(target_peer_id)
+		var current_threat: float = float(threat_by_peer.get(target_peer_id, 0.0)) if current_valid else -1.0
+		var best_peer: int = target_peer_id if current_valid else 0
+		var best_threat: float = current_threat
+
+		for pid_val: Variant in threat_by_peer.keys():
+			var pid: int = int(pid_val)
+			var th: float = float(threat_by_peer[pid])
+			if not current_valid:
+				if th > best_threat:
+					best_threat = th
+					best_peer = pid
+			elif pid != target_peer_id and th >= current_threat * 1.10 and th > best_threat:
+				best_threat = th
+				best_peer = pid
+
+		if best_peer > 0 and players_by_peer.has(best_peer):
+			target_peer_id = best_peer
+			return players_by_peer[best_peer] as PlayerController
+
+	# 4. Proximity aggro fallback (ignores Ghosts & Stealthed players).
 	target_peer_id = 0
 	var closest: PlayerController = null
 	var closest_dist: float = config.aggro_range
-	for p_val: Variant in players_by_peer.values():
-		var p: PlayerController = p_val as PlayerController
-		if not is_instance_valid(p) or p.is_ghost:
+	for pid_val: Variant in players_by_peer.keys():
+		var pid: int = int(pid_val)
+		if not _is_peer_eligible_target(pid, players_by_peer, combat_states_by_peer):
 			continue
+		var p: PlayerController = players_by_peer[pid] as PlayerController
 		var d: float = global_position.distance_to(p.global_position)
-		if d <= closest_dist and p.global_position.distance_to(home_position) <= config.leash_range:
+		if d <= closest_dist:
 			closest_dist = d
 			closest = p
 	return closest
@@ -301,10 +428,12 @@ func _enter_chase() -> void:
 func _enter_evade_reset() -> void:
 	ai_state = AIState.EVADE_RESET
 	target_peer_id = 0
+	taunt_target_peer_id = 0
+	taunt_timer = 0.0
 	damage_by_peer.clear()
+	threat_by_peer.clear()
+	status_effects.clear()
 	hp = max_hp
-	_slow_timer = 0.0
-	_slow_multiplier = 1.0
 	_climbing_ladder = null
 	_unreachable_timer = 0.0
 	velocity = Vector2.ZERO
@@ -314,6 +443,10 @@ func _enter_evade_reset() -> void:
 func _enter_dead() -> void:
 	ai_state = AIState.DEAD
 	target_peer_id = 0
+	taunt_target_peer_id = 0
+	taunt_timer = 0.0
+	threat_by_peer.clear()
+	status_effects.clear()
 	hp = 0.0
 	_climbing_ladder = null
 	velocity = Vector2.ZERO
@@ -326,8 +459,10 @@ func _respawn_at_camp() -> void:
 	velocity = Vector2.ZERO
 	hp = max_hp
 	damage_by_peer.clear()
-	_slow_timer = 0.0
-	_slow_multiplier = 1.0
+	threat_by_peer.clear()
+	taunt_target_peer_id = 0
+	taunt_timer = 0.0
+	status_effects.clear()
 	_attack_cooldown = 0.5
 	_unreachable_timer = 0.0
 	_climbing_ladder = null
@@ -346,7 +481,7 @@ func _step_idle_patrol(delta: float) -> void:
 		_patrol_dir *= -1
 
 	facing = _patrol_dir
-	velocity.x = float(_patrol_dir) * config.patrol_speed * _slow_multiplier
+	velocity.x = float(_patrol_dir) * config.patrol_speed * get_speed_multiplier()
 	_apply_gravity(delta)
 	move_and_slide()
 
@@ -365,7 +500,7 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 	var to_target: Vector2 = target.global_position - global_position
 	var abs_dx: float = absf(to_target.x)
 	var dy: float = to_target.y # negative = target is above mob; positive = target is below
-	var speed: float = config.chase_speed * _slow_multiplier
+	var speed: float = config.chase_speed * get_speed_multiplier()
 
 	# Check if in horizontal/vertical range to start primary telegraphed attack.
 	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= 44.0:
@@ -376,6 +511,13 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 		_charge_hit_peers.clear()
 		velocity.x = 0.0
 		_unreachable_timer = 0.0
+		return {}
+
+	if status_effects.is_rooted():
+		facing = 1 if to_target.x >= 0.0 else -1
+		velocity.x = 0.0
+		_apply_gravity(delta)
+		move_and_slide()
 		return {}
 
 	# Deterministic Vertical Pursuit:
@@ -453,7 +595,7 @@ func _step_ladder_climb(delta: float, target: PlayerController) -> void:
 		return
 
 	global_position.x = lerpf(global_position.x, _climbing_ladder.get_center_x(), minf(1.0, 12.0 * delta))
-	var climb_spd: float = config.climb_speed * _slow_multiplier
+	var climb_spd: float = config.climb_speed * get_speed_multiplier()
 	velocity = Vector2(0.0, -climb_spd)
 	move_and_slide()
 
@@ -517,8 +659,8 @@ func _step_attack(delta: float) -> Dictionary:
 				"facing": facing,
 			}
 	else:
-		# TELEGRAPHED_CHARGE (Tunnel Boar)
-		velocity.x = float(facing) * config.attack_speed * _slow_multiplier
+		# TELEGRAPHED_CHARGE (Tunnel Boar) — Root halts horizontal movement without stalling state timer.
+		velocity.x = 0.0 if status_effects.is_rooted() else (float(facing) * config.attack_speed * get_speed_multiplier())
 		_apply_gravity(delta)
 		move_and_slide()
 		if is_on_wall():

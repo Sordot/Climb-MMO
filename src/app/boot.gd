@@ -280,6 +280,7 @@ func _on_client_connected(peer_id: int) -> void:
 	_debug_overlay.visible = true
 	_combat_hud.visible = true
 	_debug_overlay.set_peer_id(peer_id)
+	_combat_hud.set_local_peer_id(peer_id)
 	var bot_suffix: String = " [BOT]" if _cli_bot_enabled else ""
 	var cls_suffix: String = " (%s)" % _cli_class_id.capitalize() if not _cli_class_id.is_empty() else ""
 	DisplayServer.window_set_title("Climb MMO — Client P%d%s%s" % [peer_id, cls_suffix, bot_suffix])

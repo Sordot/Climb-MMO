@@ -15,6 +15,9 @@ var is_slowed: bool = false
 var is_boss: bool = false
 var boss_phase: int = 1
 var telegraph_kind: int = 0
+var target_peer_id: int = 0
+var taunt_remaining: float = 0.0
+var statuses: Array = []
 
 
 func to_packet() -> Array:
@@ -32,6 +35,9 @@ func to_packet() -> Array:
 		is_boss,
 		boss_phase,
 		telegraph_kind,
+		target_peer_id,
+		taunt_remaining,
+		statuses,
 	]
 
 
@@ -52,4 +58,8 @@ static func from_packet(data: Array) -> EnemySnapshot:
 		snap.is_boss = bool(data[10])
 		snap.boss_phase = int(data[11])
 		snap.telegraph_kind = int(data[12])
+	if data.size() >= 16:
+		snap.target_peer_id = int(data[13])
+		snap.taunt_remaining = float(data[14])
+		snap.statuses = data[15] as Array
 	return snap

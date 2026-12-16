@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "bandit_serrated_cut"
+display_name = "Serrated Cut"
+key_hint = "1"
+slot_index = 2
+delivery_type = 0
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 4.5
+windup_duration = 0.0
+active_duration = 0.14
+recovery_duration = 0.14
+base_damage = 22.0
+knockback = Vector2(180, -80)
+knockback_hitstun_sec = 0.18
+stagger_duration = 0.15
+applies_status_ids = Array[String](["bleed_serrated"])
+hitbox_size = Vector2(56, 30)
+hitbox_offset = Vector2(30, -22)
+tint_color = Color(0.96, 0.3, 0.36, 0.92)

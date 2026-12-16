@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="StatusEffectConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/status_effect_config.gd" id="1_se"]
+
+[resource]
+script = ExtResource("1_se")
+effect_id = "frost_chill"
+display_name = "Frost Chill"
+category = 1
+duration_sec = 3.2
+boss_duration_multiplier = 0.65
+tick_interval_sec = 0.0
+tick_damage = 0.0
+tick_heal = 0.0
+move_speed_multiplier = 0.5
+damage_taken_multiplier = 1.0
+is_root = false
+is_stealth = false
+stealth_opener_bonus_pct = 0.0
+stack_policy = 0
+max_stacks = 1
+badge_code = "FRZ"
+badge_color = Color(0.52, 0.9, 1, 1)

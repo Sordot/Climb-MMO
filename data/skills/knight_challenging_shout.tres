@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "knight_challenging_shout"
+display_name = "Challenging Shout"
+key_hint = "3"
+slot_index = 4
+delivery_type = 8
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 8.0
+windup_duration = 0.0
+active_duration = 0.2
+can_cancel_recovery = true
+is_heavy_hit = true
+base_damage = 0.0
+knockback = Vector2(0, 0)
+stagger_duration = 0.0
+threat_multiplier = 2.0
+taunt_duration = 3.0
+aoe_radius = 260.0
+tint_color = Color(1, 0.78, 0.22, 0.95)
+sfx_override = "taunt_shout"

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "mystic_soul_siphon"
+display_name = "Soul Siphon"
+key_hint = "2"
+slot_index = 3
+delivery_type = 13
+aim_mode = 1
+can_use_midair = true
+mana_cost = 22.0
+cooldown = 6.0
+windup_duration = 0.0
+active_duration = 0.14
+is_heavy_hit = true
+base_damage = 32.0
+knockback = Vector2(120, -50)
+knockback_hitstun_sec = 0.14
+stagger_duration = 0.2
+heal_amount = 24.0
+ally_range = 260.0
+projectile_speed = 540.0
+projectile_range = 460.0
+projectile_radius = 10.0
+tint_color = Color(0.56, 0.96, 0.72, 1)
+sfx_override = "curse_cast"

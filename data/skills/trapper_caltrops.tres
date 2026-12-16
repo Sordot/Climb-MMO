@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "trapper_caltrops"
+display_name = "Caltrops"
+key_hint = "2"
+slot_index = 3
+delivery_type = 11
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 7.0
+windup_duration = 0.0
+active_duration = 0.12
+base_damage = 0.0
+applies_status_ids = Array[String](["slow_caltrops"])
+trap_kind = "caltrops"
+trap_arm_sec = 0.35
+trap_lifetime_sec = 8.0
+trap_radius = 56.0
+trap_tick_interval_sec = 0.85
+trap_tick_damage = 7.0
+tint_color = Color(0.84, 0.72, 0.38, 0.92)
+sfx_override = "trap_place"

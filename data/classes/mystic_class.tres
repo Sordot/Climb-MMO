@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ClassConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/class_config.gd" id="1_class"]
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="2_skill_script"]
+[ext_resource type="Resource" path="res://data/configs/human_movement_config.tres" id="3_move"]
+[ext_resource type="Resource" path="res://data/skills/mystic_spirit_bolt.tres" id="4_bolt"]
+[ext_resource type="Resource" path="res://data/skills/mystic_rejuvenation.tres" id="5_rejuv"]
+[ext_resource type="Resource" path="res://data/skills/mystic_curse_frailty.tres" id="6_curse"]
+[ext_resource type="Resource" path="res://data/skills/mystic_soul_siphon.tres" id="7_siphon"]
+
+[resource]
+script = ExtResource("1_class")
+class_id = "mystic"
+display_name = "Mystic"
+uses_mana = true
+threat_multiplier = 0.9
+base_max_hp = 108.0
+hp_per_level = 12.0
+base_max_mana = 125.0
+mana_per_level = 14.0
+combat_timeout_sec = 5.0
+ooc_hp_regen_per_sec = 14.0
+ooc_mana_regen_per_sec = 20.0
+in_combat_mana_regen_per_sec = 3.2
+movement_config = ExtResource("3_move")
+skills = Array[ExtResource("2_skill_script")]([ExtResource("4_bolt"), ExtResource("5_rejuv"), ExtResource("6_curse"), ExtResource("7_siphon")])
+accent_color = Color(0.56, 0.9, 0.78, 1)

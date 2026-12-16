@@ -277,6 +277,8 @@ func export_snapshot(
 		snap.potion_cooldown = combat_state.potion_cooldown
 		snap.shield_hp = combat_state.shield_hp
 		snap.chi_empowered = combat_state.is_chi_empowered()
+		snap.is_stealthed = combat_state.is_stealthed()
+		snap.statuses = combat_state.status_effects.export_packet()
 	else:
 		snap.in_combat = in_combat
 	return snap

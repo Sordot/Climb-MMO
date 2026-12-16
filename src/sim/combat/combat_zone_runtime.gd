@@ -7,6 +7,9 @@ extends RefCounted
 const ENEMY_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/enemy_body.tscn")
 const BOSS_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/boss_body.tscn")
 const LAYER_WORLD_SOLID_MASK: int = 1
+const LAYER_TRAP_SURFACE_MASK: int = 3 # world_solid (1) | one_way_platform (2)
+const TRAP_SNAP_MAX_DIST_PX: float = 160.0
+const MAX_TRAPS_PER_OWNER: int = 3
 const BLINK_CLEARANCE_SIZE: Vector2 = Vector2(22.0, 44.0)
 const ARENA_SEAL_GRACE_SEC: float = 2.5
 const MELEE_BACK_OVERLAP_PX: float = 10.0
@@ -26,12 +29,14 @@ var boss_defeated: bool = false
 var boss_controller: BossController = null
 var enemies: Array[EnemyController] = []
 var projectiles: Array[ProjectileBody] = []
+var traps: Array[TrapBody] = []
 var pending_events: Array = []
 var pending_kills: Array[Dictionary] = []
 var pending_notices: Array[Dictionary] = []
 
 var _next_mob_uid: int = 1
 var _next_proj_uid: int = 1
+var _next_trap_uid: int = 1
 var _ladders: Array[ClimbableLadder] = []
 var _seal_grace_timer: float = -1.0
 
@@ -66,6 +71,37 @@ func _spawn_wing_camps() -> void:
 			boss_controller = enemy as BossController
 
 
+## Guardrail: Raycasts downward onto world_solid | one_way_platform (up to 160 px) so Bear Trap / Caltrops
+## always anchor cleanly to a surface. Returns Vector2 or null if no surface is below.
+func find_trap_ground_pos(feet_pos: Vector2) -> Variant:
+	if not is_instance_valid(floor_node):
+		return null
+	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+	var ray_from: Vector2 = feet_pos + Vector2(0.0, -8.0)
+	var ray_to: Vector2 = feet_pos + Vector2(0.0, TRAP_SNAP_MAX_DIST_PX)
+	var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(ray_from, ray_to, LAYER_TRAP_SURFACE_MASK)
+	var hit: Dictionary = space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return null
+	var hit_pos: Vector2 = hit["position"] as Vector2
+	var bounds: Vector2 = floor_node.get_horizontal_bounds()
+	var min_x: float = bounds.x + 12.0
+	if is_dungeon and arena_sealed and feet_pos.x >= floor_node.arena_barrier_x:
+		min_x = maxf(min_x, floor_node.arena_barrier_x + 20.0)
+	hit_pos.x = clampf(hit_pos.x, min_x, bounds.y - 12.0)
+	return hit_pos
+
+
+func remove_traps_for_peer(peer_id: int) -> void:
+	if traps.is_empty():
+		return
+	var kept: Array[TrapBody] = []
+	for t: TrapBody in traps:
+		if t.owner_peer_id != peer_id:
+			kept.append(t)
+	traps = kept
+
+
 func execute_player_skill(
 	peer_id: int,
 	player: PlayerController,
@@ -78,14 +114,28 @@ func execute_player_skill(
 ) -> void:
 	var resolved: Dictionary = combat_state.resolve_skill_stats(skill)
 	var damage: float = float(resolved["damage"])
+	var damage_mult: float = float(resolved.get("damage_mult", 1.0))
 	var stagger: float = float(resolved["stagger"])
 	var knockback: Vector2 = resolved["knockback"] as Vector2
 	var mana_refund: float = float(resolved["mana_refund"])
 	var shield_amt: float = float(resolved["shield"])
 	var heal_amt: float = float(resolved["heal"])
+	var heal_mult: float = float(resolved.get("heal_mult", 1.0))
 	var dir_x: int = 1 if aim_dir.x >= 0.0 else -1
 	if absf(aim_dir.x) < 0.05:
 		dir_x = player.facing
+
+	# Guardrail: Read +50% Ambush bonus BEFORE clearing Stealth on offensive opening skills.
+	var ambush_bonus: float = 0.0
+	var is_offensive: bool = (
+		skill.delivery_type == SkillConfig.DeliveryType.MELEE_ARC
+		or skill.delivery_type == SkillConfig.DeliveryType.DASH_MELEE
+		or skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE
+		or skill.delivery_type == SkillConfig.DeliveryType.GROUND_AOE
+		or skill.delivery_type == SkillConfig.DeliveryType.SOUL_SIPHON
+	)
+	if is_offensive:
+		ambush_bonus = combat_state.status_effects.consume_stealth_opener_bonus()
 
 	match skill.delivery_type:
 		SkillConfig.DeliveryType.SELF_BUFF_BLOCK:
@@ -93,7 +143,7 @@ func execute_player_skill(
 			_queue_rich_event("block_start", player.global_position + Vector2(float(dir_x) * 16.0, -24.0), skill.tint_color, [float(dir_x), skill.active_duration, peer_id, "shield_clang"])
 
 		SkillConfig.DeliveryType.MELEE_ARC:
-			var valid_hits: int = _execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+			var valid_hits: int = _execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, damage_mult, knockback, stagger, ambush_bonus)
 			# Guardrail: Palm Strike only refunds Mana and grants Chi Empowerment on hitting a valid enemy!
 			if valid_hits > 0:
 				if mana_refund > 0.0:
@@ -110,25 +160,48 @@ func execute_player_skill(
 				_queue_rich_event("afterimage", ghost_pos, skill.tint_color, [float(dir_x), 0.24 - float(step_i) * 0.03, 0])
 			var impulse: Vector2 = Vector2(float(dir_x) * skill.dash_impulse.x, skill.dash_impulse.y)
 			player.apply_combat_impulse(impulse, true)
-			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, knockback, stagger)
+			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, damage_mult, knockback, stagger, ambush_bonus)
 
 		SkillConfig.DeliveryType.PROJECTILE:
 			var origin: Vector2 = player.global_position + Vector2(0.0, -26.0) + aim_dir.normalized() * 14.0
-			_spawn_player_projectile(peer_id, origin, aim_dir.normalized(), skill, damage, knockback, stagger)
-			var cast_sfx: String = "pyroclasm_boom" if skill.skill_id == "wizard_pyroclasm" else "arcane_zap"
+			var proj_dmg: float = roundf(damage * (1.0 + ambush_bonus))
+			_spawn_player_projectile(peer_id, origin, aim_dir.normalized(), skill, proj_dmg, damage_mult, knockback, stagger, combat_state.get_threat_multiplier() * skill.threat_multiplier, 0.0, 0.0)
+			var cast_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else ("pyroclasm_boom" if skill.skill_id == "wizard_pyroclasm" else "arcane_zap")
 			_queue_rich_event("sfx", origin, skill.tint_color, [float(peer_id), 0.0, cast_sfx])
+
+		SkillConfig.DeliveryType.SOUL_SIPHON:
+			var siphon_origin: Vector2 = player.global_position + Vector2(0.0, -26.0) + aim_dir.normalized() * 14.0
+			var siphon_dmg: float = roundf(damage * (1.0 + ambush_bonus))
+			_spawn_player_projectile(peer_id, siphon_origin, aim_dir.normalized(), skill, siphon_dmg, damage_mult, knockback, stagger, combat_state.get_threat_multiplier() * skill.threat_multiplier, heal_amt, skill.ally_range)
+			var siphon_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else "curse_cast"
+			_queue_rich_event("sfx", siphon_origin, skill.tint_color, [float(peer_id), 0.0, siphon_sfx])
 
 		SkillConfig.DeliveryType.TELEPORT_BLINK:
 			_execute_arcane_blink(peer_id, player, aim_dir, skill)
 
 		SkillConfig.DeliveryType.GROUND_AOE:
-			_execute_ground_aoe(peer_id, player, combat_state, skill, damage, knockback, stagger)
+			_execute_ground_aoe(peer_id, player, combat_state, skill, roundf(damage * (1.0 + ambush_bonus)), damage_mult, knockback, stagger)
 
 		SkillConfig.DeliveryType.SHIELD_ALLY:
 			_execute_spirit_barrier(peer_id, player, combat_state, skill, shield_amt, players_by_peer, combat_states_by_peer, party_service)
 
 		SkillConfig.DeliveryType.HEAL_PULSE:
 			_execute_mending_pulse(peer_id, player, combat_state, skill, heal_amt, players_by_peer, combat_states_by_peer, party_service)
+
+		SkillConfig.DeliveryType.TAUNT_AOE:
+			_execute_challenging_shout(peer_id, player, combat_state, skill)
+
+		SkillConfig.DeliveryType.SELF_STATUS:
+			_execute_self_status(peer_id, player, combat_state, skill)
+
+		SkillConfig.DeliveryType.DISENGAGE_VAULT:
+			_execute_disengage_vault(peer_id, player, aim_dir, skill)
+
+		SkillConfig.DeliveryType.PLACE_TRAP:
+			_execute_place_trap(peer_id, player, skill, damage, damage_mult)
+
+		SkillConfig.DeliveryType.HOT_ALLY:
+			_execute_hot_ally(peer_id, player, combat_state, skill, heal_mult, players_by_peer, combat_states_by_peer, party_service)
 
 
 func _execute_melee_box(
@@ -138,8 +211,10 @@ func _execute_melee_box(
 	skill: SkillConfig,
 	dir_x: int,
 	damage: float,
+	damage_mult: float,
 	knockback: Vector2,
-	stagger: float
+	stagger: float,
+	ambush_bonus: float = 0.0
 ) -> int:
 	# Forgiving melee origin: overlap back-edge by 10 px across player body center so hugging mobs never slip behind.
 	var center: Vector2 = player.global_position + Vector2(float(dir_x) * skill.hitbox_offset.x, skill.hitbox_offset.y)
@@ -147,34 +222,199 @@ func _execute_melee_box(
 	var shifted_center: Vector2 = center - Vector2(float(dir_x) * (MELEE_BACK_OVERLAP_PX * 0.5), 0.0)
 	var hit_rect: Rect2 = Rect2(shifted_center - expanded_size * 0.5, expanded_size)
 
-	var swing_sfx: String = "monk_palm" if skill.skill_id.begins_with("monk_") else "sword_swing"
-	var hit_sfx: String = "heavy_stagger" if skill.is_heavy_hit else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_hit")
-	_queue_rich_event("melee_arc", center, skill.tint_color, [skill.hitbox_size.x, skill.hitbox_size.y, dir_x, 1 if skill.is_heavy_hit else 0, peer_id, swing_sfx])
+	var swing_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_swing")
+	var base_hit_sfx: String = "heavy_stagger" if skill.is_heavy_hit else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_hit")
+	_queue_rich_event("melee_arc", center, skill.tint_color, [skill.hitbox_size.x, skill.hitbox_size.y, dir_x, 1 if (skill.is_heavy_hit or ambush_bonus > 0.0) else 0, peer_id, swing_sfx])
 
+	var threat_mult: float = combat_state.get_threat_multiplier() * skill.threat_multiplier
 	var valid_hits: int = 0
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy) or not enemy.is_alive():
 			continue
 		if hit_rect.intersects(enemy.get_world_aabb()):
-			if _apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration, skill.is_heavy_hit, hit_sfx, skill.knockback_hitstun_sec):
+			# Compute additive positional / status bonuses (Backstab + Ambush + Bleeding target).
+			var bonus_pct: float = ambush_bonus
+			var is_backstab: bool = false
+			if skill.backstab_bonus_pct > 0.0:
+				var rel_x: float = player.global_position.x - enemy.global_position.x
+				if (rel_x * float(enemy.facing)) < -2.0:
+					bonus_pct += skill.backstab_bonus_pct
+					is_backstab = true
+			var is_bleed_bonus: bool = false
+			if skill.bleed_bonus_pct > 0.0 and enemy.status_effects.has_bleed():
+				bonus_pct += skill.bleed_bonus_pct
+				is_bleed_bonus = true
+
+			var final_dmg: float = roundf(damage * (1.0 + bonus_pct))
+			var heavy_hit: bool = skill.is_heavy_hit or is_backstab or ambush_bonus > 0.0 or is_bleed_bonus
+			var hit_sfx: String = "heavy_stagger" if heavy_hit else base_hit_sfx
+			if _apply_player_hit_to_enemy(
+				peer_id,
+				player,
+				combat_state,
+				enemy,
+				final_dmg,
+				knockback,
+				stagger,
+				skill.slow_multiplier,
+				skill.slow_duration,
+				heavy_hit,
+				hit_sfx,
+				skill.knockback_hitstun_sec,
+				threat_mult,
+				skill.applies_status_ids,
+				damage_mult
+			):
 				valid_hits += 1
+				var tag_pos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 28.0)
+				if ambush_bonus > 0.0 and is_backstab:
+					_queue_text("AMBUSH BACKSTAB!", tag_pos, Color(0.92, 0.56, 1.0, 1.0), TEXT_STYLE_HEAVY)
+				elif ambush_bonus > 0.0:
+					_queue_text("AMBUSH!", tag_pos, Color(0.84, 0.52, 1.0, 1.0), TEXT_STYLE_HEAVY)
+				elif is_backstab:
+					_queue_text("BACKSTAB!", tag_pos, Color(1.0, 0.82, 0.34, 1.0), TEXT_STYLE_HEAVY)
+				elif is_bleed_bonus:
+					_queue_text("RUPTURE!", tag_pos, Color(1.0, 0.42, 0.46, 1.0), TEXT_STYLE_HEAVY)
 	return valid_hits
 
 
-func _execute_spirit_barrier(
+func _execute_challenging_shout(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	skill: SkillConfig
+) -> void:
+	var center: Vector2 = player.global_position + Vector2(0.0, -24.0)
+	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.36, peer_id, "taunt_shout"])
+	var taunted_any: bool = false
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+			continue
+		if center.distance_to(enemy.get_world_aabb().get_center()) <= skill.aoe_radius + 20.0:
+			if enemy.apply_taunt(peer_id, skill.taunt_duration):
+				taunted_any = true
+				var tpos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 18.0)
+				_queue_text("TAUNTED!", tpos, Color(1.0, 0.82, 0.24, 1.0), TEXT_STYLE_HEAVY)
+	if taunted_any:
+		combat_state.enter_combat()
+
+
+func _execute_self_status(
+	peer_id: int,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
+	skill: SkillConfig
+) -> void:
+	var applied_stealth: bool = false
+	for eid: String in skill.applies_status_ids:
+		var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+		if cfg != null:
+			combat_state.status_effects.apply_effect(cfg, peer_id, false, 1.0)
+			if cfg.is_stealth:
+				applied_stealth = true
+	if applied_stealth:
+		# Guardrail: Vanish immediately clears this Bandit's threat from all enemies in the instance.
+		for enemy: EnemyController in enemies:
+			if is_instance_valid(enemy):
+				enemy.clear_peer_threat(peer_id)
+		_queue_rich_event("blink_flash", player.global_position + Vector2(0.0, -24.0), skill.tint_color, [26.0, 0.28, peer_id, "stealth_vanish"])
+		_queue_text("VANISH", player.global_position + Vector2(0.0, -58.0), Color(0.72, 0.62, 1.0, 1.0), TEXT_STYLE_INFO)
+
+
+func _execute_disengage_vault(
+	peer_id: int,
+	player: PlayerController,
+	aim_dir: Vector2,
+	skill: SkillConfig
+) -> void:
+	# Guardrail: Launch opposite cursor's horizontal direction (fallback opposite facing),
+	# clamped cleanly against world_solid, floor bounds, and Sunken Den's active ArenaBarrier.
+	var aim_x: int = 1 if aim_dir.x >= 0.0 else -1
+	if absf(aim_dir.x) < 0.05:
+		aim_x = player.facing
+	var vault_dir: int = -aim_x
+	var start_pos: Vector2 = player.global_position
+	var bounds: Vector2 = floor_node.get_horizontal_bounds()
+	var min_x: float = bounds.x + 12.0
+	if is_dungeon and arena_sealed and start_pos.x >= floor_node.arena_barrier_x:
+		min_x = maxf(min_x, floor_node.arena_barrier_x + 24.0)
+	var max_x: float = bounds.y - 12.0
+
+	var avail_dist: float = (start_pos.x - min_x) if vault_dir < 0 else (max_x - start_pos.x)
+	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+	var probe_from: Vector2 = start_pos + Vector2(0.0, -24.0)
+	var probe_to: Vector2 = probe_from + Vector2(float(vault_dir) * 110.0, 0.0)
+	var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(probe_from, probe_to, LAYER_WORLD_SOLID_MASK)
+	ray.exclude = [player.get_rid()]
+	var hit: Dictionary = space_state.intersect_ray(ray)
+	if not hit.is_empty():
+		var hit_dist: float = absf((hit["position"] as Vector2).x - probe_from.x) - 14.0
+		avail_dist = minf(avail_dist, maxf(0.0, hit_dist))
+
+	var horiz_scale: float = clampf(avail_dist / 96.0, 0.0, 1.0)
+	for step_i: int in range(3):
+		var gpos: Vector2 = start_pos + Vector2(float(vault_dir) * float(step_i) * 12.0 * horiz_scale, -float(step_i) * 8.0)
+		_queue_rich_event("afterimage", gpos, skill.tint_color, [float(aim_x), 0.22 - float(step_i) * 0.03, 0])
+
+	var impulse: Vector2 = Vector2(float(vault_dir) * skill.dash_impulse.x * horiz_scale, skill.dash_impulse.y)
+	player.apply_combat_impulse(impulse, true)
+	_queue_rich_event("sfx", start_pos + Vector2(0.0, -20.0), skill.tint_color, [float(peer_id), 0.0, skill.sfx_override if not skill.sfx_override.is_empty() else "dodge_whoosh"])
+
+
+func _execute_place_trap(
+	peer_id: int,
+	player: PlayerController,
+	skill: SkillConfig,
+	burst_damage: float,
+	power_mult: float
+) -> void:
+	var ground_pos_val: Variant = find_trap_ground_pos(player.global_position)
+	if ground_pos_val == null:
+		return
+	var ground_pos: Vector2 = ground_pos_val as Vector2
+
+	# Enforce FIFO max 3 active traps per Trapper inside this zone instance.
+	var owner_traps: Array[TrapBody] = []
+	for t: TrapBody in traps:
+		if t.alive and t.owner_peer_id == peer_id:
+			owner_traps.append(t)
+	while owner_traps.size() >= MAX_TRAPS_PER_OWNER:
+		var oldest: TrapBody = owner_traps.pop_front() as TrapBody
+		oldest.alive = false
+		traps.erase(oldest)
+
+	var trap: TrapBody = TrapBody.new()
+	trap.trap_uid = _next_trap_uid
+	_next_trap_uid += 1
+	trap.owner_peer_id = peer_id
+	trap.trap_kind = skill.trap_kind if not skill.trap_kind.is_empty() else "bear_trap"
+	trap.position = ground_pos
+	trap.radius = skill.trap_radius
+	trap.arm_remaining = skill.trap_arm_sec
+	trap.lifetime_remaining = skill.trap_lifetime_sec
+	trap.burst_damage = burst_damage
+	trap.tick_interval_sec = skill.trap_tick_interval_sec
+	trap.tick_damage = roundf(skill.trap_tick_damage * power_mult) if skill.trap_tick_damage > 0.0 else 0.0
+	trap.applies_status_ids = skill.applies_status_ids.duplicate()
+	trap.tint_color = skill.tint_color
+	trap.power_mult = power_mult
+	trap.is_heavy = skill.is_heavy_hit
+	traps.append(trap)
+
+	_queue_rich_event("aoe_ring", ground_pos + Vector2(0.0, -4.0), skill.tint_color, [maxf(18.0, skill.trap_radius * 0.65), 0.20, peer_id, "trap_place"])
+
+
+func _execute_hot_ally(
 	caster_peer_id: int,
 	caster_player: PlayerController,
 	caster_cstate: PlayerCombatState,
 	skill: SkillConfig,
-	base_shield: float,
+	heal_mult: float,
 	players_by_peer: Dictionary,
 	combat_states_by_peer: Dictionary,
 	party_service: PartyService
 ) -> void:
-	var empower_mult: float = caster_cstate.consume_chi_empowerment()
-	var final_shield: float = roundf(base_shield * empower_mult)
-
-	# Smart-target lowest-HP party ally within ally_range (or self if solo / no injured ally).
+	var target_peer_id: int = caster_peer_id
 	var target_player: PlayerController = caster_player
 	var target_cstate: PlayerCombatState = caster_cstate
 	var best_ratio: float = caster_cstate.hp / maxf(1.0, caster_cstate.max_hp)
@@ -192,12 +432,67 @@ func _execute_spirit_barrier(
 		var ratio: float = ally_cs.hp / maxf(1.0, ally_cs.max_hp)
 		if ratio < best_ratio or (ratio <= best_ratio and ally_cs.is_in_combat() and not caster_cstate.is_in_combat()):
 			best_ratio = ratio
+			target_peer_id = member_id
+			target_player = ally
+			target_cstate = ally_cs
+
+	for eid: String in skill.applies_status_ids:
+		var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+		if cfg != null:
+			target_cstate.status_effects.apply_effect(cfg, caster_peer_id, false, heal_mult)
+
+	if target_cstate.is_in_combat():
+		caster_cstate.enter_combat()
+	_add_healing_threat(caster_peer_id, target_peer_id, 12.0 * heal_mult)
+
+	var caster_center: Vector2 = caster_player.global_position + Vector2(0.0, -24.0)
+	var target_center: Vector2 = target_player.global_position + Vector2(0.0, -24.0)
+	if target_player != caster_player:
+		_queue_rich_event("tether", caster_center, skill.tint_color, [target_center.x, target_center.y, caster_peer_id, ""])
+	_queue_rich_event("aoe_ring", target_center, skill.tint_color, [32.0, 0.28, caster_peer_id, "heal_chime"])
+	_queue_text("REJUVENATION", target_player.global_position + Vector2(0.0, -64.0), Color(0.36, 0.98, 0.56, 1.0), TEXT_STYLE_HEAL)
+
+
+func _execute_spirit_barrier(
+	caster_peer_id: int,
+	caster_player: PlayerController,
+	caster_cstate: PlayerCombatState,
+	skill: SkillConfig,
+	base_shield: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService
+) -> void:
+	var empower_mult: float = caster_cstate.consume_chi_empowerment()
+	var final_shield: float = roundf(base_shield * empower_mult)
+
+	# Smart-target lowest-HP party ally within ally_range (or self if solo / no injured ally).
+	var target_peer_id: int = caster_peer_id
+	var target_player: PlayerController = caster_player
+	var target_cstate: PlayerCombatState = caster_cstate
+	var best_ratio: float = caster_cstate.hp / maxf(1.0, caster_cstate.max_hp)
+
+	var party_members: Array[int] = party_service.get_party_members(caster_peer_id) if party_service != null else []
+	for member_id: int in party_members:
+		if member_id == caster_peer_id:
+			continue
+		var ally: PlayerController = players_by_peer.get(member_id, null) as PlayerController
+		var ally_cs: PlayerCombatState = combat_states_by_peer.get(member_id, null) as PlayerCombatState
+		if not is_instance_valid(ally) or ally.is_ghost or ally_cs == null:
+			continue
+		if caster_player.global_position.distance_to(ally.global_position) > skill.ally_range:
+			continue
+		var ratio: float = ally_cs.hp / maxf(1.0, ally_cs.max_hp)
+		if ratio < best_ratio or (ratio <= best_ratio and ally_cs.is_in_combat() and not caster_cstate.is_in_combat()):
+			best_ratio = ratio
+			target_peer_id = member_id
 			target_player = ally
 			target_cstate = ally_cs
 
 	var applied_shield: float = target_cstate.apply_shield(final_shield, skill.shield_duration)
 	if target_cstate.is_in_combat():
 		caster_cstate.enter_combat()
+	_add_healing_threat(caster_peer_id, target_peer_id, applied_shield)
 
 	var tag: String = "+%d SHIELD!" % int(applied_shield) if empower_mult > 1.0 else "+%d SHIELD" % int(applied_shield)
 	var caster_center: Vector2 = caster_player.global_position + Vector2(0.0, -24.0)
@@ -240,6 +535,8 @@ func _execute_mending_pulse(
 		if ally_cs.is_in_combat():
 			any_target_in_combat = true
 		var healed: float = ally_cs.apply_heal(final_heal)
+		if healed > 0.0:
+			_add_healing_threat(caster_peer_id, target_id, healed)
 		var label: String = "+%d HP" % int(roundf(healed)) if healed > 0.0 else "FULL HP"
 		if target_id != caster_peer_id:
 			var ally_center: Vector2 = ally.global_position + Vector2(0.0, -24.0)
@@ -257,18 +554,20 @@ func _execute_ground_aoe(
 	combat_state: PlayerCombatState,
 	skill: SkillConfig,
 	damage: float,
+	damage_mult: float,
 	knockback: Vector2,
 	stagger: float
 ) -> void:
 	var center: Vector2 = player.global_position + Vector2(0.0, -24.0)
 	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.30, peer_id, "frost_crackle"])
+	var threat_mult: float = combat_state.get_threat_multiplier() * skill.threat_multiplier
 
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy) or not enemy.is_alive():
 			continue
 		var enemy_center: Vector2 = enemy.get_world_aabb().get_center()
 		if center.distance_to(enemy_center) <= skill.aoe_radius + 16.0:
-			_apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration, skill.is_heavy_hit, "frost_crackle", skill.knockback_hitstun_sec)
+			_apply_player_hit_to_enemy(peer_id, player, combat_state, enemy, damage, knockback, stagger, skill.slow_multiplier, skill.slow_duration, skill.is_heavy_hit, "frost_crackle", skill.knockback_hitstun_sec, threat_mult, skill.applies_status_ids, damage_mult)
 
 
 func _execute_arcane_blink(peer_id: int, player: PlayerController, aim_dir: Vector2, skill: SkillConfig) -> void:
@@ -314,8 +613,12 @@ func _spawn_player_projectile(
 	dir: Vector2,
 	skill: SkillConfig,
 	damage: float,
+	power_mult: float,
 	knockback: Vector2,
-	stagger: float
+	stagger: float,
+	threat_mult: float,
+	siphon_heal: float,
+	siphon_range: float
 ) -> void:
 	var proj: ProjectileBody = ProjectileBody.new()
 	proj.proj_uid = _next_proj_uid
@@ -335,6 +638,11 @@ func _spawn_player_projectile(
 	proj.splash_radius = skill.splash_radius
 	proj.is_heavy = skill.is_heavy_hit
 	proj.skill_id = skill.skill_id
+	proj.threat_multiplier = threat_mult
+	proj.applies_status_ids = skill.applies_status_ids.duplicate()
+	proj.status_power_mult = power_mult
+	proj.siphon_heal_amount = siphon_heal
+	proj.siphon_ally_range = siphon_range
 	proj.tint_color = skill.tint_color
 	projectiles.append(proj)
 
@@ -381,14 +689,21 @@ func dev_damage_boss_half(attacker_peer_id: int, attacker_pos: Vector2, combat_s
 
 ## Steps all enemies, boss encounter seal/wipe logic, projectiles, and bump-damage checks.
 ## Returns Array[int] of peer_ids who dropped to <= 0 HP on this tick.
-func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> Array[int]:
+func step_runtime(
+	delta: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService = null
+) -> Array[int]:
 	var defeated_peers: Array[int] = []
 
-	# 1. Step enemies and handle enemy/boss attack actions.
+	# 1. Step enemies, enemy DoT/debuff status ticks, and attack actions.
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy):
 			continue
-		var action: Dictionary = enemy.step_ai(delta, players_by_peer, _ladders)
+		if enemy.is_alive():
+			_step_enemy_statuses(delta, enemy, combat_states_by_peer)
+		var action: Dictionary = enemy.step_ai(delta, players_by_peer, _ladders, combat_states_by_peer)
 		if action.is_empty():
 			continue
 		var action_type: String = str(action.get("type", ""))
@@ -403,17 +718,182 @@ func step_runtime(delta: float, players_by_peer: Dictionary, combat_states_by_pe
 		elif action_type == "cavern_tremor":
 			_execute_cavern_tremor(enemy as BossController, players_by_peer, combat_states_by_peer, defeated_peers)
 
-	# 2. Step projectiles & ground shockwaves.
-	_step_projectiles(delta, players_by_peer, combat_states_by_peer, defeated_peers)
+	# 2. Step player status effects (HoT ticks, stealth duration).
+	_step_player_statuses(delta, players_by_peer, combat_states_by_peer)
 
-	# 3. Light bump contact damage with per-mob grace timers.
+	# 3. Step server-authoritative ground traps (Bear Trap & Caltrops).
+	_step_traps(delta, players_by_peer, combat_states_by_peer)
+
+	# 4. Step projectiles & ground shockwaves.
+	_step_projectiles(delta, players_by_peer, combat_states_by_peer, defeated_peers, party_service)
+
+	# 5. Light bump contact damage with per-mob grace timers (skips staggered mobs & stealthed/immune players).
 	_step_bump_damage(players_by_peer, combat_states_by_peer, defeated_peers)
 
-	# 4. Dungeon Boss Arena Seal (2.5s grace + gentle nudge) & Full Party Wipe Reset.
+	# 6. Dungeon Boss Arena Seal (2.5s grace + gentle nudge) & Full Party Wipe Reset.
 	if is_dungeon and is_instance_valid(boss_controller) and boss_controller.is_alive():
 		_step_boss_arena_lifecycle(delta, players_by_peer, defeated_peers)
 
 	return defeated_peers
+
+
+## Splits healing/shield threat (0.5x) across all alive enemies currently engaged with the healed/shielded ally.
+func _add_healing_threat(healer_peer_id: int, ally_peer_id: int, heal_or_shield_amount: float) -> void:
+	if healer_peer_id <= 0 or heal_or_shield_amount <= 0.0:
+		return
+	var engaged: Array[EnemyController] = []
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+			continue
+		if enemy.target_peer_id == ally_peer_id or enemy.threat_by_peer.has(ally_peer_id) or enemy.target_peer_id == healer_peer_id:
+			engaged.append(enemy)
+	if engaged.is_empty():
+		return
+	var split_threat: float = (heal_or_shield_amount * 0.5) / float(engaged.size())
+	for enemy: EnemyController in engaged:
+		enemy.add_threat(healer_peer_id, split_threat)
+
+
+func _step_enemy_statuses(delta: float, enemy: EnemyController, combat_states_by_peer: Dictionary) -> void:
+	var ticks: Array[Dictionary] = enemy.status_effects.tick(delta)
+	for tk: Dictionary in ticks:
+		var dmg: float = float(tk.get("damage", 0.0))
+		if dmg <= 0.0 or not enemy.is_alive():
+			continue
+		var source_peer: int = int(tk.get("source_peer_id", 0))
+		var cfg: StatusEffectConfig = tk.get("config", null) as StatusEffectConfig
+		# Guardrail: Null-guard source_peer_id if the caster left the wing / disconnected.
+		var caster_cs: PlayerCombatState = combat_states_by_peer.get(source_peer, null) as PlayerCombatState
+		var threat_mult: float = caster_cs.get_threat_multiplier() if caster_cs != null else 1.0
+		if caster_cs != null:
+			caster_cs.enter_combat()
+
+		var res: Dictionary = enemy.apply_dot_tick(dmg, source_peer, threat_mult)
+		if str(res.get("outcome", "")) == "hit":
+			var tick_col: Color = cfg.badge_color if cfg != null else Color(0.95, 0.35, 0.45, 1.0)
+			var text_pos: Vector2 = enemy.global_position + Vector2(randf_range(-10.0, 10.0), -enemy.config.collider_size.y - 10.0)
+			_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, tick_col, TEXT_STYLE_BASIC)
+			_queue_rich_event("dot_tick", enemy.get_world_aabb().get_center(), tick_col, [1.0, 0.0])
+			if bool(res.get("killed", false)):
+				_record_enemy_kill(enemy)
+
+
+func _step_player_statuses(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> void:
+	for pid_val: Variant in combat_states_by_peer.keys():
+		var target_peer: int = int(pid_val)
+		var player: PlayerController = players_by_peer.get(target_peer, null) as PlayerController
+		var cstate: PlayerCombatState = combat_states_by_peer.get(target_peer, null) as PlayerCombatState
+		if not is_instance_valid(player) or player.is_ghost or cstate == null:
+			continue
+		var ticks: Array[Dictionary] = cstate.status_effects.tick(delta)
+		for tk: Dictionary in ticks:
+			var heal_amt: float = float(tk.get("heal", 0.0))
+			if heal_amt <= 0.0:
+				continue
+			var source_peer: int = int(tk.get("source_peer_id", 0))
+			var healed: float = cstate.apply_heal(heal_amt)
+			if healed > 0.0:
+				_queue_text("+%d" % int(roundf(healed)), player.global_position + Vector2(0.0, -56.0), Color(0.36, 0.98, 0.56, 1.0), TEXT_STYLE_HEAL)
+				_queue_rich_event("dot_tick", player.global_position + Vector2(0.0, -24.0), Color(0.36, 0.98, 0.56, 1.0), [0.0, 1.0])
+				_add_healing_threat(source_peer, target_peer, healed)
+			if cstate.is_in_combat():
+				var caster_cs: PlayerCombatState = combat_states_by_peer.get(source_peer, null) as PlayerCombatState
+				if caster_cs != null:
+					caster_cs.enter_combat()
+
+
+func _step_traps(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> void:
+	if traps.is_empty():
+		return
+	var kept: Array[TrapBody] = []
+	for trap: TrapBody in traps:
+		if not trap.alive:
+			continue
+		trap.lifetime_remaining -= delta
+		if trap.lifetime_remaining <= 0.0:
+			trap.alive = false
+			continue
+		if trap.arm_remaining > 0.0:
+			trap.arm_remaining = maxf(0.0, trap.arm_remaining - delta)
+			kept.append(trap)
+			continue
+
+		# Decay per-mob caltrops tick cooldowns.
+		var expired_cd: Array[int] = []
+		for uid_val: Variant in trap.mob_tick_cooldowns.keys():
+			var uid: int = int(uid_val)
+			var rem: float = float(trap.mob_tick_cooldowns[uid]) - delta
+			if rem <= 0.0:
+				expired_cd.append(uid)
+			else:
+				trap.mob_tick_cooldowns[uid] = rem
+		for uid: int in expired_cd:
+			trap.mob_tick_cooldowns.erase(uid)
+
+		var trap_rect: Rect2 = Rect2(trap.position + Vector2(-trap.radius, -18.0), Vector2(trap.radius * 2.0, 22.0))
+		var owner_player: PlayerController = players_by_peer.get(trap.owner_peer_id, null) as PlayerController
+		var owner_cs: PlayerCombatState = combat_states_by_peer.get(trap.owner_peer_id, null) as PlayerCombatState
+		var threat_mult: float = owner_cs.get_threat_multiplier() if owner_cs != null else 1.0
+
+		if trap.trap_kind == "bear_trap":
+			for enemy: EnemyController in enemies:
+				if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+					continue
+				if trap_rect.intersects(enemy.get_world_aabb()):
+					if owner_cs != null:
+						owner_cs.enter_combat()
+					var res: Dictionary = enemy.apply_hit(trap.burst_damage, Vector2.ZERO, 0.0, 1.0, 0.0, trap.owner_peer_id, trap.position, 0.0, threat_mult)
+					if str(res.get("outcome", "")) == "hit":
+						for eid: String in trap.applies_status_ids:
+							var scfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+							if scfg != null:
+								enemy.apply_status_effect(scfg, trap.owner_peer_id, trap.power_mult)
+						var epos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 14.0)
+						_queue_rich_event("hit_impact", trap.position + Vector2(0.0, -10.0), trap.tint_color, [1.0, 1, 1, enemy.mob_uid, trap.owner_peer_id, "trap_snap"])
+						_queue_text("-%d" % int(roundf(float(res["damage"]))), epos, Color(1.0, 0.72, 0.24, 1.0), TEXT_STYLE_HEAVY)
+						_queue_text("SNARED!", epos + Vector2(0.0, -16.0), Color(0.95, 0.68, 0.22, 1.0), TEXT_STYLE_HEAVY)
+						if bool(res.get("killed", false)):
+							_record_enemy_kill(enemy)
+					trap.alive = false
+					break
+		else:
+			# Persistent ground hazard patch (Caltrops): slows & ticks grounded enemies walking through.
+			for enemy: EnemyController in enemies:
+				if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+					continue
+				if not enemy.is_on_floor():
+					continue
+				if trap_rect.intersects(enemy.get_world_aabb()):
+					for eid: String in trap.applies_status_ids:
+						var scfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+						if scfg != null:
+							enemy.apply_status_effect(scfg, trap.owner_peer_id, trap.power_mult)
+					if trap.tick_damage > 0.0 and not trap.mob_tick_cooldowns.has(enemy.mob_uid):
+						trap.mob_tick_cooldowns[enemy.mob_uid] = maxf(0.25, trap.tick_interval_sec)
+						if owner_cs != null:
+							owner_cs.enter_combat()
+						var res: Dictionary = enemy.apply_dot_tick(trap.tick_damage, trap.owner_peer_id, threat_mult)
+						if str(res.get("outcome", "")) == "hit":
+							var epos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 10.0)
+							_queue_text("-%d" % int(roundf(float(res["damage"]))), epos, Color(0.88, 0.76, 0.42, 1.0), TEXT_STYLE_BASIC)
+							if bool(res.get("killed", false)):
+								_record_enemy_kill(enemy)
+
+		if trap.alive:
+			kept.append(trap)
+	traps = kept
+
+
+func _record_enemy_kill(enemy: EnemyController) -> void:
+	var is_boss_kill: bool = enemy.config != null and enemy.config.is_boss
+	if is_boss_kill:
+		_on_boss_killed()
+	pending_kills.append({
+		"mob_config": enemy.config,
+		"death_pos": enemy.global_position,
+		"damage_by_peer": enemy.damage_by_peer.duplicate(),
+		"is_boss": is_boss_kill,
+	})
 
 
 func _handle_boss_phase_2(boss: BossController) -> void:
@@ -573,7 +1053,8 @@ func _step_projectiles(
 	delta: float,
 	players_by_peer: Dictionary,
 	combat_states_by_peer: Dictionary,
-	defeated_peers: Array[int]
+	defeated_peers: Array[int],
+	party_service: PartyService = null
 ) -> void:
 	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
 	var alive_list: Array[ProjectileBody] = []
@@ -629,7 +1110,10 @@ func _step_projectiles(
 						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
 					elif owner_player != null and owner_cstate != null:
 						_queue_rich_event("aoe_ring", proj.position, proj.tint_color, [18.0, 0.16, proj.owner_peer_id, ""])
-						_apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, proj.is_heavy, "arcane_zap", proj.knockback_hitstun_sec)
+						var impact_sfx: String = "curse_cast" if not proj.applies_status_ids.is_empty() else ("sword_hit" if proj.skill_id == "trapper_hunting_shot" else "arcane_zap")
+						var hit_ok: bool = _apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, proj.is_heavy, impact_sfx, proj.knockback_hitstun_sec, proj.threat_multiplier, proj.applies_status_ids, proj.status_power_mult)
+						if hit_ok and proj.siphon_heal_amount > 0.0:
+							_trigger_soul_siphon_heal(proj.owner_peer_id, owner_player, owner_cstate, enemy.get_world_aabb().get_center(), proj.siphon_heal_amount, proj.siphon_ally_range, players_by_peer, combat_states_by_peer, party_service)
 					proj.alive = false
 					break
 
@@ -637,6 +1121,44 @@ func _step_projectiles(
 			alive_list.append(proj)
 
 	projectiles = alive_list
+
+
+func _trigger_soul_siphon_heal(
+	caster_peer_id: int,
+	caster_player: PlayerController,
+	caster_cstate: PlayerCombatState,
+	enemy_center: Vector2,
+	heal_amount: float,
+	ally_range: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService
+) -> void:
+	var party_members: Array[int] = party_service.get_party_members(caster_peer_id) if party_service != null else []
+	var targets: Array[int] = [caster_peer_id]
+	for member_id: int in party_members:
+		if not targets.has(member_id):
+			targets.append(member_id)
+
+	var caster_center: Vector2 = caster_player.global_position + Vector2(0.0, -24.0)
+	_queue_rich_event("tether", enemy_center, Color(0.56, 0.96, 0.72, 1.0), [caster_center.x, caster_center.y, caster_peer_id, "heal_chime"])
+
+	for tid: int in targets:
+		var ally: PlayerController = players_by_peer.get(tid, null) as PlayerController
+		var ally_cs: PlayerCombatState = combat_states_by_peer.get(tid, null) as PlayerCombatState
+		if not is_instance_valid(ally) or ally.is_ghost or ally_cs == null:
+			continue
+		if tid != caster_peer_id and caster_player.global_position.distance_to(ally.global_position) > ally_range:
+			continue
+		var healed: float = ally_cs.apply_heal(heal_amount)
+		if healed > 0.0:
+			_add_healing_threat(caster_peer_id, tid, healed)
+		var label: String = "+%d HP" % int(roundf(healed)) if healed > 0.0 else "FULL HP"
+		var ally_center: Vector2 = ally.global_position + Vector2(0.0, -24.0)
+		if tid != caster_peer_id:
+			_queue_rich_event("tether", caster_center, Color(0.36, 0.98, 0.56, 1.0), [ally_center.x, ally_center.y, caster_peer_id, ""])
+		_queue_rich_event("aoe_ring", ally_center, Color(0.36, 0.98, 0.56, 1.0), [24.0, 0.22, caster_peer_id, ""])
+		_queue_text(label, ally.global_position + Vector2(0.0, -60.0), Color(0.36, 0.98, 0.54, 1.0), TEXT_STYLE_HEAL)
 
 
 func _trigger_projectile_splash(
@@ -654,7 +1176,7 @@ func _trigger_projectile_splash(
 		if not is_instance_valid(enemy) or not enemy.is_alive():
 			continue
 		if proj.position.distance_to(enemy.get_world_aabb().get_center()) <= proj.splash_radius + 14.0:
-			_apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, true, splash_sfx, proj.knockback_hitstun_sec)
+			_apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, true, splash_sfx, proj.knockback_hitstun_sec, proj.threat_multiplier, proj.applies_status_ids, proj.status_power_mult)
 
 
 func _step_bump_damage(
@@ -677,7 +1199,7 @@ func _step_bump_damage(
 			var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
 			if not is_instance_valid(player) or player.is_ghost or cstate == null:
 				continue
-			if cstate.has_bump_immunity():
+			if cstate.has_bump_immunity() or cstate.is_stealthed():
 				continue
 			if not cstate.can_take_bump_from(enemy.mob_uid):
 				continue
@@ -709,10 +1231,13 @@ func _apply_player_hit_to_enemy(
 	slow_sec: float,
 	is_heavy: bool = false,
 	hit_sfx: String = "sword_hit",
-	hitstun_sec: float = 0.22
+	hitstun_sec: float = 0.22,
+	threat_mult: float = 1.0,
+	applies_status_ids: Array[String] = [],
+	status_power_mult: float = 1.0
 ) -> bool:
 	combat_state.enter_combat()
-	var res: Dictionary = enemy.apply_hit(damage, knockback, stagger, slow_mult, slow_sec, peer_id, player.global_position, hitstun_sec)
+	var res: Dictionary = enemy.apply_hit(damage, knockback, stagger, slow_mult, slow_sec, peer_id, player.global_position, hitstun_sec, threat_mult)
 	var outcome: String = str(res.get("outcome", ""))
 	var text_pos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 12.0)
 
@@ -720,6 +1245,16 @@ func _apply_player_hit_to_enemy(
 		_queue_text("EVADE", text_pos, Color(0.85, 0.85, 0.92, 1.0), TEXT_STYLE_INFO)
 		return false
 	elif outcome == "hit":
+		if enemy.is_alive():
+			for eid: String in applies_status_ids:
+				var scfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+				if scfg != null:
+					enemy.apply_status_effect(scfg, peer_id, status_power_mult)
+					if scfg.damage_taken_multiplier > 1.01:
+						_queue_text("FRAIL (+20%)", text_pos + Vector2(0.0, -16.0), scfg.badge_color, TEXT_STYLE_INFO)
+					elif scfg.move_speed_multiplier < 0.99 and not scfg.is_root:
+						_queue_text("CHILLED", text_pos + Vector2(0.0, -14.0), scfg.badge_color, TEXT_STYLE_INFO)
+
 		var did_stagger: bool = bool(res.get("staggered", false))
 		var heavy_impact: bool = is_heavy or did_stagger
 		var dir_x: float = 1.0 if enemy.global_position.x >= player.global_position.x else -1.0
@@ -735,15 +1270,7 @@ func _apply_player_hit_to_enemy(
 		if slow_sec > 0.0 and slow_mult < 1.0:
 			_queue_text("SLOWED", text_pos + Vector2(0.0, -14.0), Color(0.55, 0.92, 1.0, 1.0), TEXT_STYLE_INFO)
 		if bool(res.get("killed", false)):
-			var is_boss_kill: bool = enemy.config != null and enemy.config.is_boss
-			if is_boss_kill:
-				_on_boss_killed()
-			pending_kills.append({
-				"mob_config": enemy.config,
-				"death_pos": enemy.global_position,
-				"damage_by_peer": enemy.damage_by_peer.duplicate(),
-				"is_boss": is_boss_kill,
-			})
+			_record_enemy_kill(enemy)
 		return true
 	return false
 
@@ -811,6 +1338,14 @@ func export_projectile_packets() -> Array:
 	for proj: ProjectileBody in projectiles:
 		if proj.alive:
 			packets.append(proj.to_snapshot().to_packet())
+	return packets
+
+
+func export_trap_packets() -> Array:
+	var packets: Array = []
+	for trap: TrapBody in traps:
+		if trap.alive:
+			packets.append(trap.to_snapshot().to_packet())
 	return packets
 
 

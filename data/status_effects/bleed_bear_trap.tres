@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="StatusEffectConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/status_effect_config.gd" id="1_se"]
+
+[resource]
+script = ExtResource("1_se")
+effect_id = "bleed_bear_trap"
+display_name = "Jagged Bleed"
+category = 2
+duration_sec = 4.8
+boss_duration_multiplier = 1.0
+tick_interval_sec = 1.2
+tick_damage = 8.0
+tick_heal = 0.0
+move_speed_multiplier = 1.0
+damage_taken_multiplier = 1.0
+is_root = false
+is_stealth = false
+stealth_opener_bonus_pct = 0.0
+stack_policy = 0
+max_stacks = 1
+badge_code = "BLD"
+badge_color = Color(0.96, 0.36, 0.28, 1)

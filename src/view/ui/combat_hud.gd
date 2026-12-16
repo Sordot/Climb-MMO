@@ -10,13 +10,19 @@ signal toggle_crafting_requested()
 signal toggle_talents_requested()
 
 var _class_config: ClassConfig = null
+var _local_peer_id: int = 0
+var _last_player_status_sig: String = ""
+var _last_boss_status_sig: String = ""
 
 @onready var _boss_container: Control = $TopCenterBoss
 @onready var _boss_title_label: Label = $TopCenterBoss/BossPanel/VBox/BossTitleLabel
 @onready var _boss_hp_bar: ProgressBar = $TopCenterBoss/BossPanel/VBox/BossHpBar
 @onready var _boss_hp_label: Label = $TopCenterBoss/BossPanel/VBox/BossHpBar/BossHpLabel
 @onready var _boss_alert_label: Label = $TopCenterBoss/BossPanel/VBox/BossAlertLabel
+@onready var _boss_aggro_label: Label = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossAggroLabel
+@onready var _boss_status_row: HBoxContainer = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossStatusRow
 
+@onready var _player_status_row: HBoxContainer = $BottomCenter/Panel/VBox/PlayerStatusRow
 @onready var _header_label: Label = $BottomCenter/Panel/VBox/HeaderLabel
 @onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/HpBar
 @onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/HpBar/ShieldOverlay
@@ -35,6 +41,7 @@ var _class_config: ClassConfig = null
 @onready var _talent_button: Button = $BottomCenter/Panel/VBox/UtilityRow/TalentButton
 @onready var _bag_button: Button = $BottomCenter/Panel/VBox/UtilityRow/BagButton
 
+var _slot_panels: Array[Control] = []
 var _slot_names: Array[Label] = []
 var _slot_keys: Array[Label] = []
 var _slot_cd_fills: Array[ColorRect] = []
@@ -60,13 +67,20 @@ func _ready() -> void:
 	_cache_hotbar_nodes()
 
 
+func set_local_peer_id(peer_id: int) -> void:
+	_local_peer_id = peer_id
+
+
 func _cache_hotbar_nodes() -> void:
+	_slot_panels.clear()
 	_slot_names.clear()
 	_slot_keys.clear()
 	_slot_cd_fills.clear()
 	_slot_cd_labels.clear()
 
 	for child: Node in _hotbar_box.get_children():
+		if child is Control:
+			_slot_panels.append(child as Control)
 		_slot_keys.append(child.get_node("KeyLabel") as Label)
 		_slot_names.append(child.get_node("NameLabel") as Label)
 		_slot_cd_fills.append(child.get_node("CooldownFill") as ColorRect)
@@ -79,8 +93,10 @@ func set_class_config(cfg: ClassConfig) -> void:
 		return
 
 	_mana_bar.visible = _class_config.uses_mana
-	for i: int in range(mini(4, _slot_names.size())):
+	var slot_count: int = mini(_slot_panels.size(), PlayerCombatState.SKILL_SLOT_COUNT)
+	for i: int in range(slot_count):
 		var skill: SkillConfig = _class_config.get_skill_in_slot(i)
+		_slot_panels[i].visible = skill != null
 		if skill == null:
 			continue
 		_slot_keys[i].text = skill.key_hint
@@ -100,8 +116,9 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
 		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
 		var chi_tag: String = "  [CHI +25%]" if snap.chi_empowered else ""
-		_header_label.text = "%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag]
-		_header_label.modulate = Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0)
+		var stealth_tag: String = "  [STEALTH]" if snap.is_stealthed else ""
+		_header_label.text = "%s%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag, stealth_tag]
+		_header_label.modulate = Color(0.75, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0))
 
 	_hp_bar.max_value = maxf(1.0, snap.max_hp)
 	_hp_bar.value = clampf(snap.hp, 0.0, snap.max_hp)
@@ -142,7 +159,9 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	if _cast_label != null:
 		_cast_label.text = snap.channel_label
 
-	for i: int in range(mini(4, _slot_cd_fills.size())):
+	for i: int in range(mini(PlayerCombatState.SKILL_SLOT_COUNT, _slot_cd_fills.size())):
+		if i < _slot_panels.size() and not _slot_panels[i].visible:
+			continue
 		var rem: float = float(snap.skill_cooldowns[i]) if i < snap.skill_cooldowns.size() else 0.0
 		var skill: SkillConfig = _class_config.get_skill_in_slot(i) if _class_config != null else null
 		var total: float = skill.cooldown if skill != null else 1.0
@@ -152,6 +171,8 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		_slot_cd_fills[i].position.y = 54.0 - _slot_cd_fills[i].size.y
 		_slot_cd_labels[i].visible = rem > 0.05
 		_slot_cd_labels[i].text = "%.1f" % rem
+
+	_refresh_status_row(_player_status_row, snap.statuses, true)
 
 
 func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
@@ -172,6 +193,19 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 	var pct: int = int(roundf(100.0 * clampf(boss_snap.hp / maxf(1.0, boss_snap.max_hp), 0.0, 1.0)))
 	_boss_hp_label.text = "%d / %d (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
 
+	if _boss_aggro_label != null:
+		if boss_snap.target_peer_id > 0:
+			var is_me: bool = _local_peer_id > 0 and boss_snap.target_peer_id == _local_peer_id
+			var who: String = "YOU" if is_me else "P%d" % boss_snap.target_peer_id
+			var tnt_suffix: String = " [TAUNTED %.1fs]" % boss_snap.taunt_remaining if boss_snap.taunt_remaining > 0.05 else ""
+			_boss_aggro_label.text = "Aggro: %s%s" % [who, tnt_suffix]
+			_boss_aggro_label.modulate = Color(1.0, 0.82, 0.25, 1.0) if is_me else Color(0.45, 0.88, 1.0, 1.0)
+		else:
+			_boss_aggro_label.text = "Aggro: Unengaged"
+			_boss_aggro_label.modulate = Color(0.7, 0.74, 0.82, 1.0)
+
+	_refresh_status_row(_boss_status_row, boss_snap.statuses, false)
+
 	if boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 3:
 		_boss_alert_label.text = "CAVERN TREMOR INCOMING! (Shield / Heal!)"
 		_boss_alert_label.modulate = Color(1.0, 0.42, 0.96, 1.0)
@@ -190,3 +224,44 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 		_boss_alert_label.visible = true
 	else:
 		_boss_alert_label.visible = false
+
+
+func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: bool) -> void:
+	if row == null:
+		return
+	var sig_parts: Array[String] = []
+	for s_val: Variant in statuses:
+		var arr: Array = s_val as Array
+		if arr.size() >= 4:
+			sig_parts.append("%s:%.1f:%d" % [str(arr[0]), snappedf(float(arr[1]), 0.1), int(arr[3])])
+	var sig: String = "|".join(sig_parts)
+	if is_player_row:
+		if sig == _last_player_status_sig:
+			return
+		_last_player_status_sig = sig
+	else:
+		if sig == _last_boss_status_sig:
+			return
+		_last_boss_status_sig = sig
+
+	for child: Node in row.get_children():
+		child.queue_free()
+
+	row.visible = not statuses.is_empty()
+	for s_val: Variant in statuses:
+		var arr: Array = s_val as Array
+		if arr.size() < 4:
+			continue
+		var eid: String = str(arr[0])
+		var rem: float = float(arr[1])
+		var stacks: int = int(arr[3])
+		var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+		var code: String = cfg.badge_code if cfg != null else eid.left(3).to_upper()
+		var col: Color = cfg.badge_color if cfg != null else Color(0.82, 0.86, 0.95, 1.0)
+		var pill: Label = Label.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.add_theme_font_size_override(&"font_size", 10)
+		pill.modulate = col
+		var stack_str: String = "x%d " % stacks if stacks > 1 else ""
+		pill.text = "[%s %s%.1fs]" % [code, stack_str, maxf(0.0, rem)]
+		row.add_child(pill)

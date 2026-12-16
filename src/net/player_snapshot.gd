@@ -37,13 +37,15 @@ var max_mana: float = 0.0
 var in_combat: bool = false
 var is_blocking: bool = false
 var cast_progress: float = 0.0
-var skill_cooldowns: Array = [0.0, 0.0, 0.0, 0.0]
+var skill_cooldowns: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var potion_cooldown: float = 0.0
 var potion_count: int = 0
 var equipped_item_ids: Dictionary = {}
 var shield_hp: float = 0.0
 var chi_empowered: bool = false
+var is_stealthed: bool = false
 var channel_label: String = ""
+var statuses: Array = []
 
 
 func to_packet() -> Array:
@@ -62,6 +64,8 @@ func to_packet() -> Array:
 		flags |= 1 << 5
 	if chi_empowered:
 		flags |= 1 << 6
+	if is_stealthed:
+		flags |= 1 << 7
 
 	return [
 		peer_id,
@@ -101,6 +105,7 @@ func to_packet() -> Array:
 		shield_hp,
 		channel_label,
 		dodge_buffer_timer,
+		statuses,
 	]
 
 
@@ -124,6 +129,7 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.is_blocking = (flags & (1 << 4)) != 0
 	snap.is_ghost = (flags & (1 << 5)) != 0
 	snap.chi_empowered = (flags & (1 << 6)) != 0
+	snap.is_stealthed = (flags & (1 << 7)) != 0
 	snap.auto_run_timer = float(data[10])
 	snap.dodge_timer = float(data[11])
 	snap.dodge_cooldown = float(data[12])
@@ -150,4 +156,6 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.channel_label = str(data[35])
 	if data.size() >= 37:
 		snap.dodge_buffer_timer = float(data[36])
+	if data.size() >= 38:
+		snap.statuses = data[37] as Array
 	return snap

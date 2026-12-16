@@ -26,6 +26,12 @@ const SFX_PATHS: Dictionary = {
 	"dodge_whoosh": "res://assets/audio/sfx/dodge_whoosh.wav",
 	"enemy_telegraph": "res://assets/audio/sfx/enemy_telegraph.wav",
 	"boss_roar": "res://assets/audio/sfx/boss_roar.wav",
+	"taunt_shout": "res://assets/audio/sfx/taunt_shout.wav",
+	"stealth_vanish": "res://assets/audio/sfx/stealth_vanish.wav",
+	"trap_place": "res://assets/audio/sfx/trap_place.wav",
+	"trap_snap": "res://assets/audio/sfx/trap_snap.wav",
+	"curse_cast": "res://assets/audio/sfx/curse_cast.wav",
+	"bow_shot": "res://assets/audio/sfx/bow_shot.wav",
 }
 
 var muted: bool = false

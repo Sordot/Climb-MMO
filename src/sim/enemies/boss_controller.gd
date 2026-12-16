@@ -44,9 +44,11 @@ func reset_encounter() -> void:
 	_phase_2_triggered = false
 	_pending_phase_2_event = false
 	target_peer_id = 0
+	taunt_target_peer_id = 0
+	taunt_timer = 0.0
 	damage_by_peer.clear()
-	_slow_timer = 0.0
-	_slow_multiplier = 1.0
+	threat_by_peer.clear()
+	status_effects.clear()
 	_knockback_timer = 0.0
 	_attack_cooldown = 0.6
 	_unreachable_timer = 0.0
@@ -65,19 +67,29 @@ func apply_hit(
 	slow_sec: float,
 	attacker_peer_id: int,
 	attacker_pos: Vector2,
-	hitstun_sec: float = 0.22
+	hitstun_sec: float = 0.22,
+	threat_mult: float = 1.0
 ) -> Dictionary:
 	# Guardrail: Boss resists knockback and stagger during Phase 2 transition roar, and takes reduced knockback overall.
 	var in_phase_transition: bool = ai_state == AIState.WINDUP and current_attack_kind == TELEGRAPH_PHASE_TRANSITION
 	var boss_kb: Vector2 = Vector2.ZERO if in_phase_transition else knockback * 0.4
 	var boss_stagger: float = 0.0 if in_phase_transition else stagger_sec
-	var res: Dictionary = super(damage, boss_kb, boss_stagger, slow_mult, slow_sec, attacker_peer_id, attacker_pos, hitstun_sec)
+	var res: Dictionary = super(damage, boss_kb, boss_stagger, slow_mult, slow_sec, attacker_peer_id, attacker_pos, hitstun_sec, threat_mult)
 
 	if str(res.get("outcome", "")) == "hit":
 		is_engaged = true
 		if is_alive() and not _phase_2_triggered and config != null and hp <= max_hp * config.phase_2_hp_ratio:
 			_trigger_phase_2()
 
+	return res
+
+
+func apply_dot_tick(raw_damage: float, source_peer_id: int, threat_mult: float = 1.0) -> Dictionary:
+	var res: Dictionary = super(raw_damage, source_peer_id, threat_mult)
+	if str(res.get("outcome", "")) == "hit":
+		is_engaged = true
+		if is_alive() and not _phase_2_triggered and config != null and hp <= max_hp * config.phase_2_hp_ratio:
+			_trigger_phase_2()
 	return res
 
 
@@ -113,7 +125,8 @@ func _trigger_phase_2() -> void:
 func step_ai(
 	delta: float,
 	players_by_peer: Dictionary,
-	ladders: Array[ClimbableLadder]
+	ladders: Array[ClimbableLadder],
+	combat_states_by_peer: Dictionary = {}
 ) -> Dictionary:
 	if config == null or ai_state == AIState.DEAD:
 		return {}
@@ -126,7 +139,7 @@ func step_ai(
 		}
 
 	var prev_state: AIState = ai_state
-	var action: Dictionary = super(delta, players_by_peer, ladders)
+	var action: Dictionary = super(delta, players_by_peer, ladders, combat_states_by_peer)
 	if prev_state == AIState.IDLE_PATROL and ai_state == AIState.CHASE:
 		is_engaged = true
 	return action
@@ -235,10 +248,11 @@ func _step_attack(delta: float) -> Dictionary:
 				"facing": facing,
 			}
 	else:
-		velocity.x = float(facing) * config.attack_speed * _slow_multiplier
+		# Guardrail: Root halts horizontal movement on Stoneback Matriarch without stalling charge state timer or Phase 2 transition.
+		velocity.x = 0.0 if status_effects.is_rooted() else (float(facing) * config.attack_speed * get_speed_multiplier())
 		_apply_gravity(delta)
 		move_and_slide()
-		if is_on_wall():
+		if is_on_wall() and not status_effects.is_rooted():
 			_state_timer = 0.0
 		else:
 			action = {

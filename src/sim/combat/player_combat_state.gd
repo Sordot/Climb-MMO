@@ -4,7 +4,7 @@ extends RefCounted
 ## cooldowns, Shield Block, mobile cast windups, gathering channels, talent modifiers,
 ## equipment stats, combat timer, passive OOC regen, and per-mob bump grace timers).
 
-const SKILL_SLOT_COUNT: int = 4
+const SKILL_SLOT_COUNT: int = 5
 const POTION_COOLDOWN_SEC: float = 3.0
 const CHI_EMPOWER_DURATION_SEC: float = 8.0
 const CHI_EMPOWER_MULTIPLIER: float = 1.25
@@ -33,7 +33,10 @@ var equip_bonus_damage: float = 0.0
 var equip_bonus_defense: float = 0.0
 var talent_ranks: Dictionary = {}
 
-var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+
+# Unified data-driven status effects (HoTs, Stealth, buffs/debuffs).
+var status_effects: StatusEffectContainer = StatusEffectContainer.new()
 
 # Timed active directional Shield Block (Knight RMB)
 var block_timer: float = 0.0
@@ -142,6 +145,7 @@ func clear_transient_combat() -> void:
 	shield_hp = 0.0
 	shield_timer = 0.0
 	chi_empowered_timer = 0.0
+	status_effects.clear()
 	casting_skill = null
 	cast_slot_index = -1
 	cast_mana_spent = 0.0
@@ -205,6 +209,14 @@ func on_dodge_roll_started() -> Dictionary:
 
 func is_chi_empowered() -> bool:
 	return chi_empowered_timer > 0.0
+
+
+func is_stealthed() -> bool:
+	return status_effects.is_stealthed()
+
+
+func get_threat_multiplier() -> float:
+	return class_config.threat_multiplier if class_config != null else 1.0
 
 
 func is_gathering() -> bool:
@@ -310,12 +322,14 @@ func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
 	var base_plus_gear: float = skill.base_damage + (equip_bonus_damage if skill.base_damage > 0.0 else 0.0)
 	return {
 		"damage": roundf(base_plus_gear * (1.0 + dmg_pct)),
+		"damage_mult": 1.0 + dmg_pct,
 		"cooldown": maxf(0.15, skill.cooldown + cd_flat),
 		"mana_cost": skill.mana_cost,
 		"stagger": skill.stagger_duration,
 		"knockback": skill.knockback,
 		"shield": roundf(skill.shield_amount * (1.0 + shield_pct)),
 		"heal": roundf(skill.heal_amount * (1.0 + heal_pct)),
+		"heal_mult": 1.0 + heal_pct,
 		"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
 	}
 
@@ -371,6 +385,7 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 		player.in_combat = false
 		bump_immunity_timer = 0.0
 		attack_recovery_timer = 0.0
+		status_effects.clear()
 		casting_skill = null
 		cast_slot_index = -1
 		cast_mana_spent = 0.0
@@ -563,6 +578,8 @@ func apply_incoming_damage(
 	var hp_damage: float = mitigated - absorbed
 	hp = maxf(1.0 if god_mode else 0.0, hp - hp_damage)
 	enter_combat()
+	# Taking damage breaks Stealth immediately.
+	status_effects.break_stealth()
 
 	var push_dir: float = -1.0 if dir_to_source >= 0.0 else 1.0
 	var impulse: Vector2 = Vector2(push_dir * absf(raw_knockback.x), raw_knockback.y)
@@ -585,4 +602,4 @@ func _absorb_with_shield(incoming: float) -> float:
 
 
 func get_cooldowns_packet() -> Array:
-	return [cooldowns[0], cooldowns[1], cooldowns[2], cooldowns[3]]
+	return [cooldowns[0], cooldowns[1], cooldowns[2], cooldowns[3], cooldowns[4]]

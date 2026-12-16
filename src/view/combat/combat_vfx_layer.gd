@@ -101,6 +101,16 @@ func push_events(events: Array) -> void:
 			beam.color = color
 			beam.duration = 0.26
 			_vfx_items.append(beam)
+		elif kind == "dot_tick":
+			var is_heal_tick: bool = float(ev[5]) > 0.5
+			for i: int in range(4):
+				var sp: SparkParticle = SparkParticle.new()
+				sp.pos = world_pos + Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0))
+				sp.vel = Vector2(randf_range(-32.0, 32.0), randf_range(-95.0, -45.0) if is_heal_tick else randf_range(-55.0, -15.0))
+				sp.color = color.lerp(Color.WHITE, 0.25)
+				sp.size = 2.4
+				sp.duration = randf_range(0.18, 0.28)
+				_sparks.append(sp)
 		elif kind == "sfx" or kind == "tremor_hit":
 			continue
 		else:

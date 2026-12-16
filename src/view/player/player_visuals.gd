@@ -18,6 +18,8 @@ const COLOR_MANTLE: Color = Color(0.32, 0.95, 0.92, 1.0)
 const COLOR_DODGE: Color = Color(0.96, 0.42, 0.48, 1.0)
 
 const GHOST_MODULATE: Color = Color(0.62, 0.94, 1.0, 0.48)
+const STEALTH_ALLY_MODULATE: Color = Color(0.58, 0.50, 0.94, 0.38)
+const STEALTH_OTHER_MODULATE: Color = Color(0.42, 0.38, 0.65, 0.08)
 const RECONCILE_DECAY_SPEED: float = 18.0
 const SLOT_ORDER: Array[String] = ["boots", "legs", "chest", "helm", "offhand", "weapon"]
 
@@ -33,6 +35,8 @@ var _remote_tint: Color = Color.WHITE
 var _facing: int = 1
 var _is_crouched: bool = false
 var _is_ghost: bool = false
+var _is_stealthed: bool = false
+var _stealth_ally_visible: bool = true
 var _has_shield: bool = false
 var _is_chi_empowered: bool = false
 var _equipped_ids: Dictionary = {}
@@ -178,7 +182,7 @@ func _process(delta: float) -> void:
 		position = _reconcile_offset
 
 	var needs_redraw: bool = false
-	if (_is_chi_empowered or _is_casting_spell) and not _is_ghost:
+	if (_is_chi_empowered or _is_casting_spell or _is_stealthed) and not _is_ghost:
 		_aura_phase += delta * 5.2
 		needs_redraw = true
 
@@ -237,6 +241,11 @@ func _draw() -> void:
 		draw_circle(orb_pos, 4.2, Color(1.0, 0.94, 0.55, 0.96))
 		draw_circle(orb_pos, 7.0, Color(1.0, 0.82, 0.22, 0.35))
 
+	# Bandit Vanish stealth shimmer ring (visible to self & party).
+	if _is_stealthed and _stealth_ally_visible:
+		var sp: float = 0.5 + 0.5 * sin(_aura_phase * 1.6)
+		draw_arc(center, 22.0 + 2.0 * sp, 0.0, TAU, 24, Color(0.66, 0.54, 1.0, 0.35 + 0.25 * sp), 1.6)
+
 
 func add_reconciliation_offset(offset: Vector2) -> void:
 	if DisplayServer.get_name() == "headless":
@@ -263,6 +272,16 @@ func set_ghost_visual(ghost: bool) -> void:
 	if _shield_bar != null and _is_ghost:
 		_shield_bar.visible = false
 	_apply_overall_modulate()
+
+
+func set_stealth_visual(stealthed: bool, ally_visible: bool = true) -> void:
+	if _is_stealthed == stealthed and _stealth_ally_visible == ally_visible:
+		return
+	_is_stealthed = stealthed
+	_stealth_ally_visible = ally_visible
+	_apply_overall_modulate()
+	if DisplayServer.get_name() != "headless":
+		queue_redraw()
 
 
 func apply_equipped_visuals(equipped_ids: Dictionary) -> void:
@@ -366,7 +385,12 @@ func _apply_state_visual(state: PlayerController.MoveState) -> void:
 
 
 func _apply_overall_modulate() -> void:
-	modulate = GHOST_MODULATE if _is_ghost else _remote_tint
+	if _is_ghost:
+		modulate = GHOST_MODULATE
+	elif _is_stealthed:
+		modulate = STEALTH_ALLY_MODULATE if _stealth_ally_visible else STEALTH_OTHER_MODULATE
+	else:
+		modulate = _remote_tint
 
 
 func _refresh_equip_slot_visuals() -> void:

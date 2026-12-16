@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "trapper_hunting_shot"
+display_name = "Hunting Shot"
+key_hint = "LMB"
+slot_index = 0
+delivery_type = 3
+aim_mode = 1
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 0.5
+windup_duration = 0.0
+active_duration = 0.1
+base_damage = 25.0
+knockback = Vector2(0, 0)
+knockback_hitstun_sec = 0.0
+stagger_duration = 0.0
+projectile_speed = 600.0
+projectile_range = 500.0
+projectile_radius = 6.0
+tint_color = Color(0.86, 0.94, 0.56, 1)
+sfx_override = "bow_shot"

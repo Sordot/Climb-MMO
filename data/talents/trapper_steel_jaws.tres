@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TalentConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/talent_config.gd" id="1_talent"]
+
+[resource]
+script = ExtResource("1_talent")
+talent_id = "trapper_steel_jaws"
+class_id = "trapper"
+tree_index = 1
+tree_name = "Snarecraft"
+display_name = "Steel Jaws"
+description = "+20% Bear Trap burst & bleed damage per rank."
+max_rank = 2
+target_skill_id = "trapper_bear_trap"
+damage_pct_per_rank = 0.2

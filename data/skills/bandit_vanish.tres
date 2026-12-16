@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+skill_id = "bandit_vanish"
+display_name = "Vanish"
+key_hint = "RMB"
+slot_index = 1
+delivery_type = 9
+aim_mode = 0
+can_use_midair = true
+mana_cost = 0.0
+cooldown = 9.0
+windup_duration = 0.0
+active_duration = 0.15
+can_cancel_recovery = true
+grants_bump_immunity = true
+bump_immunity_linger_sec = 0.25
+base_damage = 0.0
+applies_status_ids = Array[String](["stealth_vanish"])
+tint_color = Color(0.56, 0.48, 0.92, 0.9)
+sfx_override = "stealth_vanish"
