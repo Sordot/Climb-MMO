@@ -11,9 +11,9 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = -196.0
-offset_right = 330.0
-offset_bottom = -10.0
+offset_top = -184.0
+offset_right = 296.0
+offset_bottom = -8.0
 grow_vertical = 0
 mouse_filter = 2
 
@@ -22,8 +22,13 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="LogText" type="RichTextLabel" parent="Anchor/VBox"]
-custom_minimum_size = Vector2(310, 146)
+[node name="LogPanel" type="PanelContainer" parent="Anchor/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="LogText" type="RichTextLabel" parent="Anchor/VBox/LogPanel"]
+custom_minimum_size = Vector2(264, 126)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -37,7 +42,7 @@ layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="ChannelButton" type="Button" parent="Anchor/VBox/InputRow"]
-custom_minimum_size = Vector2(62, 0)
+custom_minimum_size = Vector2(64, 0)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 10

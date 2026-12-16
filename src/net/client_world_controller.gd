@@ -20,6 +20,7 @@ const REDUNDANT_INPUT_SEND_COUNT: int = 3
 const RECONCILE_POS_TOLERANCE: float = 4.0
 const VENDOR_AUTO_CLOSE_RADIUS: float = 96.0
 const BANK_AUTO_CLOSE_RADIUS: float = 96.0
+const PEER_INTERACT_RADIUS: float = 96.0
 const SKILL_BUFFER_WINDOW_SEC: float = 0.14
 const SKILL_BUFFER_LEAD_SEC: float = 0.025
 
@@ -265,7 +266,7 @@ func show_local_speech_bubble(sender_peer_id: int, text: String) -> void:
 			proxy.show_speech_bubble(text)
 
 
-func find_nearest_interactable_peer(max_dist: float = 110.0) -> Dictionary:
+func find_nearest_interactable_peer(max_dist: float = PEER_INTERACT_RADIUS) -> Dictionary:
 	if not is_instance_valid(_local_player):
 		return {}
 	var best_peer: int = 0
@@ -995,3 +996,26 @@ func _update_world_prompts() -> void:
 	if _was_near_bank and not near_any_bank:
 		bank_range_exited.emit()
 	_was_near_bank = near_any_bank
+
+	# Subtle [F] Interact pill on the SINGLE closest eligible peer within 96px (including Ghosts;
+	# hidden whenever a modal panel is already open, or if peer is stealthed non-party).
+	var closest_peer_id: int = 0
+	var closest_dist: float = PEER_INTERACT_RADIUS
+	if not _ui_panel_blocks_skills:
+		for pid_val: Variant in _remote_proxies.keys():
+			var pid: int = int(pid_val)
+			var proxy: RemotePlayerProxy = _remote_proxies[pid] as RemotePlayerProxy
+			if not is_instance_valid(proxy):
+				continue
+			if proxy.is_stealthed_peer() and not proxy.is_party_member():
+				continue
+			var d: float = feet_pos.distance_to(proxy.global_position)
+			if d <= closest_dist:
+				closest_dist = d
+				closest_peer_id = pid
+
+	for pid_val: Variant in _remote_proxies.keys():
+		var pid: int = int(pid_val)
+		var proxy: RemotePlayerProxy = _remote_proxies[pid] as RemotePlayerProxy
+		if is_instance_valid(proxy):
+			proxy.set_interact_prompt_visible(closest_peer_id > 0 and pid == closest_peer_id)

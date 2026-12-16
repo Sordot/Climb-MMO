@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -290.0
-offset_top = -150.0
-offset_right = 290.0
-offset_bottom = 130.0
+offset_left = -310.0
+offset_top = -180.0
+offset_right = 310.0
+offset_bottom = 135.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -30,7 +30,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Talents (T)"
+text = "Talents [T]"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
 layout_mode = 2

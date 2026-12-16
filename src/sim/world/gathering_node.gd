@@ -30,7 +30,10 @@ func _ready() -> void:
 
 	_refresh_visuals()
 	if _prompt_label != null and not Engine.is_editor_hint():
+		UiThemeFactory.style_world_prompt(_prompt_label)
 		_prompt_label.visible = false
+	if _name_label != null and not Engine.is_editor_hint():
+		UiThemeFactory.apply_hud_outline(_name_label, 2)
 
 
 func _refresh_visuals() -> void:
@@ -59,6 +62,8 @@ func set_personal_cooldown(remaining: float) -> void:
 	_visuals.modulate = Color.WHITE if ready_now else Color(0.55, 0.58, 0.62, 0.42)
 	if _prompt_label != null and config != null:
 		_prompt_label.text = "[E] Gather %s" % config.display_name if ready_now else "Respawning (%.0fs)" % ceilf(_personal_cd_remaining)
+		if not Engine.is_editor_hint():
+			UiThemeFactory.refresh_world_prompt_layout(_prompt_label)
 
 
 func set_prompt_visible(show_prompt: bool) -> void:

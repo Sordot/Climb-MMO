@@ -12,55 +12,73 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -240.0
-offset_top = -180.0
-offset_right = 240.0
-offset_bottom = 140.0
+offset_left = -260.0
+offset_top = -205.0
+offset_right = 260.0
+offset_bottom = 145.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Professions & Crafting (C)"
+text = "Professions & Crafting [C]"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(26, 24)
 layout_mode = 2
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "X"
 
-[node name="ProfHeader" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-modulate = Color(0.75, 0.85, 0.95, 1)
-text = "Professions (Lv 1–99):"
-
-[node name="ProfBox" type="VBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 2
-
-[node name="Sep" type="HSeparator" parent="Panel/VBox"]
+[node name="ProfCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
 
-[node name="RecipeHeader" type="Label" parent="Panel/VBox"]
+[node name="ProfVBox" type="VBoxContainer" parent="Panel/VBox/ProfCard"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
-modulate = Color(0.75, 0.85, 0.95, 1)
-text = "Recipes (Out of Combat):"
+theme_override_constants/separation = 4
 
-[node name="RecipeScroll" type="ScrollContainer" parent="Panel/VBox"]
+[node name="ProfHeader" type="Label" parent="Panel/VBox/ProfCard/ProfVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Professions (Lv 1–99)"
+
+[node name="ProfBox" type="GridContainer" parent="Panel/VBox/ProfCard/ProfVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 4
+columns = 2
+
+[node name="RecipeCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="RecipeBox" type="VBoxContainer" parent="Panel/VBox/RecipeScroll"]
+[node name="RecipeVBox" type="VBoxContainer" parent="Panel/VBox/RecipeCard"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="RecipeHeader" type="Label" parent="Panel/VBox/RecipeCard/RecipeVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Recipes (Out of Combat)  ·  Hover to preview item"
+
+[node name="RecipeScroll" type="ScrollContainer" parent="Panel/VBox/RecipeCard/RecipeVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="RecipeBox" type="VBoxContainer" parent="Panel/VBox/RecipeCard/RecipeVBox/RecipeScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6

@@ -22,9 +22,12 @@ func _ready() -> void:
 
 	if _name_label != null:
 		_name_label.text = display_name
+		if not Engine.is_editor_hint():
+			UiThemeFactory.apply_hud_outline(_name_label, 2)
 	if _prompt_label != null:
 		_prompt_label.text = prompt_text
 		if not Engine.is_editor_hint():
+			UiThemeFactory.style_world_prompt(_prompt_label)
 			_prompt_label.visible = false
 
 

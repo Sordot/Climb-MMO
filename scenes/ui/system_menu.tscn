@@ -32,7 +32,7 @@ theme_override_constants/separation = 10
 [node name="TitleLabel" type="Label" parent="Center/Panel/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "System Menu (Esc)"
+text = "System Menu [Esc]"
 horizontal_alignment = 1
 
 [node name="Tabs" type="TabContainer" parent="Center/Panel/VBox"]

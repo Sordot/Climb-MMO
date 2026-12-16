@@ -34,28 +34,33 @@ text = "Party: Solo"
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -196.0
-offset_top = 10.0
+offset_left = -210.0
+offset_top = 8.0
 offset_right = -12.0
-offset_bottom = 30.0
+offset_bottom = 28.0
 grow_horizontal = 0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 11
-modulate = Color(0.78, 0.84, 0.92, 0.65)
+modulate = Color(0.84, 0.88, 0.96, 0.82)
 text = "[Esc] Menu  |  [F3] Telemetry"
 horizontal_alignment = 2
 
-[node name="NoticeLabel" type="Label" parent="."]
+[node name="NoticeCenter" type="CenterContainer" parent="."]
 visible = false
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -300.0
-offset_top = 14.0
-offset_right = 300.0
-offset_bottom = 42.0
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 10.0
+offset_bottom = 44.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 15
+
+[node name="NoticeBanner" type="PanelContainer" parent="NoticeCenter"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NoticeLabel" type="Label" parent="NoticeCenter/NoticeBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
 text = "Notice"
 horizontal_alignment = 1

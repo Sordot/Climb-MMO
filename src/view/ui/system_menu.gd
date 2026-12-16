@@ -52,6 +52,7 @@ func _ready() -> void:
 		return
 
 	visible = false
+	UiThemeFactory.apply_theme(self)
 	for ctrl: Control in [
 		_master_slider, _master_mute, _sfx_slider, _sfx_mute, _move_slider, _move_mute, _amb_slider, _amb_mute,
 		_level_up_btn, _party_btn, _class_btn, _bot_btn, _god_btn,

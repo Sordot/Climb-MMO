@@ -21,6 +21,7 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	UiThemeFactory.apply_theme(self)
 	visibility_changed.connect(func() -> void:
 		if not visible:
 			TooltipOverlay.hide_now()
@@ -60,8 +61,8 @@ func _refresh() -> void:
 	var reset_cost: int = int(_payload.get("reset_cost", 10))
 	var ranks: Dictionary = _payload.get("ranks", {}) as Dictionary
 
-	_title_label.text = "%s Talents (T)" % class_id.capitalize()
-	_points_label.text = "Available Points: %d  (Total Earned: %d — 1 pt at Lv 3, 6, 9)" % [avail, total]
+	_title_label.text = "%s Talents [T]" % class_id.capitalize()
+	_points_label.text = "Available Points: %d  ·  Total Earned: %d (1 pt at Lv 3, 6, 9)" % [avail, total]
 	_reset_button.text = "Reset Talents (%dg — Hub Only)" % reset_cost
 	_reset_button.disabled = spent <= 0 or not _in_hub
 
@@ -72,6 +73,7 @@ func _refresh() -> void:
 	for tree_idx: int in range(3):
 		var col_panel: PanelContainer = PanelContainer.new()
 		col_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UiThemeFactory.style_section_card(col_panel)
 		var vbox: VBoxContainer = VBoxContainer.new()
 		vbox.add_theme_constant_override(&"separation", 6)
 		col_panel.add_child(vbox)
@@ -92,36 +94,66 @@ func _refresh() -> void:
 
 		for t: TalentConfig in tree_nodes:
 			var rank: int = int(ranks.get(t.talent_id, 0))
+			var node_card: PanelContainer = PanelContainer.new()
+			node_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			node_card.mouse_filter = Control.MOUSE_FILTER_PASS
+			var normal_sb: StyleBoxFlat = UiThemeFactory.make_box(
+				UiThemeFactory.COL_ROW_BG,
+				UiThemeFactory.COL_EMERALD if rank > 0 else UiThemeFactory.COL_ROW_BORDER,
+				1, 4, 7, 6
+			)
+			var hover_sb: StyleBoxFlat = UiThemeFactory.make_box(UiThemeFactory.COL_ROW_HOVER_BG, UiThemeFactory.COL_ROW_HOVER_BORDER, 1, 4, 7, 6)
+			node_card.add_theme_stylebox_override(&"panel", normal_sb)
+
+			var nvbox: VBoxContainer = VBoxContainer.new()
+			nvbox.add_theme_constant_override(&"separation", 4)
+			nvbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			node_card.add_child(nvbox)
+
 			var name_lbl: Label = Label.new()
 			name_lbl.text = "%s (%d/%d)" % [t.display_name, rank, t.max_rank]
 			name_lbl.add_theme_font_size_override(&"font_size", 12)
-			name_lbl.modulate = Color(0.42, 0.96, 0.62, 1.0) if rank > 0 else Color.WHITE
-			name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-			var cap_t: TalentConfig = t
-			var cap_r: int = rank
-			name_lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_talent(cap_t, cap_r))
-			name_lbl.mouse_exited.connect(TooltipOverlay.hide_now)
-			vbox.add_child(name_lbl)
+			name_lbl.modulate = UiThemeFactory.COL_EMERALD if rank > 0 else Color.WHITE
+			name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nvbox.add_child(name_lbl)
 
 			var desc_lbl: Label = Label.new()
 			desc_lbl.text = t.description
 			desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			desc_lbl.add_theme_font_size_override(&"font_size", 11)
-			desc_lbl.modulate = Color(0.78, 0.82, 0.88, 1.0)
-			vbox.add_child(desc_lbl)
+			desc_lbl.modulate = UiThemeFactory.COL_TEXT_MUTED
+			desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			nvbox.add_child(desc_lbl)
 
 			var btn: Button = Button.new()
 			btn.text = "Maxed" if rank >= t.max_rank else "Learn (+1)"
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.disabled = avail <= 0 or rank >= t.max_rank
 			btn.add_theme_font_size_override(&"font_size", 11)
-			btn.mouse_entered.connect(func() -> void: TooltipOverlay.show_talent(cap_t, cap_r))
-			btn.mouse_exited.connect(TooltipOverlay.hide_now)
+			var cap_t: TalentConfig = t
+			var cap_r: int = rank
+			node_card.mouse_entered.connect(func() -> void:
+				node_card.add_theme_stylebox_override(&"panel", hover_sb)
+				TooltipOverlay.show_talent(cap_t, cap_r)
+			)
+			node_card.mouse_exited.connect(func() -> void:
+				node_card.add_theme_stylebox_override(&"panel", normal_sb)
+				TooltipOverlay.hide_now()
+			)
+			btn.mouse_entered.connect(func() -> void:
+				node_card.add_theme_stylebox_override(&"panel", hover_sb)
+				TooltipOverlay.show_talent(cap_t, cap_r)
+			)
+			btn.mouse_exited.connect(func() -> void:
+				node_card.add_theme_stylebox_override(&"panel", normal_sb)
+				TooltipOverlay.hide_now()
+			)
 			var tid_cap: String = t.talent_id
 			btn.pressed.connect(func() -> void:
 				btn.release_focus()
 				learn_talent_requested.emit(tid_cap)
 			)
-			vbox.add_child(btn)
+			nvbox.add_child(btn)
+			vbox.add_child(node_card)
 
 		_trees_box.add_child(col_panel)

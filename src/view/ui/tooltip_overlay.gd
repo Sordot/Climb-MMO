@@ -1,7 +1,8 @@
 class_name TooltipOverlay
 extends CanvasLayer
-## Unified client-only hover tooltip overlay (Slice 0.6c).
-## Unshaded, strictly mouse_filter = IGNORE, screen-edge clamped, and auto-hidden on panel close/refresh.
+## Unified client-only hover tooltip overlay (Slice 0.6c / polished in 0.6d).
+## High-opacity dark slate backing (~0.97 alpha), dynamic rarity/category border accent,
+## crisp section dividers, screen-edge clamping, and strictly mouse_filter = IGNORE.
 
 static var _instance: TooltipOverlay = null
 
@@ -11,7 +12,9 @@ const SCREEN_MARGIN: float = 10.0
 @onready var _panel: PanelContainer = $TooltipPanel
 @onready var _title_label: Label = $TooltipPanel/VBox/TitleLabel
 @onready var _sub_label: Label = $TooltipPanel/VBox/SubtitleLabel
+@onready var _sep_top: HSeparator = $TooltipPanel/VBox/SepTop
 @onready var _body_label: Label = $TooltipPanel/VBox/BodyLabel
+@onready var _sep_bottom: HSeparator = $TooltipPanel/VBox/SepBottom
 @onready var _footer_label: Label = $TooltipPanel/VBox/FooterLabel
 
 
@@ -22,19 +25,11 @@ func _ready() -> void:
 		return
 	_instance = self
 	visible = true
+	UiThemeFactory.apply_theme(self)
 	if _panel != null:
 		_panel.visible = false
 		_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.bg_color = Color(0.06, 0.07, 0.11, 0.95)
-		sb.border_color = Color(0.56, 0.66, 0.82, 0.90)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(4)
-		sb.content_margin_left = 10.0
-		sb.content_margin_right = 10.0
-		sb.content_margin_top = 8.0
-		sb.content_margin_bottom = 8.0
-		_panel.add_theme_stylebox_override("panel", sb)
+		_apply_border_accent(Color(0.56, 0.66, 0.82, 0.95))
 
 
 func _exit_tree() -> void:
@@ -45,6 +40,17 @@ func _exit_tree() -> void:
 func _process(_delta: float) -> void:
 	if _panel != null and _panel.visible:
 		_reposition_to_mouse()
+
+
+func _apply_border_accent(accent: Color) -> void:
+	if _panel == null:
+		return
+	var sb: StyleBoxFlat = UiThemeFactory.make_box(
+		Color(0.045, 0.055, 0.085, 0.97),
+		Color(accent.r, accent.g, accent.b, 0.92),
+		2, 5, 11, 9
+	)
+	_panel.add_theme_stylebox_override(&"panel", sb)
 
 
 func _reposition_to_mouse() -> void:
@@ -76,19 +82,23 @@ static func show_raw(
 	subtitle: String,
 	body_lines: Array[String],
 	footer: String = "",
-	footer_color: Color = Color(0.95, 0.84, 0.36, 1.0)
+	footer_color: Color = Color(1.0, 0.86, 0.36, 1.0),
+	border_accent: Color = Color(0.56, 0.66, 0.82, 0.95)
 ) -> void:
 	if not is_instance_valid(_instance) or _instance._panel == null:
 		return
+	_instance._apply_border_accent(border_accent)
 	_instance._title_label.text = title
 	_instance._title_label.modulate = title_color
 	_instance._sub_label.text = subtitle
 	_instance._sub_label.visible = not subtitle.is_empty()
 	_instance._body_label.text = "\n".join(body_lines)
 	_instance._body_label.visible = not body_lines.is_empty()
+	_instance._sep_top.visible = not body_lines.is_empty()
 	_instance._footer_label.text = footer
 	_instance._footer_label.modulate = footer_color
 	_instance._footer_label.visible = not footer.is_empty()
+	_instance._sep_bottom.visible = not footer.is_empty()
 	_instance._panel.visible = true
 	_instance._reposition_to_mouse()
 
@@ -101,12 +111,12 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
 	var r_idx: int = clampi(int(cfg.rarity), 0, rarity_names.size() - 1)
 	var type_names: Array[String] = ["Weapon", "Armor", "Consumable", "Material"]
 	var t_idx: int = clampi(int(cfg.item_type), 0, type_names.size() - 1)
-	var slot_part: String = " — %s" % cfg.get_slot_key().capitalize() if cfg.is_equippable() else ""
+	var slot_part: String = "  ·  %s" % cfg.get_slot_key().capitalize() if cfg.is_equippable() else ""
 	var sub: String = "%s %s%s" % [rarity_names[r_idx], type_names[t_idx], slot_part]
 
 	var lines: Array[String] = []
 	if cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP:
-		lines.append("[Bind on Pickup] — Cannot be traded")
+		lines.append("[Bind on Pickup] — Untradeable (Personal Bank OK)")
 	if cfg.bonus_damage > 0.0:
 		lines.append("+%d Attack / Spell Damage" % int(cfg.bonus_damage))
 	if cfg.bonus_hp > 0.0:
@@ -114,7 +124,7 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
 	if cfg.bonus_defense > 0.0:
 		lines.append("+%d Defense" % int(cfg.bonus_defense))
 	if cfg.heal_amount > 0.0:
-		lines.append("Use: Restores %d HP (3s CD)" % int(cfg.heal_amount))
+		lines.append("Use: Restores %d HP (3.0s CD)" % int(cfg.heal_amount))
 	if cfg.max_durability > 0:
 		var cur_dur: int = inst.durability if inst != null else cfg.max_durability
 		var broken_str: String = "  [BROKEN — No stats!]" if cur_dur <= 0 else ""
@@ -122,12 +132,13 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
 	if inst != null and inst.quantity > 1:
 		lines.append("Stack: %d / %d" % [inst.quantity, cfg.max_stack])
 	if not cfg.description.is_empty():
-		lines.append(cfg.description)
+		lines.append("\"%s\"" % cfg.description)
 
 	var footer: String = "Sell Value: %dg" % cfg.sell_value
 	if cfg.buy_price > 0:
-		footer += "  |  Vendor: %dg" % cfg.buy_price
-	show_raw(cfg.display_name, ItemConfig.get_rarity_color(cfg.rarity), sub, lines, footer)
+		footer += "   |   Vendor: %dg" % cfg.buy_price
+	var rarity_col: Color = ItemConfig.get_rarity_color(cfg.rarity)
+	show_raw(cfg.display_name, rarity_col, sub, lines, footer, UiThemeFactory.COL_GOLD, rarity_col)
 
 
 static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool) -> void:
@@ -145,7 +156,7 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 		meta_parts.append("%d Mana" % int(skill.mana_cost))
 	if skill.windup_duration > 0.0:
 		meta_parts.append("%.2fs Cast" % skill.windup_duration)
-	var sub: String = "  |  ".join(meta_parts)
+	var sub: String = "  ·  ".join(meta_parts)
 
 	var lines: Array[String] = []
 	if dmg_val > 0.0:
@@ -184,7 +195,7 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 		if scfg != null:
 			lines.append("Applies %s (%.1fs)" % [scfg.display_name, scfg.duration_sec])
 
-	show_raw(skill.display_name, Color(0.92, 0.96, 1.0, 1.0), sub, lines)
+	show_raw(skill.display_name, Color(0.95, 0.98, 1.0, 1.0), sub, lines, "", UiThemeFactory.COL_GOLD, Color(0.42, 0.72, 1.0, 0.92))
 
 
 static func show_status(cfg: StatusEffectConfig, remaining_sec: float, stacks: int) -> void:
@@ -206,14 +217,14 @@ static func show_status(cfg: StatusEffectConfig, remaining_sec: float, stacks: i
 		lines.append("Rooted in place")
 	if cfg.is_stealth:
 		lines.append("Stealthed: drops aggro, empowers opening attack")
-	show_raw(cfg.display_name, cfg.badge_color, sub, lines)
+	show_raw(cfg.display_name, cfg.badge_color, sub, lines, "", UiThemeFactory.COL_GOLD, cfg.badge_color)
 
 
 static func show_talent(cfg: TalentConfig, current_rank: int) -> void:
 	if cfg == null:
 		hide_now()
 		return
-	var sub: String = "%s Spec  |  Rank %d / %d" % [cfg.tree_name, current_rank, cfg.max_rank]
+	var sub: String = "%s Spec  ·  Rank %d / %d" % [cfg.tree_name, current_rank, cfg.max_rank]
 	var lines: Array[String] = []
 	if not cfg.description.is_empty():
 		lines.append(cfg.description)
@@ -227,5 +238,5 @@ static func show_talent(cfg: TalentConfig, current_rank: int) -> void:
 		lines.append("Per Rank: +%d%% Healing" % int(roundf(cfg.heal_pct_per_rank * 100.0)))
 	if cfg.mana_refund_flat_per_rank != 0.0:
 		lines.append("Per Rank: +%d Mana Refund" % int(roundf(cfg.mana_refund_flat_per_rank)))
-	var title_col: Color = Color(0.45, 0.98, 0.65, 1.0) if current_rank > 0 else Color(0.95, 0.88, 0.55, 1.0)
-	show_raw(cfg.display_name, title_col, sub, lines)
+	var title_col: Color = UiThemeFactory.COL_EMERALD if current_rank > 0 else UiThemeFactory.COL_GOLD
+	show_raw(cfg.display_name, title_col, sub, lines, "", UiThemeFactory.COL_GOLD, title_col)

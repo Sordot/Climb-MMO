@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -210.0
-offset_top = -150.0
-offset_right = 210.0
-offset_bottom = 150.0
+offset_left = -225.0
+offset_top = -185.0
+offset_right = 225.0
+offset_bottom = 135.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -25,34 +25,45 @@ theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-modulate = Color(0.95, 0.86, 0.45, 1)
+modulate = Color(1, 0.86, 0.38, 1)
 text = "Inspect: P2"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(26, 24)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 11
 text = "X"
 
-[node name="StatsLabel" type="Label" parent="Panel/VBox"]
+[node name="StatsCard" type="PanelContainer" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="StatsLabel" type="Label" parent="Panel/VBox/StatsCard"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-modulate = Color(0.82, 0.9, 1, 1)
+modulate = Color(0.84, 0.92, 1, 1)
 text = "Stats"
 
-[node name="Sep" type="HSeparator" parent="Panel/VBox"]
+[node name="EquipCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
+size_flags_vertical = 3
 
-[node name="EquipHeader" type="Label" parent="Panel/VBox"]
+[node name="EquipVBox" type="VBoxContainer" parent="Panel/VBox/EquipCard"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
-text = "Equipped Gear (hover for stats):"
+theme_override_constants/separation = 4
 
-[node name="EquipBox" type="VBoxContainer" parent="Panel/VBox"]
+[node name="EquipHeader" type="Label" parent="Panel/VBox/EquipCard/EquipVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Equipped Gear  ·  Hover any slot for full stats"
+
+[node name="EquipBox" type="VBoxContainer" parent="Panel/VBox/EquipCard/EquipVBox"]
 layout_mode = 2
 theme_override_constants/separation = 4

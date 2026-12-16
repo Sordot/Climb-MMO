@@ -1,6 +1,6 @@
 class_name PeerContextMenu
 extends CanvasLayer
-## Compact client-only popup menu for interacting with nearby or partied peers (Slice 0.6c).
+## Compact client-only popup menu for interacting with nearby or partied peers (Slice 0.6d polished).
 ## Triggered via [F] near a RemotePlayerProxy or clicking a member in PartyFramesHud.
 
 signal inspect_requested(peer_id: int)
@@ -9,6 +9,7 @@ signal kick_party_requested(peer_id: int)
 signal trade_requested(peer_id: int)
 
 var _target_peer_id: int = 0
+var _party_action_is_kick: bool = false
 
 @onready var _panel: PanelContainer = $MenuPanel
 @onready var _title_label: Label = $MenuPanel/VBox/TitleLabel
@@ -17,14 +18,15 @@ var _target_peer_id: int = 0
 @onready var _trade_btn: Button = $MenuPanel/VBox/TradeButton
 @onready var _cancel_btn: Button = $MenuPanel/VBox/CancelButton
 
-var _party_action_is_kick: bool = false
-
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		visible = false
 		return
 	visible = false
+	UiThemeFactory.apply_theme(self)
+	if _panel != null:
+		_panel.add_theme_stylebox_override(&"panel", UiThemeFactory.make_box(UiThemeFactory.COL_MODAL_BG, UiThemeFactory.COL_GOLD, 2, 5, 10, 8))
 	for btn: Button in [_inspect_btn, _party_btn, _trade_btn, _cancel_btn]:
 		btn.focus_mode = Control.FOCUS_NONE
 	_inspect_btn.pressed.connect(_on_inspect_pressed)

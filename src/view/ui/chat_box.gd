@@ -10,7 +10,8 @@ const MAX_LOG_LINES: int = 40
 var _active_channel: String = "local"
 var _lines: Array[String] = []
 
-@onready var _log_text: RichTextLabel = $Anchor/VBox/LogText
+@onready var _log_panel: PanelContainer = $Anchor/VBox/LogPanel
+@onready var _log_text: RichTextLabel = $Anchor/VBox/LogPanel/LogText
 @onready var _channel_btn: Button = $Anchor/VBox/InputRow/ChannelButton
 @onready var _input: LineEdit = $Anchor/VBox/InputRow/ChatInput
 
@@ -20,6 +21,17 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	UiThemeFactory.apply_theme(self)
+	if _log_panel != null:
+		_log_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_log_panel.add_theme_stylebox_override(
+			&"panel",
+			UiThemeFactory.make_box(Color(0.035, 0.045, 0.072, 0.56), Color(0.24, 0.30, 0.42, 0.45), 1, 4, 7, 5)
+		)
+	if _log_text != null:
+		_log_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_log_text.add_theme_color_override(&"font_outline_color", Color(0.01, 0.02, 0.03, 0.96))
+		_log_text.add_theme_constant_override(&"outline_size", 2)
 	_channel_btn.focus_mode = Control.FOCUS_NONE
 	_channel_btn.pressed.connect(_on_toggle_channel)
 	_input.text_submitted.connect(_on_text_submitted)

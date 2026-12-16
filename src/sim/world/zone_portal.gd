@@ -35,6 +35,7 @@ func _ready() -> void:
 
 	_refresh_visuals()
 	if _prompt_label != null and not Engine.is_editor_hint():
+		UiThemeFactory.style_world_prompt(_prompt_label)
 		_prompt_label.visible = false
 
 
@@ -45,6 +46,8 @@ func _refresh_visuals() -> void:
 		_inner_rect.color = Color(arch_color.r * 0.25, arch_color.g * 0.25, arch_color.b * 0.3, 0.9)
 	if _prompt_label != null:
 		_prompt_label.text = prompt_text
+		if not Engine.is_editor_hint():
+			UiThemeFactory.refresh_world_prompt_layout(_prompt_label)
 
 
 func is_position_in_range(feet_pos: Vector2) -> bool:

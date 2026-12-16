@@ -57,10 +57,18 @@ func _ready() -> void:
 		return
 
 	visible = false
+	UiThemeFactory.apply_theme(self)
+	_style_progress_bar(_hp_bar, Color(0.84, 0.22, 0.26, 1.0))
+	_style_progress_bar(_mana_bar, Color(0.24, 0.54, 0.96, 1.0))
+	_style_progress_bar(_xp_bar, Color(0.58, 0.38, 0.92, 1.0))
+	_style_progress_bar(_cast_bar, Color(0.94, 0.66, 0.20, 1.0))
+	_style_progress_bar(_boss_hp_bar, Color(0.80, 0.20, 0.50, 1.0))
 	_boss_container.visible = false
 	_boss_alert_label.visible = false
 	_cast_bar.visible = false
 	_shield_overlay.visible = false
+	for lbl: Control in [_header_label, _hp_label, _mana_label, _xp_label, _cast_label, _boss_title_label, _boss_hp_label, _boss_alert_label, _boss_aggro_label, _potion_label, _gold_label]:
+		UiThemeFactory.apply_hud_outline(lbl, 2)
 	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
 		btn.focus_mode = Control.FOCUS_NONE
 	_map_button.pressed.connect(func() -> void: _map_button.release_focus(); toggle_map_requested.emit())
@@ -68,6 +76,14 @@ func _ready() -> void:
 	_talent_button.pressed.connect(func() -> void: _talent_button.release_focus(); toggle_talents_requested.emit())
 	_bag_button.pressed.connect(func() -> void: _bag_button.release_focus(); toggle_inventory_requested.emit())
 	_cache_hotbar_nodes()
+
+
+func _style_progress_bar(bar: ProgressBar, fill_color: Color) -> void:
+	if bar == null:
+		return
+	# Keep modulate pure white so child labels (HP / Mana / XP text) never get tinted by the bar color.
+	bar.modulate = Color.WHITE
+	bar.add_theme_stylebox_override(&"fill", UiThemeFactory.make_box(fill_color, Color(1.0, 1.0, 1.0, 0.18), 0, 3, 0, 0))
 
 
 func set_local_peer_id(peer_id: int) -> void:
@@ -98,10 +114,17 @@ func _cache_hotbar_nodes() -> void:
 			ctrl.mouse_entered.connect(func() -> void: _on_skill_slot_hovered(cap_slot))
 			ctrl.mouse_exited.connect(TooltipOverlay.hide_now)
 			_slot_panels.append(ctrl)
-		_slot_keys.append(child.get_node("KeyLabel") as Label)
-		_slot_names.append(child.get_node("NameLabel") as Label)
+		var k_lbl: Label = child.get_node("KeyLabel") as Label
+		var n_lbl: Label = child.get_node("NameLabel") as Label
+		var cd_lbl: Label = child.get_node("CooldownLabel") as Label
+		UiThemeFactory.apply_hud_outline(k_lbl, 2)
+		UiThemeFactory.apply_hud_outline(n_lbl, 1)
+		UiThemeFactory.apply_hud_outline(cd_lbl, 2)
+		k_lbl.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
+		_slot_keys.append(k_lbl)
+		_slot_names.append(n_lbl)
 		_slot_cd_fills.append(child.get_node("CooldownFill") as ColorRect)
-		_slot_cd_labels.append(child.get_node("CooldownLabel") as Label)
+		_slot_cd_labels.append(cd_lbl)
 		slot_idx += 1
 
 
@@ -200,8 +223,9 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		var total: float = skill.cooldown if skill != null else 1.0
 		var ratio: float = clampf(rem / maxf(0.01, total), 0.0, 1.0)
 		_slot_cd_fills[i].visible = rem > 0.02
-		_slot_cd_fills[i].size.y = 54.0 * ratio
-		_slot_cd_fills[i].position.y = 54.0 - _slot_cd_fills[i].size.y
+		var slot_h: float = _slot_panels[i].size.y if i < _slot_panels.size() and _slot_panels[i].size.y > 0.0 else 50.0
+		_slot_cd_fills[i].size.y = slot_h * ratio
+		_slot_cd_fills[i].position.y = slot_h - _slot_cd_fills[i].size.y
 		_slot_cd_labels[i].visible = rem > 0.05
 		_slot_cd_labels[i].text = "%.1f" % rem
 

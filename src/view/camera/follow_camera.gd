@@ -84,10 +84,27 @@ func _clamp_to_floor_bounds(pos: Vector2) -> Vector2:
 	return pos
 
 
+func _is_pointer_over_ui() -> bool:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return false
+	var hovered: Control = vp.gui_get_hovered_control()
+	if hovered == null:
+		return false
+	var curr: Node = hovered
+	while curr != null:
+		if curr is CanvasLayer:
+			return true
+		curr = curr.get_parent()
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if not mb.pressed:
+			return
+		if _is_pointer_over_ui():
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_target_zoom = clampf(_target_zoom + zoom_step, min_zoom, max_zoom)

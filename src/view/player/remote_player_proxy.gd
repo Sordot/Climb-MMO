@@ -25,6 +25,7 @@ var _gather_timer: float = 0.0
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
+var _interact_prompt: Label = null
 
 
 func _ready() -> void:
@@ -32,7 +33,22 @@ func _ready() -> void:
 		_visuals.set_remote_tint(Color(0.92, 0.94, 1.0, 0.92))
 	if _name_label != null and DisplayServer.get_name() != "headless":
 		_name_label.material = LightTextureCache.get_unshaded_material()
+		UiThemeFactory.apply_hud_outline(_name_label, 2)
+	if DisplayServer.get_name() != "headless":
+		_interact_prompt = Label.new()
+		_interact_prompt.name = "PeerInteractPrompt"
+		_interact_prompt.text = "[F] Interact"
+		_interact_prompt.position = Vector2(0.0, -90.0)
+		_interact_prompt.z_index = 18
+		_interact_prompt.visible = false
+		add_child(_interact_prompt)
+		UiThemeFactory.style_world_prompt(_interact_prompt, true)
 	_refresh_label()
+
+
+func set_interact_prompt_visible(shown: bool) -> void:
+	if _interact_prompt != null and DisplayServer.get_name() != "headless":
+		_interact_prompt.visible = shown
 
 
 func enable_lantern(cfg: FloorAtmosphereConfig) -> void:

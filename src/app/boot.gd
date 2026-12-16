@@ -96,6 +96,7 @@ func _ready() -> void:
 			if is_instance_valid(node):
 				node.queue_free()
 	else:
+		UiThemeFactory.apply_theme(_ui_layer)
 		_host_button.pressed.connect(_on_host_button_pressed)
 		_join_button.pressed.connect(_on_join_button_pressed)
 		_system_menu.level_up_requested.connect(_session.request_dev_level_up)
@@ -224,11 +225,33 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_system_menu()
 
 
+func _is_trade_active() -> bool:
+	return is_instance_valid(_trade_panel) and _trade_panel.visible
+
+
+func _close_competing_center_panels(keep_panel: CanvasLayer = null, keep_inventory: bool = false) -> void:
+	TooltipOverlay.hide_now()
+	for p: CanvasLayer in [_vendor_panel, _bank_panel, _map_overlay, _crafting_panel, _talent_panel, _inspect_panel, _peer_context_menu, _system_menu]:
+		if is_instance_valid(p) and p != keep_panel and p.visible:
+			if p == _vendor_panel:
+				_vendor_panel.close_panel()
+			elif p == _bank_panel:
+				_bank_panel.close_panel()
+			else:
+				p.visible = false
+	if not keep_inventory and is_instance_valid(_inventory_panel) and _inventory_panel != keep_panel:
+		_inventory_panel.visible = false
+
+
 func _open_nearest_peer_menu() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	var cw: ClientWorldController = _session.get_client_world()
 	if cw == null or not is_instance_valid(_peer_context_menu):
 		return
-	var found: Dictionary = cw.find_nearest_interactable_peer(110.0)
+	var found: Dictionary = cw.find_nearest_interactable_peer(ClientWorldController.PEER_INTERACT_RADIUS)
 	if found.is_empty():
 		if is_instance_valid(_debug_overlay):
 			_debug_overlay.show_notice("No nearby player in range (Press F near a peer or click Party Frames).", false)
@@ -240,6 +263,10 @@ func _open_nearest_peer_menu() -> void:
 
 
 func _open_peer_context_menu(target_peer_id: int, target_is_ghost: bool, screen_pos: Vector2) -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	if not is_instance_valid(_peer_context_menu) or target_peer_id <= 0 or target_peer_id == _cached_peer_id:
 		return
 	var in_my_party: bool = _cached_party_members.has(target_peer_id)
@@ -289,7 +316,10 @@ func _close_gameplay_panels() -> void:
 
 func _toggle_system_menu() -> void:
 	if is_instance_valid(_system_menu):
-		_system_menu.visible = not _system_menu.visible
+		var next_open: bool = not _system_menu.visible
+		if next_open:
+			_close_competing_center_panels(_system_menu, false)
+		_system_menu.visible = next_open
 		if _system_menu.visible:
 			_system_menu.refresh_audio_controls()
 
@@ -303,23 +333,51 @@ func _toggle_telemetry_overlay() -> void:
 
 
 func _toggle_inventory_panel() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	if is_instance_valid(_inventory_panel):
-		_inventory_panel.visible = not _inventory_panel.visible
+		var next_open: bool = not _inventory_panel.visible
+		if next_open and is_instance_valid(_system_menu):
+			_system_menu.visible = false
+		_inventory_panel.visible = next_open
 
 
 func _toggle_map_overlay() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	if is_instance_valid(_map_overlay):
-		_map_overlay.visible = not _map_overlay.visible
+		var next_open: bool = not _map_overlay.visible
+		if next_open:
+			_close_competing_center_panels(_map_overlay, false)
+		_map_overlay.visible = next_open
 
 
 func _toggle_crafting_panel() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	if is_instance_valid(_crafting_panel):
-		_crafting_panel.visible = not _crafting_panel.visible
+		var next_open: bool = not _crafting_panel.visible
+		if next_open:
+			_close_competing_center_panels(_crafting_panel, false)
+		_crafting_panel.visible = next_open
 
 
 func _toggle_talent_panel() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
 	if is_instance_valid(_talent_panel):
-		_talent_panel.visible = not _talent_panel.visible
+		var next_open: bool = not _talent_panel.visible
+		if next_open:
+			_close_competing_center_panels(_talent_panel, false)
+		_talent_panel.visible = next_open
 
 
 func _close_all_panels() -> void:
@@ -604,6 +662,7 @@ func _on_local_party_pins_updated(floor_id: String, pins: Array) -> void:
 
 func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int) -> void:
 	if not _is_headless and is_instance_valid(_vendor_panel):
+		_close_competing_center_panels(_vendor_panel, true)
 		_vendor_panel.open_vendor(vendor_name, catalog_ids, repair_cost)
 
 
@@ -614,6 +673,7 @@ func _on_vendor_closed() -> void:
 
 func _on_bank_opened(bank_name: String, bank_payload: Dictionary) -> void:
 	if not _is_headless and is_instance_valid(_bank_panel):
+		_close_competing_center_panels(_bank_panel, false)
 		_bank_panel.open_bank(bank_name, bank_payload)
 
 
@@ -634,6 +694,7 @@ func _on_chat_message_received(channel: String, sender_peer_id: int, text: Strin
 
 func _on_inspect_result_received(payload: Dictionary) -> void:
 	if not _is_headless and is_instance_valid(_inspect_panel):
+		_close_competing_center_panels(_inspect_panel, false)
 		_inspect_panel.show_inspect(payload)
 
 
@@ -658,6 +719,7 @@ func _on_trade_request_received(requester_peer_id: int) -> void:
 
 func _on_trade_session_updated(payload: Dictionary) -> void:
 	if not _is_headless and is_instance_valid(_trade_panel):
+		_close_competing_center_panels(_trade_panel, false)
 		_trade_panel.update_trade_session(payload)
 
 

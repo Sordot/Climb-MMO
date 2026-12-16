@@ -8,13 +8,13 @@ script = ExtResource("1_tip")
 
 [node name="TooltipPanel" type="PanelContainer" parent="."]
 visible = false
-custom_minimum_size = Vector2(210, 0)
+custom_minimum_size = Vector2(228, 0)
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="TooltipPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 3
+theme_override_constants/separation = 5
 
 [node name="TitleLabel" type="Label" parent="TooltipPanel/VBox"]
 layout_mode = 2
@@ -29,17 +29,25 @@ modulate = Color(0.76, 0.82, 0.92, 1)
 theme_override_font_sizes/font_size = 10
 text = "Subtitle"
 
+[node name="SepTop" type="HSeparator" parent="TooltipPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+
 [node name="BodyLabel" type="Label" parent="TooltipPanel/VBox"]
-custom_minimum_size = Vector2(200, 0)
+custom_minimum_size = Vector2(218, 0)
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 11
 text = "Details"
 autowrap_mode = 3
 
+[node name="SepBottom" type="HSeparator" parent="TooltipPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+
 [node name="FooterLabel" type="Label" parent="TooltipPanel/VBox"]
 layout_mode = 2
 mouse_filter = 2
-modulate = Color(0.95, 0.84, 0.36, 1)
+modulate = Color(1, 0.86, 0.36, 1)
 theme_override_font_sizes/font_size = 10
 text = "Footer"

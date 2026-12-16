@@ -10,7 +10,10 @@ const NOTICE_DURATION_SEC: float = 4.5
 @onready var _telemetry_panel: Control = $TelemetryPanel
 @onready var _top_line: Label = $TelemetryPanel/VBox/TopLine
 @onready var _party_line: Label = $TelemetryPanel/VBox/PartyLine
-@onready var _notice_label: Label = $NoticeLabel
+@onready var _menu_hint: Label = $MenuHintLabel
+@onready var _notice_center: CenterContainer = $NoticeCenter
+@onready var _notice_banner: PanelContainer = $NoticeCenter/NoticeBanner
+@onready var _notice_label: Label = $NoticeCenter/NoticeBanner/NoticeLabel
 
 var _peer_id: int = 0
 var _floor_id: String = "-"
@@ -26,16 +29,21 @@ func _ready() -> void:
 		set_process(false)
 		return
 
+	UiThemeFactory.apply_theme(self)
+	if _menu_hint != null:
+		UiThemeFactory.apply_hud_outline(_menu_hint, 2)
+	if _notice_label != null:
+		UiThemeFactory.apply_hud_outline(_notice_label, 2)
 	_telemetry_panel.visible = false
-	_notice_label.visible = false
+	_notice_center.visible = false
 	visible = false
 
 
 func _process(delta: float) -> void:
 	if _notice_timer > 0.0:
 		_notice_timer = maxf(0.0, _notice_timer - delta)
-		if _notice_timer <= 0.0 and _notice_label != null:
-			_notice_label.visible = false
+		if _notice_timer <= 0.0 and _notice_center != null:
+			_notice_center.visible = false
 
 
 func set_telemetry_visible(shown: bool) -> void:
@@ -69,11 +77,17 @@ func set_party_state(party_id: int, member_ids: Array[int]) -> void:
 
 
 func show_notice(message: String, is_error: bool) -> void:
-	if _notice_label == null:
+	if _notice_label == null or _notice_center == null:
 		return
+	var accent: Color = UiThemeFactory.COL_DANGER if is_error else UiThemeFactory.COL_EMERALD
 	_notice_label.text = message
-	_notice_label.modulate = Color(1.0, 0.42, 0.42, 1.0) if is_error else Color(0.45, 0.96, 0.72, 1.0)
-	_notice_label.visible = true
+	_notice_label.modulate = accent
+	if _notice_banner != null:
+		_notice_banner.add_theme_stylebox_override(
+			&"panel",
+			UiThemeFactory.make_box(Color(0.04, 0.05, 0.08, 0.90), Color(accent.r, accent.g, accent.b, 0.85), 1, 5, 14, 5)
+		)
+	_notice_center.visible = true
 	_notice_timer = NOTICE_DURATION_SEC
 
 

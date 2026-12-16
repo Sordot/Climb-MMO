@@ -7,67 +7,88 @@ layer = 15
 script = ExtResource("1_vendor_ui")
 
 [node name="Panel" type="PanelContainer" parent="."]
-offset_left = 12.0
-offset_top = 204.0
-offset_right = 348.0
-offset_bottom = 524.0
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -290.0
+offset_top = -245.0
+offset_right = 90.0
+offset_bottom = 115.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Quartermaster"
+text = "Quartermaster  [E]"
 
 [node name="GoldLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-modulate = Color(1, 0.86, 0.3, 1)
-text = "Gold: 25g"
+modulate = Color(1, 0.86, 0.34, 1)
+text = "25g"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(26, 24)
 layout_mode = 2
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "X"
 
 [node name="RepairButton" type="Button" parent="Panel/VBox"]
 layout_mode = 2
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "Repair All Equipped Gear"
 
-[node name="Sep1" type="HSeparator" parent="Panel/VBox"]
+[node name="BuyCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
 
-[node name="BuyHeader" type="Label" parent="Panel/VBox"]
+[node name="BuyVBox" type="VBoxContainer" parent="Panel/VBox/BuyCard"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 12
-modulate = Color(0.75, 0.85, 0.95, 1)
-text = "Buy Supplies:"
+theme_override_constants/separation = 4
 
-[node name="BuyBox" type="VBoxContainer" parent="Panel/VBox"]
+[node name="BuyHeader" type="Label" parent="Panel/VBox/BuyCard/BuyVBox"]
 layout_mode = 2
-theme_override_constants/separation = 3
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Buy Supplies"
 
-[node name="Sep2" type="HSeparator" parent="Panel/VBox"]
+[node name="BuyBox" type="VBoxContainer" parent="Panel/VBox/BuyCard/BuyVBox"]
 layout_mode = 2
+theme_override_constants/separation = 4
 
-[node name="SellHeader" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-modulate = Color(0.75, 0.85, 0.95, 1)
-text = "Sell Bag Items:"
-
-[node name="SellScroll" type="ScrollContainer" parent="Panel/VBox"]
+[node name="SellCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="SellBox" type="VBoxContainer" parent="Panel/VBox/SellScroll"]
+[node name="SellVBox" type="VBoxContainer" parent="Panel/VBox/SellCard"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="SellHeader" type="Label" parent="Panel/VBox/SellCard/SellVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Sell Bag Items  ·  Hover for details"
+
+[node name="SellScroll" type="ScrollContainer" parent="Panel/VBox/SellCard/SellVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="SellBox" type="VBoxContainer" parent="Panel/VBox/SellCard/SellVBox/SellScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 3
+theme_override_constants/separation = 4

@@ -41,18 +41,15 @@ func _ready() -> void:
 	title_lbl.add_theme_font_size_override(&"font_size", 11)
 	title_lbl.modulate = Color(0.68, 0.94, 1.0, 0.95)
 	title_lbl.material = unshaded
+	UiThemeFactory.apply_hud_outline(title_lbl, 2)
 	add_child(title_lbl)
 
 	_prompt_label = Label.new()
 	_prompt_label.text = "[E] Reclaim Corpse (50% HP/MP)"
-	_prompt_label.position = Vector2(-110.0, -72.0)
-	_prompt_label.custom_minimum_size = Vector2(220.0, 20.0)
-	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_font_size_override(&"font_size", 12)
-	_prompt_label.modulate = Color(0.42, 0.98, 0.72, 1.0)
-	_prompt_label.material = unshaded
+	_prompt_label.position = Vector2(0.0, -76.0)
 	_prompt_label.visible = false
 	add_child(_prompt_label)
+	UiThemeFactory.style_world_prompt(_prompt_label)
 
 
 func update_proximity(player_pos: Vector2) -> void:

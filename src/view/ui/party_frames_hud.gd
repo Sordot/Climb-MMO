@@ -33,6 +33,11 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	UiThemeFactory.apply_theme(self)
+	if _invite_banner != null:
+		_invite_banner.add_theme_stylebox_override(&"panel", UiThemeFactory.make_box(UiThemeFactory.COL_MODAL_BG, UiThemeFactory.COL_EMERALD, 2, 4, 8, 6))
+	if _trade_banner != null:
+		_trade_banner.add_theme_stylebox_override(&"panel", UiThemeFactory.make_box(UiThemeFactory.COL_MODAL_BG, UiThemeFactory.COL_GOLD, 2, 4, 8, 6))
 	_party_panel.visible = false
 	_invite_banner.visible = false
 	_trade_banner.visible = false
@@ -122,6 +127,7 @@ func update_party_frames(leader_peer_id: int, members_data: Array) -> void:
 
 		var card: PanelContainer = PanelContainer.new()
 		card.custom_minimum_size = Vector2(204.0, 0.0)
+		UiThemeFactory.style_section_card(card, UiThemeFactory.COL_GOLD if mid == leader_peer_id else UiThemeFactory.COL_ROW_BORDER, 1)
 		var vb: VBoxContainer = VBoxContainer.new()
 		vb.add_theme_constant_override(&"separation", 2)
 		card.add_child(vb)
@@ -152,23 +158,27 @@ func update_party_frames(leader_peer_id: int, members_data: Array) -> void:
 
 		# HP Bar + Spirit Barrier overlay
 		var hp_bar: ProgressBar = ProgressBar.new()
-		hp_bar.custom_minimum_size = Vector2(0.0, 11.0)
+		hp_bar.custom_minimum_size = Vector2(0.0, 12.0)
 		hp_bar.max_value = max_hp
 		hp_bar.value = clampf(hp, 0.0, max_hp)
 		hp_bar.show_percentage = false
-		hp_bar.modulate = Color(0.45, 0.72, 0.85, 0.7) if is_ghost else Color(0.90, 0.30, 0.34, 1.0)
+		hp_bar.modulate = Color.WHITE
+		var hp_fill_col: Color = Color(0.42, 0.68, 0.82, 0.85) if is_ghost else Color(0.84, 0.22, 0.26, 1.0)
+		hp_bar.add_theme_stylebox_override(&"fill", UiThemeFactory.make_box(hp_fill_col, Color(1.0, 1.0, 1.0, 0.18), 0, 3, 0, 0))
 		hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if shield_hp > 0.5:
 			var srect: ColorRect = ColorRect.new()
 			srect.color = Color(0.42, 0.94, 1.0, 0.65)
 			srect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			srect.size = Vector2(196.0 * clampf(shield_hp / max_hp, 0.0, 1.0), 11.0)
+			srect.size = Vector2(196.0 * clampf(shield_hp / max_hp, 0.0, 1.0), 12.0)
 			hp_bar.add_child(srect)
 		var hp_lbl: Label = Label.new()
 		hp_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
 		hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		hp_lbl.add_theme_font_size_override(&"font_size", 9)
+		hp_lbl.add_theme_color_override(&"font_color", Color.WHITE)
+		UiThemeFactory.apply_hud_outline(hp_lbl, 2)
 		var sh_str: String = " (+%d)" % int(roundf(shield_hp)) if shield_hp >= 1.0 else ""
 		hp_lbl.text = "%d/%d%s" % [int(roundf(hp)), int(roundf(max_hp)), sh_str]
 		hp_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,7 +191,8 @@ func update_party_frames(leader_peer_id: int, members_data: Array) -> void:
 			mp_bar.max_value = max_mana
 			mp_bar.value = clampf(mana, 0.0, max_mana)
 			mp_bar.show_percentage = false
-			mp_bar.modulate = Color(0.32, 0.62, 1.0, 1.0)
+			mp_bar.modulate = Color.WHITE
+			mp_bar.add_theme_stylebox_override(&"fill", UiThemeFactory.make_box(Color(0.24, 0.54, 0.96, 1.0), Color(1.0, 1.0, 1.0, 0.15), 0, 3, 0, 0))
 			mp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			vb.add_child(mp_bar)
 

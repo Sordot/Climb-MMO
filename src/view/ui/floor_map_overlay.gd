@@ -19,6 +19,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	visible = false
+	UiThemeFactory.apply_theme(self)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(func() -> void:
 		_close_button.release_focus()
@@ -62,7 +63,7 @@ func _refresh_canvas() -> void:
 	var explored: Dictionary = _fog_by_floor.get(floor_id, {}) as Dictionary
 
 	if _title_label != null:
-		_title_label.text = "Floor Map (M) — %s (%s)  |  Explored Chunks: %d" % [floor_id, layer_id, explored.size()]
+		_title_label.text = "Floor Map [M]  ·  %s (%s)  |  Explored: %d" % [floor_id, layer_id, explored.size()]
 
 	_canvas.floor_node = world.get_current_floor()
 	_canvas.floor_id = floor_id
