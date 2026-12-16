@@ -28,6 +28,13 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _crafting_panel: CraftingPanel = $CraftingPanel
 @onready var _talent_panel: TalentPanel = $TalentPanel
 @onready var _system_menu: SystemMenu = $SystemMenu
+@onready var _tooltip_overlay: TooltipOverlay = $TooltipOverlay
+@onready var _peer_context_menu: PeerContextMenu = $PeerContextMenu
+@onready var _inspect_panel: InspectPanel = $InspectPanel
+@onready var _chat_box: ChatBox = $ChatBox
+@onready var _party_frames: PartyFramesHud = $PartyFramesHud
+@onready var _trade_panel: TradePanel = $TradePanel
+@onready var _bank_panel: BankPanel = $BankPanel
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -66,11 +73,26 @@ func _ready() -> void:
 	_session.local_party_pins_updated.connect(_on_local_party_pins_updated)
 	_session.vendor_opened.connect(_on_vendor_opened)
 	_session.vendor_closed.connect(_on_vendor_closed)
+	_session.bank_opened.connect(_on_bank_opened)
+	_session.bank_updated.connect(_on_bank_updated)
+	_session.bank_closed.connect(_on_bank_closed)
+	_session.chat_message_received.connect(_on_chat_message_received)
+	_session.inspect_result_received.connect(_on_inspect_result_received)
+	_session.party_invite_received.connect(_on_party_invite_received)
+	_session.party_frames_updated.connect(_on_party_frames_updated)
+	_session.trade_request_received.connect(_on_trade_request_received)
+	_session.trade_session_updated.connect(_on_trade_session_updated)
+	_session.trade_closed.connect(_on_trade_closed)
 	_session.server_notice_received.connect(_on_server_notice_received)
 	_session.server_telemetry_updated.connect(_on_server_telemetry_updated)
 
 	if _is_headless:
-		for node: Node in [_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel, _system_menu]:
+		for node: Node in [
+			_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel,
+			_map_overlay, _crafting_panel, _talent_panel, _system_menu,
+			_tooltip_overlay, _peer_context_menu, _inspect_panel, _chat_box,
+			_party_frames, _trade_panel, _bank_panel
+		]:
 			if is_instance_valid(node):
 				node.queue_free()
 	else:
@@ -104,7 +126,30 @@ func _ready() -> void:
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
 		_map_overlay.bind_session(_session)
-		for panel_layer: CanvasLayer in [_inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel, _system_menu]:
+		_chat_box.send_message_requested.connect(_session.request_send_chat)
+		_peer_context_menu.inspect_requested.connect(_session.request_inspect_peer)
+		_peer_context_menu.invite_party_requested.connect(_session.request_party_invite)
+		_peer_context_menu.kick_party_requested.connect(_session.request_party_kick)
+		_peer_context_menu.trade_requested.connect(_session.request_trade_initiate)
+		_party_frames.member_clicked.connect(_on_party_member_clicked)
+		_party_frames.leave_party_requested.connect(_session.request_party_leave)
+		_party_frames.party_invite_accepted.connect(_session.request_party_accept)
+		_party_frames.party_invite_declined.connect(_session.request_party_decline)
+		_party_frames.trade_request_accepted.connect(_session.request_trade_accept)
+		_party_frames.trade_request_declined.connect(_session.request_trade_decline)
+		_trade_panel.set_offer_item_requested.connect(_session.request_trade_set_item)
+		_trade_panel.set_offer_gold_requested.connect(_session.request_trade_set_gold)
+		_trade_panel.toggle_lock_requested.connect(_session.request_trade_toggle_lock)
+		_trade_panel.confirm_trade_requested.connect(_session.request_trade_confirm)
+		_trade_panel.cancel_trade_requested.connect(_session.request_trade_cancel)
+		_bank_panel.deposit_item_requested.connect(_session.request_bank_deposit_item)
+		_bank_panel.withdraw_item_requested.connect(_session.request_bank_withdraw_item)
+		_bank_panel.deposit_gold_requested.connect(_session.request_bank_deposit_gold)
+		_bank_panel.withdraw_gold_requested.connect(_session.request_bank_withdraw_gold)
+		for panel_layer: CanvasLayer in [
+			_inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel,
+			_system_menu, _peer_context_menu, _inspect_panel, _trade_panel, _bank_panel
+		]:
 			panel_layer.visibility_changed.connect(_sync_ui_combat_block)
 		_sync_ui_combat_block()
 		_server_telemetry_panel.visible = false
@@ -126,15 +171,42 @@ func _ready() -> void:
 		_launch_client(_target_host, _target_port)
 
 
+func _is_text_input_focused() -> bool:
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return false
+	var focused: Control = vp.gui_get_focus_owner()
+	return focused is LineEdit or focused is TextEdit or focused is SpinBox
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _is_headless or not _session.is_client_mode:
 		return
+
+	# Global Text-Focus Suppression: while typing in Chat, Trade Gold, or Bank Gold, suppress all game hotkeys!
+	if _is_text_input_focused():
+		if event.is_action_pressed(&"ui_cancel"):
+			var f: Control = get_viewport().gui_get_focus_owner()
+			if f != null:
+				f.release_focus()
+			get_viewport().set_input_as_handled()
+		return
+
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event as InputEventKey
-		if key_ev.pressed and not key_ev.echo and key_ev.keycode == KEY_F3:
-			_toggle_telemetry_overlay()
-			return
-	if event.is_action_pressed(&"toggle_inventory"):
+		if key_ev.pressed and not key_ev.echo:
+			if key_ev.keycode == KEY_F3:
+				_toggle_telemetry_overlay()
+				return
+			if (key_ev.keycode == KEY_ENTER or key_ev.keycode == KEY_KP_ENTER) and is_instance_valid(_chat_box) and _chat_box.visible:
+				if not (is_instance_valid(_system_menu) and _system_menu.visible):
+					_chat_box.focus_chat()
+					get_viewport().set_input_as_handled()
+					return
+
+	if event.is_action_pressed(&"peer_interact"):
+		_open_nearest_peer_menu()
+	elif event.is_action_pressed(&"toggle_inventory"):
 		_toggle_inventory_panel()
 	elif event.is_action_pressed(&"toggle_map"):
 		_toggle_map_overlay()
@@ -143,15 +215,47 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_talents"):
 		_toggle_talent_panel()
 	elif event.is_action_pressed(&"ui_cancel"):
-		if _any_gameplay_panel_open():
+		TooltipOverlay.hide_now()
+		if is_instance_valid(_peer_context_menu) and _peer_context_menu.visible:
+			_peer_context_menu.visible = false
+		elif _any_gameplay_panel_open():
 			_close_gameplay_panels()
 		else:
 			_toggle_system_menu()
 
 
+func _open_nearest_peer_menu() -> void:
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw == null or not is_instance_valid(_peer_context_menu):
+		return
+	var found: Dictionary = cw.find_nearest_interactable_peer(110.0)
+	if found.is_empty():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("No nearby player in range (Press F near a peer or click Party Frames).", false)
+		return
+	var target_id: int = int(found["peer_id"])
+	var target_ghost: bool = bool(found["is_ghost"])
+	var screen_pos: Vector2 = found["screen_pos"] as Vector2
+	_open_peer_context_menu(target_id, target_ghost, screen_pos)
+
+
+func _open_peer_context_menu(target_peer_id: int, target_is_ghost: bool, screen_pos: Vector2) -> void:
+	if not is_instance_valid(_peer_context_menu) or target_peer_id <= 0 or target_peer_id == _cached_peer_id:
+		return
+	var in_my_party: bool = _cached_party_members.has(target_peer_id)
+	var i_am_leader: bool = _session.get_local_party_leader_id() == _cached_peer_id and _cached_peer_id > 0
+	var cw: ClientWorldController = _session.get_client_world()
+	var local_ghost: bool = cw.is_local_ghost() if cw != null else false
+	_peer_context_menu.open_for_peer(target_peer_id, screen_pos, in_my_party, i_am_leader, local_ghost, target_is_ghost)
+
+
 func _any_gameplay_panel_open() -> bool:
 	return (
 		(is_instance_valid(_vendor_panel) and _vendor_panel.visible)
+		or (is_instance_valid(_bank_panel) and _bank_panel.visible)
+		or (is_instance_valid(_trade_panel) and _trade_panel.visible)
+		or (is_instance_valid(_inspect_panel) and _inspect_panel.visible)
+		or (is_instance_valid(_peer_context_menu) and _peer_context_menu.visible)
 		or (is_instance_valid(_inventory_panel) and _inventory_panel.visible)
 		or (is_instance_valid(_map_overlay) and _map_overlay.visible)
 		or (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
@@ -160,8 +264,18 @@ func _any_gameplay_panel_open() -> bool:
 
 
 func _close_gameplay_panels() -> void:
+	TooltipOverlay.hide_now()
+	if is_instance_valid(_trade_panel) and _trade_panel.visible:
+		_session.request_trade_cancel()
+		_trade_panel.close_trade_ui()
 	if is_instance_valid(_vendor_panel) and _vendor_panel.visible:
 		_vendor_panel.close_panel()
+	if is_instance_valid(_bank_panel) and _bank_panel.visible:
+		_bank_panel.close_panel()
+	if is_instance_valid(_inspect_panel):
+		_inspect_panel.visible = false
+	if is_instance_valid(_peer_context_menu):
+		_peer_context_menu.visible = false
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.visible = false
 	if is_instance_valid(_map_overlay):
@@ -223,6 +337,8 @@ func _sync_ui_combat_block() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _is_headless and _session != null and _session.is_client_mode:
+		_session.set_text_input_focused(_is_text_input_focused())
 	if not _waiting_for_retry:
 		return
 	_retry_timer -= delta
@@ -321,9 +437,12 @@ func _on_client_connected(peer_id: int) -> void:
 	_server_telemetry_panel.visible = false
 	_debug_overlay.visible = true
 	_combat_hud.visible = true
+	_chat_box.visible = true
+	_party_frames.visible = true
 	_cached_peer_id = peer_id
 	_debug_overlay.set_peer_id(peer_id)
 	_combat_hud.set_local_peer_id(peer_id)
+	_party_frames.set_local_peer_id(peer_id)
 	var bot_suffix: String = " [BOT]" if _cli_bot_enabled else ""
 	var cls_suffix: String = " (%s)" % _cli_class_id.capitalize() if not _cli_class_id.is_empty() else ""
 	DisplayServer.window_set_title("Climb MMO — Client P%d%s%s" % [peer_id, cls_suffix, bot_suffix])
@@ -347,6 +466,9 @@ func _on_client_disconnected(reason: String) -> void:
 		return
 	_debug_overlay.visible = false
 	_combat_hud.visible = false
+	_chat_box.visible = false
+	_party_frames.visible = false
+	_party_frames.hide_banners()
 	_close_all_panels()
 	if _audio_manager != null:
 		_audio_manager.stop_ambience()
@@ -440,6 +562,20 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_vendor_panel.update_inventory(payload, repair_cost)
 	if is_instance_valid(_crafting_panel):
 		_crafting_panel.update_inventory(payload)
+	if is_instance_valid(_trade_panel):
+		_trade_panel.update_inventory(payload)
+	if is_instance_valid(_bank_panel):
+		_bank_panel.update_inventory(payload)
+	if is_instance_valid(_combat_hud):
+		var bonus_dmg: float = 0.0
+		var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
+		for slot_val: Variant in eq_dict.values():
+			var d: Dictionary = slot_val as Dictionary
+			var inst: ItemInstance = ItemInstance.from_dict(d)
+			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+			if cfg != null and (cfg.max_durability <= 0 or inst.durability > 0):
+				bonus_dmg += cfg.bonus_damage
+		_combat_hud.set_equip_bonus_damage(bonus_dmg)
 
 
 func _on_local_professions_updated(payload: Dictionary) -> void:
@@ -448,8 +584,12 @@ func _on_local_professions_updated(payload: Dictionary) -> void:
 
 
 func _on_local_talents_updated(payload: Dictionary) -> void:
-	if not _is_headless and is_instance_valid(_talent_panel):
+	if _is_headless:
+		return
+	if is_instance_valid(_talent_panel):
 		_talent_panel.update_talents(payload)
+	if is_instance_valid(_combat_hud):
+		_combat_hud.set_talent_ranks(payload.get("ranks", {}) as Dictionary)
 
 
 func _on_local_fog_updated(floor_id: String, revealed_chunks: Array) -> void:
@@ -470,6 +610,64 @@ func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_c
 func _on_vendor_closed() -> void:
 	if not _is_headless and is_instance_valid(_vendor_panel):
 		_vendor_panel.close_panel()
+
+
+func _on_bank_opened(bank_name: String, bank_payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_bank_panel):
+		_bank_panel.open_bank(bank_name, bank_payload)
+
+
+func _on_bank_updated(bank_payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_bank_panel):
+		_bank_panel.update_bank(bank_payload)
+
+
+func _on_bank_closed() -> void:
+	if not _is_headless and is_instance_valid(_bank_panel):
+		_bank_panel.close_panel()
+
+
+func _on_chat_message_received(channel: String, sender_peer_id: int, text: String) -> void:
+	if not _is_headless and is_instance_valid(_chat_box):
+		_chat_box.append_message(channel, sender_peer_id, text)
+
+
+func _on_inspect_result_received(payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_inspect_panel):
+		_inspect_panel.show_inspect(payload)
+
+
+func _on_party_invite_received(inviter_peer_id: int) -> void:
+	if not _is_headless and is_instance_valid(_party_frames):
+		_party_frames.show_party_invite(inviter_peer_id)
+
+
+func _on_party_frames_updated(leader_peer_id: int, members_data: Array) -> void:
+	if not _is_headless and is_instance_valid(_party_frames):
+		_party_frames.update_party_frames(leader_peer_id, members_data)
+
+
+func _on_party_member_clicked(peer_id: int, is_ghost: bool, screen_pos: Vector2) -> void:
+	_open_peer_context_menu(peer_id, is_ghost, screen_pos)
+
+
+func _on_trade_request_received(requester_peer_id: int) -> void:
+	if not _is_headless and is_instance_valid(_party_frames):
+		_party_frames.show_trade_request(requester_peer_id)
+
+
+func _on_trade_session_updated(payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_trade_panel):
+		_trade_panel.update_trade_session(payload)
+
+
+func _on_trade_closed(reason: String, completed: bool) -> void:
+	if _is_headless:
+		return
+	if is_instance_valid(_trade_panel):
+		_trade_panel.close_trade_ui()
+	if not completed and not reason.is_empty() and is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice(reason, true)
 
 
 func _on_server_notice_received(message: String, is_error: bool) -> void:

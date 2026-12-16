@@ -1,0 +1,49 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/peer_context_menu.gd" id="1_pcm"]
+
+[node name="PeerContextMenu" type="CanvasLayer"]
+layer = 18
+script = ExtResource("1_pcm")
+
+[node name="MenuPanel" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(170, 0)
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 270.0
+offset_bottom = 240.0
+
+[node name="VBox" type="VBoxContainer" parent="MenuPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="MenuPanel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+modulate = Color(0.95, 0.86, 0.45, 1)
+text = "Player P2"
+horizontal_alignment = 1
+
+[node name="InspectButton" type="Button" parent="MenuPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Inspect"
+
+[node name="PartyButton" type="Button" parent="MenuPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Invite to Party"
+
+[node name="TradeButton" type="Button" parent="MenuPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Trade"
+
+[node name="CancelButton" type="Button" parent="MenuPanel/VBox"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Cancel"

@@ -62,6 +62,15 @@ func is_ghost_peer() -> bool:
 	return _is_ghost
 
 
+func is_stealthed_peer() -> bool:
+	return _is_stealthed
+
+
+func show_speech_bubble(text: String) -> void:
+	if _visuals != null:
+		_visuals.show_speech_bubble(text)
+
+
 func push_snapshot(snap: PlayerSnapshot) -> void:
 	hp_ratio = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
 	in_combat = snap.in_combat

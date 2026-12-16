@@ -1,0 +1,111 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/party_frames_hud.gd" id="1_pfh"]
+
+[node name="PartyFramesHud" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_pfh")
+
+[node name="Anchor" type="MarginContainer" parent="."]
+offset_left = 10.0
+offset_top = 66.0
+offset_right = 232.0
+offset_bottom = 360.0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="Anchor"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="InviteBanner" type="PanelContainer" parent="Anchor/VBox"]
+visible = false
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Anchor/VBox/InviteBanner"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="Anchor/VBox/InviteBanner/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.56, 0.96, 0.72, 1)
+text = "P2 invited you to a Party!"
+
+[node name="Buttons" type="HBoxContainer" parent="Anchor/VBox/InviteBanner/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="AcceptButton" type="Button" parent="Anchor/VBox/InviteBanner/VBox/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Accept"
+
+[node name="DeclineButton" type="Button" parent="Anchor/VBox/InviteBanner/VBox/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Decline"
+
+[node name="TradeBanner" type="PanelContainer" parent="Anchor/VBox"]
+visible = false
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="Anchor/VBox/TradeBanner"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Label" type="Label" parent="Anchor/VBox/TradeBanner/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(1, 0.88, 0.42, 1)
+text = "P2 wants to Trade!"
+
+[node name="Buttons" type="HBoxContainer" parent="Anchor/VBox/TradeBanner/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="AcceptButton" type="Button" parent="Anchor/VBox/TradeBanner/VBox/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Accept"
+
+[node name="DeclineButton" type="Button" parent="Anchor/VBox/TradeBanner/VBox/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Decline"
+
+[node name="PartyPanel" type="PanelContainer" parent="Anchor/VBox"]
+visible = false
+layout_mode = 2
+
+[node name="PartyVBox" type="VBoxContainer" parent="Anchor/VBox/PartyPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="HeaderRow" type="HBoxContainer" parent="Anchor/VBox/PartyPanel/PartyVBox"]
+layout_mode = 2
+
+[node name="HeaderLabel" type="Label" parent="Anchor/VBox/PartyPanel/PartyVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.75, 0.88, 1, 1)
+text = "Party (2/3)"
+
+[node name="LeaveButton" type="Button" parent="Anchor/VBox/PartyPanel/PartyVBox/HeaderRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Leave"
+
+[node name="MembersBox" type="VBoxContainer" parent="Anchor/VBox/PartyPanel/PartyVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4

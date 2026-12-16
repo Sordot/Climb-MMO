@@ -11,6 +11,9 @@ signal toggle_talents_requested()
 
 var _class_config: ClassConfig = null
 var _local_peer_id: int = 0
+var _talent_ranks: Dictionary = {}
+var _equip_bonus_damage: float = 0.0
+var _hovering_status_tooltip: bool = false
 var _last_player_status_sig: String = ""
 var _last_boss_status_sig: String = ""
 
@@ -71,6 +74,14 @@ func set_local_peer_id(peer_id: int) -> void:
 	_local_peer_id = peer_id
 
 
+func set_talent_ranks(ranks: Dictionary) -> void:
+	_talent_ranks = ranks.duplicate()
+
+
+func set_equip_bonus_damage(bonus_dmg: float) -> void:
+	_equip_bonus_damage = bonus_dmg
+
+
 func _cache_hotbar_nodes() -> void:
 	_slot_panels.clear()
 	_slot_names.clear()
@@ -78,13 +89,35 @@ func _cache_hotbar_nodes() -> void:
 	_slot_cd_fills.clear()
 	_slot_cd_labels.clear()
 
+	var slot_idx: int = 0
 	for child: Node in _hotbar_box.get_children():
 		if child is Control:
-			_slot_panels.append(child as Control)
+			var ctrl: Control = child as Control
+			ctrl.mouse_filter = Control.MOUSE_FILTER_PASS
+			var cap_slot: int = slot_idx
+			ctrl.mouse_entered.connect(func() -> void: _on_skill_slot_hovered(cap_slot))
+			ctrl.mouse_exited.connect(TooltipOverlay.hide_now)
+			_slot_panels.append(ctrl)
 		_slot_keys.append(child.get_node("KeyLabel") as Label)
 		_slot_names.append(child.get_node("NameLabel") as Label)
 		_slot_cd_fills.append(child.get_node("CooldownFill") as ColorRect)
 		_slot_cd_labels.append(child.get_node("CooldownLabel") as Label)
+		slot_idx += 1
+
+
+func _on_skill_slot_hovered(slot_idx: int) -> void:
+	if _class_config == null:
+		return
+	var skill: SkillConfig = _class_config.get_skill_in_slot(slot_idx)
+	if skill == null:
+		return
+	var resolved: Dictionary = PlayerCombatState.compute_resolved_skill_stats(
+		skill,
+		_class_config.class_id,
+		_talent_ranks,
+		_equip_bonus_damage
+	)
+	TooltipOverlay.show_skill(skill, resolved, _class_config.uses_mana)
 
 
 func set_class_config(cfg: ClassConfig) -> void:
@@ -244,6 +277,10 @@ func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: boo
 			return
 		_last_boss_status_sig = sig
 
+	if _hovering_status_tooltip:
+		_hovering_status_tooltip = false
+		TooltipOverlay.hide_now()
+
 	for child: Node in row.get_children():
 		child.queue_free()
 
@@ -259,9 +296,21 @@ func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: boo
 		var code: String = cfg.badge_code if cfg != null else eid.left(3).to_upper()
 		var col: Color = cfg.badge_color if cfg != null else Color(0.82, 0.86, 0.95, 1.0)
 		var pill: Label = Label.new()
-		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pill.mouse_filter = Control.MOUSE_FILTER_PASS
 		pill.add_theme_font_size_override(&"font_size", 10)
 		pill.modulate = col
 		var stack_str: String = "x%d " % stacks if stacks > 1 else ""
 		pill.text = "[%s %s%.1fs]" % [code, stack_str, maxf(0.0, rem)]
+		if cfg != null:
+			var cap_cfg: StatusEffectConfig = cfg
+			var cap_rem: float = rem
+			var cap_st: int = stacks
+			pill.mouse_entered.connect(func() -> void:
+				_hovering_status_tooltip = true
+				TooltipOverlay.show_status(cap_cfg, cap_rem, cap_st)
+			)
+			pill.mouse_exited.connect(func() -> void:
+				_hovering_status_tooltip = false
+				TooltipOverlay.hide_now()
+			)
 		row.add_child(pill)

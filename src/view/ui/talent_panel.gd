@@ -21,6 +21,10 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	visibility_changed.connect(func() -> void:
+		if not visible:
+			TooltipOverlay.hide_now()
+	)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_reset_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(func() -> void:
@@ -45,6 +49,7 @@ func update_talents(payload: Dictionary) -> void:
 
 
 func _refresh() -> void:
+	TooltipOverlay.hide_now()
 	if _trees_box == null:
 		return
 
@@ -91,6 +96,11 @@ func _refresh() -> void:
 			name_lbl.text = "%s (%d/%d)" % [t.display_name, rank, t.max_rank]
 			name_lbl.add_theme_font_size_override(&"font_size", 12)
 			name_lbl.modulate = Color(0.42, 0.96, 0.62, 1.0) if rank > 0 else Color.WHITE
+			name_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+			var cap_t: TalentConfig = t
+			var cap_r: int = rank
+			name_lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_talent(cap_t, cap_r))
+			name_lbl.mouse_exited.connect(TooltipOverlay.hide_now)
 			vbox.add_child(name_lbl)
 
 			var desc_lbl: Label = Label.new()
@@ -105,6 +115,8 @@ func _refresh() -> void:
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.disabled = avail <= 0 or rank >= t.max_rank
 			btn.add_theme_font_size_override(&"font_size", 11)
+			btn.mouse_entered.connect(func() -> void: TooltipOverlay.show_talent(cap_t, cap_r))
+			btn.mouse_exited.connect(TooltipOverlay.hide_now)
 			var tid_cap: String = t.talent_id
 			btn.pressed.connect(func() -> void:
 				btn.release_focus()

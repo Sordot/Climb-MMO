@@ -10,6 +10,13 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/crafting_panel.tscn" id="8_craft_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talent_panel.tscn" id="9_talent_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/system_menu.tscn" id="10_sys_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/tooltip_overlay.tscn" id="11_tooltip"]
+[ext_resource type="PackedScene" path="res://scenes/ui/peer_context_menu.tscn" id="12_peer_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/inspect_panel.tscn" id="13_inspect"]
+[ext_resource type="PackedScene" path="res://scenes/ui/chat_box.tscn" id="14_chat"]
+[ext_resource type="PackedScene" path="res://scenes/ui/party_frames_hud.tscn" id="15_party_frames"]
+[ext_resource type="PackedScene" path="res://scenes/ui/trade_panel.tscn" id="16_trade"]
+[ext_resource type="PackedScene" path="res://scenes/ui/bank_panel.tscn" id="17_bank"]
 
 [node name="Boot" type="Node" unique_id=1237600501]
 script = ExtResource("1_boot")
@@ -118,3 +125,17 @@ text = "Starting server..."
 [node name="TalentPanel" parent="." unique_id=1048238723 instance=ExtResource("9_talent_panel")]
 
 [node name="SystemMenu" parent="." unique_id=2135079686 instance=ExtResource("10_sys_menu")]
+
+[node name="TooltipOverlay" parent="." unique_id=1690945570 instance=ExtResource("11_tooltip")]
+
+[node name="PeerContextMenu" parent="." unique_id=515489381 instance=ExtResource("12_peer_menu")]
+
+[node name="InspectPanel" parent="." unique_id=1477180032 instance=ExtResource("13_inspect")]
+
+[node name="ChatBox" parent="." unique_id=885069855 instance=ExtResource("14_chat")]
+
+[node name="PartyFramesHud" parent="." unique_id=1475185612 instance=ExtResource("15_party_frames")]
+
+[node name="TradePanel" parent="." unique_id=353207070 instance=ExtResource("16_trade")]
+
+[node name="BankPanel" parent="." unique_id=507766819 instance=ExtResource("17_bank")]

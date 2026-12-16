@@ -154,6 +154,10 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	for vendor: VendorNpc in floor_node.get_vendors():
 		_mark_prompt_unshaded(vendor)
 
+	for bank: BankNpc in floor_node.get_banks():
+		_spawn_static_glow(bank.global_position + Vector2(0.0, -24.0), Color(1.0, 0.84, 0.38, 1.0), 0.45, 1.8)
+		_mark_prompt_unshaded(bank)
+
 	for gnode: GatheringNode in floor_node.get_gathering_nodes():
 		var is_moss: bool = gnode.config != null and gnode.config.profession_id == "botany"
 		var ncol: Color = gnode.config.node_color if gnode.config != null else Color(0.32, 0.96, 0.78, 1.0)

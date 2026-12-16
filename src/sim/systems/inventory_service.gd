@@ -284,3 +284,137 @@ static func _find_bag_index(record: CharacterRecord, instance_uid: int) -> int:
 		if record.bag[i].instance_uid == instance_uid:
 			return i
 	return -1
+
+
+static func _find_bank_index(record: CharacterRecord, instance_uid: int) -> int:
+	for i: int in range(record.bank_items.size()):
+		if record.bank_items[i].instance_uid == instance_uid:
+			return i
+	return -1
+
+
+## Deposits a bag item into the player's personal 24-slot Sanctuary Bank (BoP items ARE allowed!).
+static func deposit_to_bank(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null:
+		return {"ok": false, "reason": "Unknown item"}
+
+	if cfg.max_stack > 1:
+		var remaining: int = inst.quantity
+		var moved: int = 0
+		for b_inst: ItemInstance in record.bank_items:
+			if b_inst.item_id == inst.item_id and b_inst.quantity < cfg.max_stack:
+				var space: int = cfg.max_stack - b_inst.quantity
+				var take: int = mini(space, remaining)
+				b_inst.quantity += take
+				remaining -= take
+				moved += take
+				if remaining <= 0:
+					break
+		while remaining > 0 and record.bank_items.size() < record.bank_capacity:
+			var chunk: int = mini(cfg.max_stack, remaining)
+			var new_inst: ItemInstance = ItemInstance.new()
+			new_inst.instance_uid = record.allocate_item_uid()
+			new_inst.item_id = inst.item_id
+			new_inst.quantity = chunk
+			new_inst.durability = inst.durability
+			record.bank_items.append(new_inst)
+			remaining -= chunk
+			moved += chunk
+		if moved <= 0:
+			return {"ok": false, "reason": "Bank is full (%d/%d)" % [record.bank_items.size(), record.bank_capacity]}
+		inst.quantity -= moved
+		if inst.quantity <= 0:
+			record.bag.remove_at(bag_idx)
+		return {"ok": true, "item_name": cfg.display_name, "moved": moved}
+
+	if record.bank_items.size() >= record.bank_capacity:
+		return {"ok": false, "reason": "Bank is full (%d/%d)" % [record.bank_items.size(), record.bank_capacity]}
+	record.bag.remove_at(bag_idx)
+	record.bank_items.append(inst)
+	return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity}
+
+
+## Withdraws an item from the player's personal Sanctuary Bank back into their bag (auto-stacking).
+static func withdraw_from_bank(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bank_idx: int = _find_bank_index(record, instance_uid)
+	if bank_idx < 0:
+		return {"ok": false, "reason": "Item not found in bank"}
+	var inst: ItemInstance = record.bank_items[bank_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null:
+		return {"ok": false, "reason": "Unknown item"}
+
+	if cfg.max_stack > 1:
+		var added: int = add_item(record, inst.item_id, inst.quantity)
+		if added <= 0:
+			return {"ok": false, "reason": "Bag is full (%d/%d)" % [record.bag.size(), record.bag_capacity]}
+		inst.quantity -= added
+		if inst.quantity <= 0:
+			record.bank_items.remove_at(bank_idx)
+		return {"ok": true, "item_name": cfg.display_name, "moved": added}
+
+	if record.bag.size() >= record.bag_capacity:
+		return {"ok": false, "reason": "Bag is full (%d/%d)" % [record.bag.size(), record.bag_capacity]}
+	record.bank_items.remove_at(bank_idx)
+	record.bag.append(inst)
+	return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity}
+
+
+static func deposit_gold_to_bank(record: CharacterRecord, amount: int) -> Dictionary:
+	if amount <= 0:
+		return {"ok": false, "reason": "Enter a positive gold amount"}
+	if record.gold < amount:
+		return {"ok": false, "reason": "Not enough Gold in bag"}
+	record.gold -= amount
+	record.bank_gold += amount
+	return {"ok": true, "amount": amount}
+
+
+static func withdraw_gold_from_bank(record: CharacterRecord, amount: int) -> Dictionary:
+	if amount <= 0:
+		return {"ok": false, "reason": "Enter a positive gold amount"}
+	if record.bank_gold < amount:
+		return {"ok": false, "reason": "Not enough Gold in bank"}
+	record.bank_gold -= amount
+	record.gold += amount
+	return {"ok": true, "amount": amount}
+
+
+## Simulates whether `incoming_items` (Array[ItemInstance]) will fit into `record.bag`
+## after removing `outgoing_offers` (Dictionary{ instance_uid -> qty }). Used for atomic trade checks.
+static func can_fit_trade_in_bag(
+	record: CharacterRecord,
+	outgoing_offers: Dictionary,
+	incoming_items: Array[ItemInstance]
+) -> bool:
+	var sim_bag: Array[Dictionary] = []
+	for inst: ItemInstance in record.bag:
+		var rem_qty: int = inst.quantity - int(outgoing_offers.get(inst.instance_uid, 0))
+		if rem_qty > 0:
+			sim_bag.append({"item_id": inst.item_id, "qty": rem_qty})
+
+	for inc: ItemInstance in incoming_items:
+		var cfg: ItemConfig = ItemRegistry.get_item(inc.item_id)
+		if cfg == null:
+			return false
+		var left: int = inc.quantity
+		if cfg.max_stack > 1:
+			for slot: Dictionary in sim_bag:
+				if str(slot["item_id"]) == inc.item_id and int(slot["qty"]) < cfg.max_stack:
+					var take: int = mini(cfg.max_stack - int(slot["qty"]), left)
+					slot["qty"] = int(slot["qty"]) + take
+					left -= take
+					if left <= 0:
+						break
+		while left > 0:
+			if sim_bag.size() >= record.bag_capacity:
+				return false
+			var chunk: int = mini(cfg.max_stack, left)
+			sim_bag.append({"item_id": inc.item_id, "qty": chunk})
+			left -= chunk
+	return true

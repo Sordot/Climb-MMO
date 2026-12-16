@@ -21,12 +21,17 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	visibility_changed.connect(func() -> void:
+		if not visible:
+			TooltipOverlay.hide_now()
+	)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(_on_close_pressed)
 
 
 func update_inventory(payload: Dictionary) -> void:
 	_last_payload = payload
+	TooltipOverlay.hide_now()
 	if _gold_label == null:
 		return
 
@@ -56,6 +61,11 @@ func update_inventory(payload: Dictionary) -> void:
 				var dur_text: String = " (%d/%d)" % [inst.durability, cfg.max_durability] if cfg.max_durability > 0 else ""
 				lbl.text = "%s: %s%s%s%s" % [slot_key.capitalize(), cfg.display_name, bop_tag, dur_text, broken_tag]
 				lbl.modulate = Color(1.0, 0.35, 0.35, 1.0) if not broken_tag.is_empty() else ItemConfig.get_rarity_color(cfg.rarity)
+				lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+				var cap_cfg: ItemConfig = cfg
+				var cap_inst: ItemInstance = inst
+				lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_item(cap_cfg, cap_inst))
+				lbl.mouse_exited.connect(TooltipOverlay.hide_now)
 			else:
 				lbl.text = "%s: %s" % [slot_key.capitalize(), inst.item_id]
 
@@ -102,6 +112,11 @@ func update_inventory(payload: Dictionary) -> void:
 			var stats_str: String = _format_item_summary(cfg, inst)
 			lbl.text = "%s%s%s  %s" % [cfg.display_name, qty_str, bop_tag, stats_str]
 			lbl.modulate = ItemConfig.get_rarity_color(cfg.rarity)
+			lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+			var cap_cfg2: ItemConfig = cfg
+			var cap_inst2: ItemInstance = inst
+			lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_item(cap_cfg2, cap_inst2))
+			lbl.mouse_exited.connect(TooltipOverlay.hide_now)
 		else:
 			lbl.text = inst.item_id
 

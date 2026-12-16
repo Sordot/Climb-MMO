@@ -14,6 +14,9 @@ const CORPSE_RECLAIM_RADIUS: float = 120.0
 const FOG_CHUNK_WIDTH: float = 128.0
 const FOG_CHUNK_HEIGHT: float = 96.0
 const PARTY_PIN_SYNC_INTERVAL: float = 0.25
+const PARTY_FRAME_SYNC_INTERVAL: float = 0.35
+const CHAT_MAX_LENGTH: int = 160
+const CHAT_THROTTLE_MSEC: int = 600
 
 const CLASS_CYCLE: Array[String] = ["knight", "wizard", "monk", "bandit", "trapper", "mystic"]
 const CLASS_CONFIG_PATHS: Array[String] = [
@@ -42,6 +45,16 @@ signal local_party_pins_updated(floor_id: String, pins: Array)
 signal local_corpse_updated(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2)
 signal vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int)
 signal vendor_closed()
+signal bank_opened(bank_name: String, bank_payload: Dictionary)
+signal bank_updated(bank_payload: Dictionary)
+signal bank_closed()
+signal chat_message_received(channel: String, sender_peer_id: int, text: String)
+signal inspect_result_received(payload: Dictionary)
+signal party_invite_received(inviter_peer_id: int)
+signal party_frames_updated(leader_peer_id: int, members_data: Array)
+signal trade_request_received(requester_peer_id: int)
+signal trade_session_updated(payload: Dictionary)
+signal trade_closed(reason: String, completed: bool)
 signal server_notice_received(message: String, is_error: bool)
 signal server_telemetry_updated(summary_text: String)
 
@@ -55,6 +68,7 @@ var _class_configs: Dictionary = {}
 var _zone_manager: ZoneInstanceManager = null
 var _repository: CharacterRepository = null
 var _party_service: PartyService = null
+var _trade_service: TradeService = null
 var _peer_records: Dictionary = {}
 var _peer_combat_states: Dictionary = {}
 var _peer_input_queues: Dictionary = {}
@@ -63,9 +77,12 @@ var _peer_last_processed_seq: Dictionary = {}
 var _peer_last_frame: Dictionary = {}
 ## peer_id -> Dictionary{ node_uid: remaining_sec }
 var _peer_node_cooldowns: Dictionary = {}
+## peer_id -> last chat timestamp msec
+var _peer_last_chat_msec: Dictionary = {}
 var _snapshot_tick_counter: int = 0
 var _telemetry_timer: float = 0.0
 var _party_pin_timer: float = 0.0
+var _party_frame_timer: float = 0.0
 var _node_cd_sync_timer: float = 0.0
 
 # Client-only systems
@@ -77,8 +94,10 @@ var _current_instance_key: String = ""
 var _local_level: int = 1
 var _local_class_id: String = "knight"
 var _local_party_id: int = 0
+var _local_party_leader_id: int = 0
 var _local_party_members: Array[int] = []
 var _ui_skills_blocked: bool = false
+var _text_input_focused: bool = false
 var _bot_enabled: bool = false
 var _audio_manager: CombatAudioManager = null
 
@@ -109,6 +128,24 @@ func set_ui_skills_blocked(blocked: bool) -> void:
 	_ui_skills_blocked = blocked
 	if is_instance_valid(_client_world):
 		_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
+
+
+func set_text_input_focused(focused: bool) -> void:
+	_text_input_focused = focused
+	if is_instance_valid(_client_world):
+		_client_world.set_text_input_focused(_text_input_focused)
+
+
+func get_local_peer_id() -> int:
+	return _local_peer_id
+
+
+func get_local_party_leader_id() -> int:
+	return _local_party_leader_id
+
+
+func get_local_party_members() -> Array[int]:
+	return _local_party_members.duplicate()
 
 
 func set_bot_enabled(enabled: bool) -> void:
@@ -153,6 +190,7 @@ func start_server(port: int = DEFAULT_PORT) -> Error:
 
 	_repository = InMemoryCharacterRepository.new()
 	_party_service = PartyService.new()
+	_trade_service = TradeService.new()
 	_zone_manager = ZoneInstanceManager.new()
 	_zone_manager.name = "ZoneInstanceManager"
 	add_child(_zone_manager)
@@ -179,8 +217,10 @@ func start_client(host: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 	_client_world = ClientWorldController.new()
 	_client_world.name = "ClientWorldController"
 	_client_world.set_ui_panel_blocks_skills(_ui_skills_blocked)
+	_client_world.set_text_input_focused(_text_input_focused)
 	_client_world.set_audio_manager(_audio_manager)
 	_client_world.vendor_range_exited.connect(_on_client_vendor_range_exited)
+	_client_world.bank_range_exited.connect(_on_client_bank_range_exited)
 	add_child(_client_world)
 	return OK
 
@@ -200,6 +240,8 @@ func shutdown() -> void:
 	_peer_last_processed_seq.clear()
 	_peer_last_frame.clear()
 	_peer_node_cooldowns.clear()
+	_peer_last_chat_msec.clear()
+	_trade_service = null
 
 	if is_instance_valid(_zone_manager):
 		_zone_manager.queue_free()
@@ -302,6 +344,7 @@ func _server_physics_tick(delta: float) -> void:
 				new_layer,
 			])
 			_rpc_phase_layer.rpc_id(peer_id, new_floor, new_layer)
+			_cancel_peer_trade(peer_id, "Trade cancelled (changed phase).")
 			_emit_server_telemetry()
 
 	# 2. Step each active zone instance's CombatZoneRuntime (enemies, projectiles, bump damage, kill rewards).
@@ -346,6 +389,9 @@ func _server_physics_tick(delta: float) -> void:
 	for dead_peer_id: int in all_defeated:
 		_handle_peer_death(dead_peer_id)
 
+	# 3b. Validate active player-to-player trades (range, same zone, alive, out of combat).
+	_validate_active_trades()
+
 	# 4. Broadcast interest-managed snapshots at 30 Hz ONLY to peers inside each (floor_id, layer_id).
 	_snapshot_tick_counter += 1
 	if _snapshot_tick_counter >= SNAPSHOT_TICK_INTERVAL:
@@ -357,6 +403,12 @@ func _server_physics_tick(delta: float) -> void:
 	if _party_pin_timer >= PARTY_PIN_SYNC_INTERVAL:
 		_party_pin_timer = 0.0
 		_broadcast_party_map_pins()
+
+	# 5b. Broadcast live Party Frames vitals & status badges (~3 Hz) across floors/wings.
+	_party_frame_timer += delta
+	if _party_frame_timer >= PARTY_FRAME_SYNC_INTERVAL:
+		_party_frame_timer = 0.0
+		_broadcast_party_frames()
 
 	# 6. Periodically sync personal gathering node cooldowns (~2 Hz) for countdown labels.
 	_node_cd_sync_timer += delta
@@ -648,6 +700,7 @@ func _handle_peer_death(peer_id: int) -> void:
 	if record == null or cstate == null or player == null:
 		return
 
+	_handle_peer_death_trade_cancel(peer_id)
 	var current_floor: String = _zone_manager.get_peer_floor_id(peer_id)
 	if current_floor.is_empty():
 		current_floor = record.floor_id
@@ -778,11 +831,12 @@ func _client_physics_tick(delta: float) -> void:
 	if not input_batch.is_empty():
 		_rpc_submit_inputs.rpc_id(1, _current_floor_id, input_batch)
 
-	if Input.is_action_just_pressed(&"interact"):
-		_rpc_request_interact.rpc_id(1)
+	if not _text_input_focused:
+		if Input.is_action_just_pressed(&"interact"):
+			_rpc_request_interact.rpc_id(1)
 
-	if Input.is_action_just_pressed(&"use_potion"):
-		request_use_potion(0)
+		if Input.is_action_just_pressed(&"use_potion"):
+			request_use_potion(0)
 
 
 # --- Client Public Actions ---
@@ -872,6 +926,101 @@ func request_dev_tp_floor2() -> void:
 		_rpc_request_dev_tp_floor2.rpc_id(1)
 
 
+func request_send_chat(channel: String, text: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_send_chat.rpc_id(1, channel, text)
+
+
+func request_inspect_peer(target_peer_id: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_inspect_peer.rpc_id(1, target_peer_id)
+
+
+func request_party_invite(target_peer_id: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_party_invite.rpc_id(1, target_peer_id)
+
+
+func request_party_accept() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_party_accept.rpc_id(1)
+
+
+func request_party_decline() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_party_decline.rpc_id(1)
+
+
+func request_party_leave() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_party_leave.rpc_id(1)
+
+
+func request_party_kick(target_peer_id: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_party_kick.rpc_id(1, target_peer_id)
+
+
+func request_trade_initiate(target_peer_id: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_initiate.rpc_id(1, target_peer_id)
+
+
+func request_trade_accept() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_accept.rpc_id(1)
+
+
+func request_trade_decline() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_decline.rpc_id(1)
+
+
+func request_trade_set_item(instance_uid: int, quantity: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_set_item.rpc_id(1, instance_uid, quantity)
+
+
+func request_trade_set_gold(amount: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_set_gold.rpc_id(1, amount)
+
+
+func request_trade_toggle_lock() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_toggle_lock.rpc_id(1)
+
+
+func request_trade_confirm() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_confirm.rpc_id(1)
+
+
+func request_trade_cancel() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_trade_cancel.rpc_id(1)
+
+
+func request_bank_deposit_item(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_bank_deposit_item.rpc_id(1, instance_uid)
+
+
+func request_bank_withdraw_item(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_bank_withdraw_item.rpc_id(1, instance_uid)
+
+
+func request_bank_deposit_gold(amount: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_bank_deposit_gold.rpc_id(1, amount)
+
+
+func request_bank_withdraw_gold(amount: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_bank_withdraw_gold.rpc_id(1, amount)
+
+
 # --- Multiplayer Peer Lifecycle Callbacks ---
 
 func _on_peer_connected(peer_id: int) -> void:
@@ -918,6 +1067,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		return
 
 	print("[SERVER] Peer %d disconnected" % peer_id)
+	_cancel_peer_trade(peer_id, "Partner disconnected.")
 	var affected_party_peers: Array[int] = _party_service.remove_peer(peer_id)
 	_zone_manager.remove_peer(peer_id)
 	_peer_records.erase(peer_id)
@@ -927,10 +1077,12 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_peer_last_processed_seq.erase(peer_id)
 	_peer_last_frame.erase(peer_id)
 	_peer_node_cooldowns.erase(peer_id)
+	_peer_last_chat_msec.erase(peer_id)
 
 	for member_id: int in affected_party_peers:
 		if member_id != peer_id and _peer_records.has(member_id):
 			_push_party_state(member_id)
+	_broadcast_party_frames()
 
 	_emit_server_telemetry()
 
@@ -948,11 +1100,17 @@ func _on_server_disconnected() -> void:
 	if is_instance_valid(_client_world):
 		_client_world.clear_world()
 	vendor_closed.emit()
+	bank_closed.emit()
+	trade_closed.emit("Disconnected from server", false)
 	client_disconnected.emit("Disconnected from server")
 
 
 func _on_client_vendor_range_exited() -> void:
 	vendor_closed.emit()
+
+
+func _on_client_bank_range_exited() -> void:
+	bank_closed.emit()
 
 
 # --- Client -> Server RPCs ---
@@ -1021,7 +1179,7 @@ func _rpc_request_interact() -> void:
 			_rpc_server_notice.rpc_id(sender_id, "You are a Ghost! Reclaim your corpse before interacting.", true)
 		return
 
-	# 2. Sanctuary Vendor / Repair NPC interaction (Hub only).
+	# 2. Sanctuary Vendor / Repair NPC & Vault Keeper Bank NPC interaction (Hub only; blocked for Ghosts above).
 	var current_layer: String = _zone_manager.get_peer_layer_id(sender_id)
 	if current_layer == "hub":
 		var vendor: VendorNpc = floor_node.find_vendor_at(player.global_position)
@@ -1031,6 +1189,11 @@ func _rpc_request_interact() -> void:
 			for cid: String in vendor.catalog_item_ids:
 				catalog_arr.append(cid)
 			_rpc_open_vendor.rpc_id(sender_id, vendor.display_name, catalog_arr, repair_cost)
+			return
+
+		var bank: BankNpc = floor_node.find_bank_at(player.global_position)
+		if bank != null:
+			_rpc_open_bank.rpc_id(sender_id, bank.display_name, record.export_bank_payload())
 			return
 
 	# 3. Shared Personal Gathering Nodes (Wing-only).
@@ -1085,6 +1248,7 @@ func _rpc_request_interact() -> void:
 	if result.is_empty():
 		return
 
+	_cancel_peer_trade(sender_id, "Trade cancelled (changed zone).")
 	cstate.cancel_gather_channel()
 	record.floor_id = str(result["floor_id"])
 	record.spawn_id = portal.target_spawn_id
@@ -1111,6 +1275,8 @@ func _rpc_request_equip_item(instance_uid: int) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	if rec == null:
 		return
@@ -1134,6 +1300,8 @@ func _rpc_request_unequip_slot(slot_key: String) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	if rec == null:
 		return
@@ -1157,6 +1325,8 @@ func _rpc_request_use_potion(preferred_uid: int) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
 	var player: PlayerController = _zone_manager.get_player(sender_id)
@@ -1187,6 +1357,8 @@ func _rpc_request_craft_recipe(recipe_id: String) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
 	var player: PlayerController = _zone_manager.get_player(sender_id)
@@ -1326,6 +1498,8 @@ func _rpc_request_vendor_sell(instance_uid: int) -> void:
 
 
 func _validate_vendor_access(peer_id: int, rec: CharacterRecord) -> bool:
+	if _reject_if_in_trade(peer_id):
+		return false
 	if rec.is_ghost:
 		_rpc_server_notice.rpc_id(peer_id, "Ghosts cannot trade or repair. Reclaim your corpse first.", true)
 		return false
@@ -1485,6 +1659,7 @@ func _rpc_request_dev_tp_floor2() -> void:
 	if result.is_empty():
 		return
 
+	_cancel_peer_trade(sender_id, "Trade cancelled (teleported).")
 	cstate.cancel_gather_channel()
 	record.floor_id = "floor_02"
 	record.spawn_id = "center"
@@ -1518,6 +1693,7 @@ func _rpc_request_party_toggle() -> void:
 		affected_peers = _party_service.leave_party(sender_id)
 		print("[SERVER] Peer %d left party" % sender_id)
 		_rpc_server_notice.rpc_id(sender_id, "Left party (Solo phasing active)", false)
+		_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 2 Hub.")
 	else:
 		var party_id: int = _party_service.join_or_create_dev_party(sender_id)
 		affected_peers = _party_service.get_party_members(sender_id)
@@ -1534,14 +1710,16 @@ func _rpc_request_party_toggle() -> void:
 	for member_id: int in affected_peers:
 		if _peer_records.has(member_id):
 			_push_party_state(member_id)
+	_broadcast_party_frames()
 
 	_emit_server_telemetry()
 
 
 func _push_party_state(peer_id: int) -> void:
 	var party_id: int = _party_service.get_party_id(peer_id)
+	var leader_id: int = _party_service.get_party_leader(party_id)
 	var members: Array[int] = _party_service.get_party_members(peer_id)
-	_rpc_sync_party.rpc_id(peer_id, party_id, members)
+	_rpc_sync_party.rpc_id(peer_id, party_id, members, leader_id)
 
 
 # --- Server -> Client RPCs ---
@@ -1577,6 +1755,7 @@ func _rpc_enter_zone(
 	if enter_cls != null and enter_cls.movement_config != null:
 		_client_world.set_local_movement_config(enter_cls.movement_config)
 	vendor_closed.emit()
+	bank_closed.emit()
 
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 	local_class_updated.emit(_local_class_id)
@@ -1596,6 +1775,7 @@ func _rpc_phase_layer(floor_id: String, new_layer_id: String) -> void:
 	_client_world.on_phase_changed(new_layer_id)
 	if new_layer_id != "hub":
 		vendor_closed.emit()
+		bank_closed.emit()
 
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 
@@ -1668,16 +1848,18 @@ func _rpc_sync_player_meta(level: int, class_id: String) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_sync_party(party_id: int, member_ids: Array) -> void:
+func _rpc_sync_party(party_id: int, member_ids: Array, leader_id: int = 0) -> void:
 	if not is_client_mode:
 		return
 	_local_party_id = party_id
+	_local_party_leader_id = leader_id
 	_local_party_members = _to_int_array(member_ids)
 	if _client_world != null:
 		_client_world.set_party_members(_local_party_members)
 	local_party_updated.emit(_local_party_id, _local_party_members)
 	if _local_party_members.size() <= 1:
 		local_party_pins_updated.emit(_current_floor_id, [])
+		party_frames_updated.emit(0, [])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1774,3 +1956,646 @@ static func _to_int_array(raw: Array) -> Array[int]:
 	for v: Variant in raw:
 		result.append(int(v))
 	return result
+
+
+# --- Slice 0.6c: Social, Inspect, Party Invites/Frames, Trade, & Bank ---
+
+func _reject_if_in_trade(peer_id: int) -> bool:
+	if _trade_service != null and _trade_service.is_peer_in_trade(peer_id):
+		_rpc_server_notice.rpc_id(peer_id, "Finish or cancel your active trade before modifying inventory.", true)
+		return true
+	return false
+
+
+func _handle_peer_death_trade_cancel(peer_id: int) -> void:
+	_cancel_peer_trade(peer_id, "Trade cancelled (player died).")
+
+
+func _cancel_peer_trade(peer_id: int, reason: String) -> void:
+	if _trade_service == null:
+		return
+	var res: Dictionary = _trade_service.cancel_trade_for_peer(peer_id, reason)
+	if not bool(res.get("cancelled", false)):
+		return
+	var peer_a: int = int(res.get("peer_a", 0))
+	var peer_b: int = int(res.get("peer_b", 0))
+	if peer_a > 0 and _peer_records.has(peer_a):
+		_rpc_trade_closed.rpc_id(peer_a, reason, false)
+	if peer_b > 0 and _peer_records.has(peer_b):
+		_rpc_trade_closed.rpc_id(peer_b, reason, false)
+
+
+func _validate_active_trades() -> void:
+	if _trade_service == null or _zone_manager == null:
+		return
+	var sessions: Array[TradeService.TradeSession] = _trade_service.get_all_sessions()
+	for session: TradeService.TradeSession in sessions:
+		var pa: PlayerController = _zone_manager.get_player(session.peer_a)
+		var pb: PlayerController = _zone_manager.get_player(session.peer_b)
+		var ca: PlayerCombatState = _peer_combat_states.get(session.peer_a, null) as PlayerCombatState
+		var cb: PlayerCombatState = _peer_combat_states.get(session.peer_b, null) as PlayerCombatState
+		var ra: CharacterRecord = _peer_records.get(session.peer_a, null) as CharacterRecord
+		var rb: CharacterRecord = _peer_records.get(session.peer_b, null) as CharacterRecord
+		var ia: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(session.peer_a)
+		var ib: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(session.peer_b)
+
+		var break_reason: String = ""
+		if pa == null or pb == null or ca == null or cb == null or ra == null or rb == null:
+			break_reason = "Trade cancelled (partner unavailable)."
+		elif ra.is_ghost or rb.is_ghost:
+			break_reason = "Trade cancelled (cannot trade while Ghost)."
+		elif ca.is_in_combat() or cb.is_in_combat():
+			break_reason = "Trade cancelled (entered combat)."
+		elif ia == null or ib == null or ia.key != ib.key:
+			break_reason = "Trade cancelled (changed zone)."
+		elif pa.global_position.distance_to(pb.global_position) > TradeService.TRADE_BREAK_MAX_DIST_PX:
+			break_reason = "Trade cancelled (moved too far apart)."
+
+		if not break_reason.is_empty():
+			_cancel_peer_trade(session.peer_a, break_reason)
+
+
+func _push_trade_session(session: TradeService.TradeSession) -> void:
+	if _trade_service == null or session == null:
+		return
+	var rec_a: CharacterRecord = _peer_records.get(session.peer_a, null) as CharacterRecord
+	var rec_b: CharacterRecord = _peer_records.get(session.peer_b, null) as CharacterRecord
+	if rec_a == null or rec_b == null:
+		return
+	_rpc_sync_trade_session.rpc_id(session.peer_a, _trade_service.export_session_payload(session, session.peer_a, rec_a, rec_b))
+	_rpc_sync_trade_session.rpc_id(session.peer_b, _trade_service.export_session_payload(session, session.peer_b, rec_a, rec_b))
+
+
+func _evict_from_dungeon_if_needed(peer_id: int, reason: String) -> void:
+	if _zone_manager == null:
+		return
+	var cur_floor: String = _zone_manager.get_peer_floor_id(peer_id)
+	var floor_cfg: FloorConfig = _zone_manager.get_floor_config(cur_floor)
+	if floor_cfg == null or not floor_cfg.is_dungeon:
+		return
+	var record: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(peer_id, null) as PlayerCombatState
+	if record == null or cstate == null:
+		return
+
+	_cancel_peer_trade(peer_id, "Trade cancelled (left dungeon).")
+	var result: Dictionary = _zone_manager.transfer_peer_to_floor(peer_id, "floor_02", "center", "hub")
+	if result.is_empty():
+		return
+
+	cstate.cancel_gather_channel()
+	record.floor_id = "floor_02"
+	record.spawn_id = "center"
+	_repository.save(record)
+	_peer_input_queues[peer_id] = []
+	_peer_last_frame.erase(peer_id)
+
+	var party_id: int = _party_service.get_party_id(peer_id)
+	var party_members: Array[int] = _party_service.get_party_members(peer_id)
+	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
+	_rpc_enter_zone.rpc_id(peer_id, "floor_02", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(peer_id, "floor_02", spawn_pos)
+	_push_full_fog_for_floor(peer_id, "floor_02")
+	_push_corpse_state(peer_id)
+	_rpc_server_notice.rpc_id(peer_id, reason, true)
+	_emit_server_telemetry()
+
+
+func _broadcast_party_frames() -> void:
+	if _party_service == null or _zone_manager == null:
+		return
+	for peer_val: Variant in _peer_records.keys():
+		var peer_id: int = int(peer_val)
+		var members: Array[int] = _party_service.get_party_members(peer_id)
+		if members.size() <= 1:
+			continue
+		var leader_id: int = _party_service.get_leader_for_peer(peer_id)
+		var frame_arr: Array = []
+		for mid: int in members:
+			var mrec: CharacterRecord = _peer_records.get(mid, null) as CharacterRecord
+			var mcs: PlayerCombatState = _peer_combat_states.get(mid, null) as PlayerCombatState
+			if mrec == null or mcs == null:
+				continue
+			var mcls: ClassConfig = get_class_config(mrec.class_id)
+			frame_arr.append({
+				"peer_id": mid,
+				"class_id": mrec.class_id,
+				"class_name": mcls.display_name if mcls != null else mrec.class_id.capitalize(),
+				"level": mrec.level,
+				"hp": mcs.hp,
+				"max_hp": mcs.max_hp,
+				"shield_hp": mcs.shield_hp,
+				"mana": mcs.mana,
+				"max_mana": mcs.max_mana,
+				"uses_mana": mcls.uses_mana if mcls != null else false,
+				"is_ghost": mrec.is_ghost,
+				"in_combat": mcs.is_in_combat(),
+				"floor_id": _zone_manager.get_peer_floor_id(mid),
+				"layer_id": _zone_manager.get_peer_layer_id(mid),
+				"statuses": mcs.status_effects.export_packet(),
+			})
+		_rpc_sync_party_frames.rpc_id(peer_id, leader_id, frame_arr)
+
+
+func _validate_bank_access(peer_id: int, rec: CharacterRecord) -> bool:
+	if _reject_if_in_trade(peer_id):
+		return false
+	if rec.is_ghost:
+		_rpc_server_notice.rpc_id(peer_id, "Ghosts cannot access the Sanctuary Vault. Reclaim your corpse first.", true)
+		return false
+	if _zone_manager.get_peer_layer_id(peer_id) != "hub":
+		_rpc_server_notice.rpc_id(peer_id, "Move closer to the Vault Keeper.", true)
+		return false
+	var floor_node: FloorBase = _zone_manager.get_peer_floor_node(peer_id)
+	var player: PlayerController = _zone_manager.get_player(peer_id)
+	if floor_node == null or player == null or floor_node.find_bank_at(player.global_position) == null:
+		_rpc_server_notice.rpc_id(peer_id, "Move closer to the Vault Keeper.", true)
+		return false
+	return true
+
+
+# --- Client -> Server Social, Inspect, Party, Trade, & Bank RPCs ---
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_send_chat(channel: String, raw_text: String) -> void:
+	if not is_server_mode or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _peer_records.has(sender_id):
+		return
+
+	var now_msec: int = Time.get_ticks_msec()
+	var last_msec: int = int(_peer_last_chat_msec.get(sender_id, 0))
+	if now_msec - last_msec < CHAT_THROTTLE_MSEC:
+		_rpc_server_notice.rpc_id(sender_id, "You are chatting too quickly.", true)
+		return
+
+	var clean: String = raw_text.replace("\r", " ").replace("\n", " ").strip_edges()
+	if clean.is_empty():
+		return
+	if clean.length() > CHAT_MAX_LENGTH:
+		clean = clean.substr(0, CHAT_MAX_LENGTH)
+	_peer_last_chat_msec[sender_id] = now_msec
+
+	var norm_chan: String = channel.strip_edges().to_lower()
+	if norm_chan == "party":
+		var members: Array[int] = _party_service.get_party_members(sender_id)
+		if members.size() <= 1:
+			_rpc_server_notice.rpc_id(sender_id, "You are not in a party.", true)
+			return
+		for mid: int in members:
+			if _peer_records.has(mid):
+				_rpc_receive_chat.rpc_id(mid, "party", sender_id, clean)
+		return
+
+	# Local channel: strictly interest-managed to peers in the exact same (floor_id, layer_id).
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if inst == null:
+		return
+	for recipient_id: int in inst.peers:
+		if _peer_records.has(recipient_id):
+			_rpc_receive_chat.rpc_id(recipient_id, "local", sender_id, clean)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_inspect_peer(target_peer_id: int) -> void:
+	if not is_server_mode or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _peer_records.has(sender_id):
+		return
+	var target_rec: CharacterRecord = _peer_records.get(target_peer_id, null) as CharacterRecord
+	var target_cs: PlayerCombatState = _peer_combat_states.get(target_peer_id, null) as PlayerCombatState
+	if target_rec == null or target_cs == null:
+		_rpc_server_notice.rpc_id(sender_id, "Player P%d is no longer online." % target_peer_id, true)
+		return
+
+	var same_party: bool = (sender_id == target_peer_id) or (_party_service.is_in_party(sender_id) and _party_service.get_party_id(sender_id) == _party_service.get_party_id(target_peer_id))
+	var inst_a: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	var inst_b: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(target_peer_id)
+	var same_inst: bool = inst_a != null and inst_b != null and inst_a.key == inst_b.key
+	if not same_party and not same_inst:
+		_rpc_server_notice.rpc_id(sender_id, "Player P%d is too far away to inspect." % target_peer_id, true)
+		return
+	if not same_party and target_cs.status_effects.is_stealthed():
+		_rpc_server_notice.rpc_id(sender_id, "Cannot inspect a stealthed player.", true)
+		return
+
+	var cls_cfg: ClassConfig = get_class_config(target_rec.class_id)
+	var equipped_dict: Dictionary = {}
+	for slot_key: String in InventoryService.EQUIP_SLOT_ORDER:
+		var item_inst: ItemInstance = target_rec.equipped.get(slot_key, null) as ItemInstance
+		equipped_dict[slot_key] = item_inst.to_dict() if item_inst != null else {}
+
+	var payload: Dictionary = {
+		"peer_id": target_peer_id,
+		"class_id": target_rec.class_id,
+		"class_name": cls_cfg.display_name if cls_cfg != null else target_rec.class_id.capitalize(),
+		"level": target_rec.level,
+		"is_ghost": target_rec.is_ghost,
+		"max_hp": target_cs.max_hp,
+		"max_mana": target_cs.max_mana,
+		"uses_mana": cls_cfg.uses_mana if cls_cfg != null else false,
+		"bonus_hp": target_cs.equip_bonus_hp,
+		"bonus_damage": target_cs.equip_bonus_damage,
+		"bonus_defense": target_cs.equip_bonus_defense,
+		"equipped": equipped_dict,
+	}
+	_rpc_receive_inspect.rpc_id(sender_id, payload)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_party_invite(target_peer_id: int) -> void:
+	if not is_server_mode or _party_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _peer_records.has(sender_id) or not _peer_records.has(target_peer_id):
+		_rpc_server_notice.rpc_id(sender_id, "Player P%d is not online." % target_peer_id, true)
+		return
+	var res: Dictionary = _party_service.send_invite(sender_id, target_peer_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Invite failed.")), true)
+		return
+	_rpc_server_notice.rpc_id(sender_id, "Invited P%d to your party." % target_peer_id, false)
+	_rpc_receive_party_invite.rpc_id(target_peer_id, sender_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_party_accept() -> void:
+	if not is_server_mode or _party_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _party_service.accept_invite(sender_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Could not join party.")), true)
+		return
+
+	var members: Array[int] = _party_service.get_party_members(sender_id)
+	var sync_res: Dictionary = _zone_manager.sync_peer_to_party_wing(sender_id, members)
+	if not sync_res.is_empty():
+		var synced_floor: String = str(sync_res["floor_id"])
+		var synced_layer: String = str(sync_res["new_layer"])
+		_rpc_phase_layer.rpc_id(sender_id, synced_floor, synced_layer)
+		_cancel_peer_trade(sender_id, "Trade cancelled (synced into party wing).")
+
+	for mid: int in members:
+		if _peer_records.has(mid):
+			_push_party_state(mid)
+			_rpc_server_notice.rpc_id(mid, "P%d joined the party (%d/%d)." % [sender_id, members.size(), PartyService.MAX_PARTY_SIZE], false)
+	_broadcast_party_frames()
+	_emit_server_telemetry()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_party_decline() -> void:
+	if not is_server_mode or _party_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _party_service.decline_invite(sender_id)
+	if bool(res.get("ok", false)):
+		var inviter_id: int = int(res.get("inviter_id", 0))
+		if inviter_id > 0 and _peer_records.has(inviter_id):
+			_rpc_server_notice.rpc_id(inviter_id, "P%d declined your party invite." % sender_id, true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_party_leave() -> void:
+	if not is_server_mode or _party_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if not _party_service.is_in_party(sender_id):
+		return
+	var affected: Array[int] = _party_service.leave_party(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "You left the party.", false)
+	for mid: int in affected:
+		if _peer_records.has(mid):
+			_push_party_state(mid)
+			if mid != sender_id:
+				_rpc_server_notice.rpc_id(mid, "P%d left the party." % sender_id, false)
+	_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 2 Hub.")
+	_broadcast_party_frames()
+	_emit_server_telemetry()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_party_kick(target_peer_id: int) -> void:
+	if not is_server_mode or _party_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _party_service.kick_member(sender_id, target_peer_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Kick failed.")), true)
+		return
+
+	var affected: Array = res.get("affected", []) as Array
+	for m_val: Variant in affected:
+		var mid: int = int(m_val)
+		if _peer_records.has(mid):
+			_push_party_state(mid)
+			if mid == target_peer_id:
+				_rpc_server_notice.rpc_id(mid, "You were kicked from the party by P%d." % sender_id, true)
+			else:
+				_rpc_server_notice.rpc_id(mid, "P%d was kicked from the party." % target_peer_id, false)
+
+	_evict_from_dungeon_if_needed(target_peer_id, "Removed from party inside dungeon — returned to Floor 2 Hub.")
+	_broadcast_party_frames()
+	_emit_server_telemetry()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_initiate(target_peer_id: int) -> void:
+	if not is_server_mode or _trade_service == null or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var pa: PlayerController = _zone_manager.get_player(sender_id)
+	var pb: PlayerController = _zone_manager.get_player(target_peer_id)
+	var ra: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var rb: CharacterRecord = _peer_records.get(target_peer_id, null) as CharacterRecord
+	var ca: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var cb: PlayerCombatState = _peer_combat_states.get(target_peer_id, null) as PlayerCombatState
+	var ia: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	var ib: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(target_peer_id)
+
+	if pa == null or pb == null or ra == null or rb == null or ca == null or cb == null:
+		_rpc_server_notice.rpc_id(sender_id, "Target player is unavailable.", true)
+		return
+	if ra.is_ghost or rb.is_ghost:
+		_rpc_server_notice.rpc_id(sender_id, "Cannot trade while either player is a Ghost.", true)
+		return
+	if ca.is_in_combat() or cb.is_in_combat():
+		_rpc_server_notice.rpc_id(sender_id, "Cannot trade while in combat.", true)
+		return
+	if ia == null or ib == null or ia.key != ib.key or pa.global_position.distance_to(pb.global_position) > TradeService.TRADE_INITIATE_MAX_DIST_PX:
+		_rpc_server_notice.rpc_id(sender_id, "Move closer to P%d to trade." % target_peer_id, true)
+		return
+
+	var res: Dictionary = _trade_service.send_request(sender_id, target_peer_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Trade request failed.")), true)
+		return
+	_rpc_server_notice.rpc_id(sender_id, "Sent trade request to P%d." % target_peer_id, false)
+	_rpc_receive_trade_request.rpc_id(target_peer_id, sender_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_accept() -> void:
+	if not is_server_mode or _trade_service == null or _zone_manager == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _trade_service.accept_request(sender_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Trade failed.")), true)
+		return
+
+	var session: TradeService.TradeSession = res["session"] as TradeService.TradeSession
+	var pa: PlayerController = _zone_manager.get_player(session.peer_a)
+	var pb: PlayerController = _zone_manager.get_player(session.peer_b)
+	var ra: CharacterRecord = _peer_records.get(session.peer_a, null) as CharacterRecord
+	var rb: CharacterRecord = _peer_records.get(session.peer_b, null) as CharacterRecord
+	var ca: PlayerCombatState = _peer_combat_states.get(session.peer_a, null) as PlayerCombatState
+	var cb: PlayerCombatState = _peer_combat_states.get(session.peer_b, null) as PlayerCombatState
+	var ia: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(session.peer_a)
+	var ib: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(session.peer_b)
+
+	if (
+		pa == null or pb == null or ra == null or rb == null or ca == null or cb == null
+		or ra.is_ghost or rb.is_ghost or ca.is_in_combat() or cb.is_in_combat()
+		or ia == null or ib == null or ia.key != ib.key
+		or pa.global_position.distance_to(pb.global_position) > TradeService.TRADE_BREAK_MAX_DIST_PX
+	):
+		_cancel_peer_trade(session.peer_a, "Trade cancelled (invalid conditions).")
+		return
+
+	_push_trade_session(session)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_decline() -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _trade_service.decline_request(sender_id)
+	if bool(res.get("ok", false)):
+		var req_id: int = int(res.get("requester_id", 0))
+		if req_id > 0 and _peer_records.has(req_id):
+			_rpc_server_notice.rpc_id(req_id, "P%d declined your trade request." % sender_id, true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_set_item(instance_uid: int, quantity: int) -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var res: Dictionary = _trade_service.set_offer_item(sender_id, rec, instance_uid, quantity)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot offer item.")), true)
+		return
+	_push_trade_session(res["session"] as TradeService.TradeSession)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_set_gold(amount: int) -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var res: Dictionary = _trade_service.set_offer_gold(sender_id, rec, amount)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot set gold.")), true)
+		return
+	_push_trade_session(res["session"] as TradeService.TradeSession)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_toggle_lock() -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var res: Dictionary = _trade_service.toggle_lock(sender_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Lock failed.")), true)
+		return
+	_push_trade_session(res["session"] as TradeService.TradeSession)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_confirm() -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var session: TradeService.TradeSession = _trade_service.get_session_for_peer(sender_id)
+	if session == null:
+		return
+	var rec_a: CharacterRecord = _peer_records.get(session.peer_a, null) as CharacterRecord
+	var rec_b: CharacterRecord = _peer_records.get(session.peer_b, null) as CharacterRecord
+	var res: Dictionary = _trade_service.confirm_trade(sender_id, rec_a, rec_b)
+	if not bool(res.get("ok", false)):
+		var msg: String = str(res.get("reason", "Trade validation failed."))
+		_rpc_server_notice.rpc_id(session.peer_a, msg, true)
+		_rpc_server_notice.rpc_id(session.peer_b, msg, true)
+		if res.has("session"):
+			_push_trade_session(res["session"] as TradeService.TradeSession)
+		return
+
+	if bool(res.get("completed", false)):
+		var peer_a: int = int(res["peer_a"])
+		var peer_b: int = int(res["peer_b"])
+		_repository.save(rec_a)
+		_repository.save(rec_b)
+		_push_inventory_state(peer_a)
+		_push_inventory_state(peer_b)
+		_rpc_trade_closed.rpc_id(peer_a, "Trade complete!", true)
+		_rpc_trade_closed.rpc_id(peer_b, "Trade complete!", true)
+		_rpc_server_notice.rpc_id(peer_a, "Trade completed with P%d." % peer_b, false)
+		_rpc_server_notice.rpc_id(peer_b, "Trade completed with P%d." % peer_a, false)
+	else:
+		_push_trade_session(res["session"] as TradeService.TradeSession)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_trade_cancel() -> void:
+	if not is_server_mode or _trade_service == null:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_cancel_peer_trade(sender_id, "Trade cancelled by P%d." % sender_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_bank_deposit_item(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null or not _validate_bank_access(sender_id, rec):
+		return
+	var res: Dictionary = InventoryService.deposit_to_bank(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Deposit failed.")), true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
+	_rpc_server_notice.rpc_id(sender_id, "Deposited %s into Sanctuary Vault." % str(res["item_name"]), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_bank_withdraw_item(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null or not _validate_bank_access(sender_id, rec):
+		return
+	var res: Dictionary = InventoryService.withdraw_from_bank(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Withdraw failed.")), true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
+	_rpc_server_notice.rpc_id(sender_id, "Withdrew %s from Sanctuary Vault." % str(res["item_name"]), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_bank_deposit_gold(amount: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null or not _validate_bank_access(sender_id, rec):
+		return
+	var res: Dictionary = InventoryService.deposit_gold_to_bank(rec, amount)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Gold deposit failed.")), true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
+	_rpc_server_notice.rpc_id(sender_id, "Deposited %dg into Sanctuary Vault." % int(res["moved"]), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_bank_withdraw_gold(amount: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null or not _validate_bank_access(sender_id, rec):
+		return
+	var res: Dictionary = InventoryService.withdraw_gold_from_bank(rec, amount)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Gold withdraw failed.")), true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
+	_rpc_server_notice.rpc_id(sender_id, "Withdrew %dg from Sanctuary Vault." % int(res["moved"]), false)
+
+
+# --- Server -> Client Social, Inspect, Party, Trade, & Bank RPCs ---
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_chat(channel: String, sender_peer_id: int, text: String) -> void:
+	if not is_client_mode:
+		return
+	if channel == "local" and is_instance_valid(_client_world):
+		_client_world.show_local_speech_bubble(sender_peer_id, text)
+	chat_message_received.emit(channel, sender_peer_id, text)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_inspect(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	inspect_result_received.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_party_invite(inviter_peer_id: int) -> void:
+	if not is_client_mode:
+		return
+	party_invite_received.emit(inviter_peer_id)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_party_frames(leader_peer_id: int, members_data: Array) -> void:
+	if not is_client_mode:
+		return
+	_local_party_leader_id = leader_peer_id
+	party_frames_updated.emit(leader_peer_id, members_data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_trade_request(requester_peer_id: int) -> void:
+	if not is_client_mode:
+		return
+	trade_request_received.emit(requester_peer_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_trade_session(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	trade_session_updated.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_trade_closed(reason: String, completed: bool) -> void:
+	if not is_client_mode:
+		return
+	trade_closed.emit(reason, completed)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_open_bank(bank_name: String, bank_payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	bank_opened.emit(bank_name, bank_payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_bank(bank_payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	bank_updated.emit(bank_payload)

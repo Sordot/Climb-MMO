@@ -1,0 +1,51 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/chat_box.gd" id="1_chat"]
+
+[node name="ChatBox" type="CanvasLayer"]
+layer = 12
+script = ExtResource("1_chat")
+
+[node name="Anchor" type="MarginContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -196.0
+offset_right = 330.0
+offset_bottom = -10.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="Anchor"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="LogText" type="RichTextLabel" parent="Anchor/VBox"]
+custom_minimum_size = Vector2(310, 146)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_font_sizes/normal_font_size = 11
+bbcode_enabled = true
+scroll_active = false
+scroll_following = true
+
+[node name="InputRow" type="HBoxContainer" parent="Anchor/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ChannelButton" type="Button" parent="Anchor/VBox/InputRow"]
+custom_minimum_size = Vector2(62, 0)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "[Local]"
+
+[node name="ChatInput" type="LineEdit" parent="Anchor/VBox/InputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+placeholder_text = "Enter to chat (/s local, /p party)"
+max_length = 160

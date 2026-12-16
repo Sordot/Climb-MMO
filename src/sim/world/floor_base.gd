@@ -103,6 +103,23 @@ func find_vendor_at(feet_pos: Vector2) -> VendorNpc:
 	return null
 
 
+func get_banks() -> Array[BankNpc]:
+	var result: Array[BankNpc] = []
+	if _npcs_container == null:
+		return result
+	for child: Node in _npcs_container.get_children():
+		if child is BankNpc:
+			result.append(child as BankNpc)
+	return result
+
+
+func find_bank_at(feet_pos: Vector2) -> BankNpc:
+	for bank: BankNpc in get_banks():
+		if bank.is_position_in_range(feet_pos):
+			return bank
+	return null
+
+
 func get_gathering_nodes() -> Array[GatheringNode]:
 	var result: Array[GatheringNode] = []
 	if _nodes_container == null:

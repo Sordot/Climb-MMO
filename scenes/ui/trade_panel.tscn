@@ -1,0 +1,163 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/trade_panel.gd" id="1_trd"]
+
+[node name="TradePanel" type="CanvasLayer"]
+layer = 16
+script = ExtResource("1_trd")
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -290.0
+offset_top = -225.0
+offset_right = 290.0
+offset_bottom = 225.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Header" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+modulate = Color(1, 0.88, 0.42, 1)
+text = "Trading with Player P2"
+
+[node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "X"
+
+[node name="Columns" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="MyCol" type="VBoxContainer" parent="Panel/VBox/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="MyHeader" type="Label" parent="Panel/VBox/Columns/MyCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Your Offer:"
+
+[node name="MyStatusLabel" type="Label" parent="Panel/VBox/Columns/MyCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "Status: Editing"
+
+[node name="MyOffersScroll" type="ScrollContainer" parent="Panel/VBox/Columns/MyCol"]
+custom_minimum_size = Vector2(0, 108)
+layout_mode = 2
+
+[node name="MyOffersBox" type="VBoxContainer" parent="Panel/VBox/Columns/MyCol/MyOffersScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="MyGoldLabel" type="Label" parent="Panel/VBox/Columns/MyCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(1, 0.86, 0.32, 1)
+text = "Offered Gold: 0g"
+
+[node name="GoldRow" type="HBoxContainer" parent="Panel/VBox/Columns/MyCol"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="GoldInput" type="LineEdit" parent="Panel/VBox/Columns/MyCol/GoldRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+placeholder_text = "Gold amount"
+
+[node name="SetGoldButton" type="Button" parent="Panel/VBox/Columns/MyCol/GoldRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Set Gold"
+
+[node name="PartnerCol" type="VBoxContainer" parent="Panel/VBox/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="PartnerHeader" type="Label" parent="Panel/VBox/Columns/PartnerCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Partner's Offer:"
+
+[node name="PartnerStatusLabel" type="Label" parent="Panel/VBox/Columns/PartnerCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+text = "Status: Editing"
+
+[node name="PartnerOffersScroll" type="ScrollContainer" parent="Panel/VBox/Columns/PartnerCol"]
+custom_minimum_size = Vector2(0, 108)
+layout_mode = 2
+
+[node name="PartnerOffersBox" type="VBoxContainer" parent="Panel/VBox/Columns/PartnerCol/PartnerOffersScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="PartnerGoldLabel" type="Label" parent="Panel/VBox/Columns/PartnerCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(1, 0.86, 0.32, 1)
+text = "Partner Gold: 0g"
+
+[node name="Sep" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="BagHeader" type="Label" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Your Bag:"
+
+[node name="BagScroll" type="ScrollContainer" parent="Panel/VBox"]
+custom_minimum_size = Vector2(0, 118)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BagBox" type="VBoxContainer" parent="Panel/VBox/BagScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="Footer" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="LockButton" type="Button" parent="Panel/VBox/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "1. Lock Offer"
+
+[node name="ConfirmButton" type="Button" parent="Panel/VBox/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+disabled = true
+text = "2. Confirm Trade"
+
+[node name="CancelButton" type="Button" parent="Panel/VBox/Footer"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Cancel (Esc)"

@@ -99,6 +99,11 @@ var _chi_pip: ColorRect = null
 var _cue_overlay: ClassCueOverlay = null
 var _lantern: PointLight2D = null
 var _lantern_base_energy: float = 0.0
+var _speech_panel: PanelContainer = null
+var _speech_label: Label = null
+var _speech_timer: float = 0.0
+const SPEECH_BUBBLE_DURATION_SEC: float = 4.5
+const SPEECH_BUBBLE_FADE_SEC: float = 0.65
 
 # Kinesthetics & combat juice timers
 var _hit_flash_timer: float = 0.0
@@ -293,7 +298,64 @@ func trigger_block_flash(is_heavy: bool) -> void:
 		_shield_bar.scale = Vector2(1.45, 1.18) if is_heavy else Vector2(1.2, 1.08)
 
 
+## Displays an unshaded overhead speech bubble (outside VisualPivot so squash/tilt never distort it).
+func show_speech_bubble(text: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var trimmed: String = text.strip_edges()
+	if trimmed.is_empty():
+		return
+	if _speech_panel == null:
+		_speech_panel = PanelContainer.new()
+		_speech_panel.name = "SpeechBubble"
+		_speech_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_speech_panel.z_index = 20
+		_speech_panel.material = LightTextureCache.get_unshaded_material()
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		sb.bg_color = Color(0.08, 0.10, 0.14, 0.90)
+		sb.border_color = Color(0.84, 0.88, 0.96, 0.85)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(4)
+		sb.content_margin_left = 7.0
+		sb.content_margin_right = 7.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+		_speech_panel.add_theme_stylebox_override("panel", sb)
+
+		_speech_label = Label.new()
+		_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_speech_label.material = LightTextureCache.get_unshaded_material()
+		_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_speech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_speech_label.custom_minimum_size = Vector2(36.0, 0.0)
+		_speech_label.add_theme_font_size_override("font_size", 11)
+		_speech_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+		_speech_panel.add_child(_speech_label)
+		add_child(_speech_panel)
+
+	_speech_label.text = trimmed
+	var est_w: float = clampf(float(trimmed.length()) * 6.5 + 18.0, 44.0, 184.0)
+	_speech_panel.size = Vector2(est_w, 0.0)
+	_speech_panel.reset_size()
+	var bubble_w: float = minf(184.0, maxf(est_w, _speech_panel.size.x))
+	_speech_panel.custom_minimum_size = Vector2(bubble_w, 0.0)
+	_speech_panel.reset_size()
+	_speech_panel.position = Vector2(-_speech_panel.size.x * 0.5, -78.0 - _speech_panel.size.y)
+	_speech_panel.visible = true
+	_speech_panel.modulate = Color.WHITE
+	_speech_timer = SPEECH_BUBBLE_DURATION_SEC
+
+
 func _process(delta: float) -> void:
+	if _speech_timer > 0.0 and _speech_panel != null:
+		_speech_timer = maxf(0.0, _speech_timer - delta)
+		if _speech_timer <= 0.0:
+			_speech_panel.visible = false
+		elif _speech_timer < SPEECH_BUBBLE_FADE_SEC:
+			_speech_panel.modulate.a = clampf(_speech_timer / SPEECH_BUBBLE_FADE_SEC, 0.0, 1.0)
+		else:
+			_speech_panel.modulate.a = 1.0
+		_speech_panel.position = Vector2(-_speech_panel.size.x * 0.5, -78.0 - _speech_panel.size.y)
 	if _reconcile_offset.length_squared() > 0.01:
 		_reconcile_offset = _reconcile_offset.lerp(Vector2.ZERO, minf(1.0, RECONCILE_DECAY_SPEED * delta))
 		if _reconcile_offset.length_squared() <= 0.04:

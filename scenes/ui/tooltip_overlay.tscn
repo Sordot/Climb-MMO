@@ -1,0 +1,45 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/tooltip_overlay.gd" id="1_tip"]
+
+[node name="TooltipOverlay" type="CanvasLayer"]
+layer = 30
+script = ExtResource("1_tip")
+
+[node name="TooltipPanel" type="PanelContainer" parent="."]
+visible = false
+custom_minimum_size = Vector2(210, 0)
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="TooltipPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="TitleLabel" type="Label" parent="TooltipPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 13
+text = "Title"
+
+[node name="SubtitleLabel" type="Label" parent="TooltipPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+modulate = Color(0.76, 0.82, 0.92, 1)
+theme_override_font_sizes/font_size = 10
+text = "Subtitle"
+
+[node name="BodyLabel" type="Label" parent="TooltipPanel/VBox"]
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "Details"
+autowrap_mode = 3
+
+[node name="FooterLabel" type="Label" parent="TooltipPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+modulate = Color(0.95, 0.84, 0.36, 1)
+theme_override_font_sizes/font_size = 10
+text = "Footer"

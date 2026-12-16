@@ -1,0 +1,115 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/bank_panel.gd" id="1_bnk"]
+
+[node name="BankPanel" type="CanvasLayer"]
+layer = 15
+script = ExtResource("1_bnk")
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -310.0
+offset_top = -215.0
+offset_right = 310.0
+offset_bottom = 215.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Header" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+modulate = Color(1, 0.86, 0.36, 1)
+text = "Vault Keeper — Sanctuary Stash"
+
+[node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "X"
+
+[node name="GoldRow" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GoldSummaryLabel" type="Label" parent="Panel/VBox/GoldRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+modulate = Color(1, 0.86, 0.32, 1)
+text = "Bag: 0g  |  Vault: 0g"
+
+[node name="GoldInput" type="LineEdit" parent="Panel/VBox/GoldRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+placeholder_text = "Gold"
+
+[node name="DepositGoldButton" type="Button" parent="Panel/VBox/GoldRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Deposit g"
+
+[node name="WithdrawGoldButton" type="Button" parent="Panel/VBox/GoldRow"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "Withdraw g"
+
+[node name="Sep" type="HSeparator" parent="Panel/VBox"]
+layout_mode = 2
+
+[node name="Columns" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="BagCol" type="VBoxContainer" parent="Panel/VBox/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="BagHeader" type="Label" parent="Panel/VBox/Columns/BagCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Your Bag:"
+
+[node name="BagScroll" type="ScrollContainer" parent="Panel/VBox/Columns/BagCol"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BagBox" type="VBoxContainer" parent="Panel/VBox/Columns/BagCol/BagScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+
+[node name="BankCol" type="VBoxContainer" parent="Panel/VBox/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="BankHeader" type="Label" parent="Panel/VBox/Columns/BankCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "Sanctuary Vault:"
+
+[node name="BankScroll" type="ScrollContainer" parent="Panel/VBox/Columns/BankCol"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BankBox" type="VBoxContainer" parent="Panel/VBox/Columns/BankCol/BankScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3

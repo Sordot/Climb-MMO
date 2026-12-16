@@ -4,6 +4,7 @@ extends Node
 ## remote peer/enemy/projectile interpolation, corpse marker, and combat VFX layer.
 
 signal vendor_range_exited()
+signal bank_range_exited()
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
 const REMOTE_PROXY_SCENE: PackedScene = preload("res://scenes/entities/player/remote_player_proxy.tscn")
@@ -18,6 +19,7 @@ const MAX_PENDING_INPUTS: int = 120
 const REDUNDANT_INPUT_SEND_COUNT: int = 3
 const RECONCILE_POS_TOLERANCE: float = 4.0
 const VENDOR_AUTO_CLOSE_RADIUS: float = 96.0
+const BANK_AUTO_CLOSE_RADIUS: float = 96.0
 const SKILL_BUFFER_WINDOW_SEC: float = 0.14
 const SKILL_BUFFER_LEAD_SEC: float = 0.025
 
@@ -43,8 +45,10 @@ var _is_ghost: bool = false
 var _corpse_floor_id: String = ""
 var _corpse_pos: Vector2 = Vector2.ZERO
 var _was_near_vendor: bool = false
+var _was_near_bank: bool = false
 var _personal_node_cooldowns: Dictionary = {}
 var _ui_panel_blocks_skills: bool = false
+var _text_input_focused: bool = false
 var _bot_enabled: bool = false
 var _bot_pilot: DevBotPilot = DevBotPilot.new()
 var _last_local_snap: PlayerSnapshot = null
@@ -98,6 +102,7 @@ func clear_world() -> void:
 	_atmosphere_layer = null
 	_current_atmosphere = null
 	_was_near_vendor = false
+	_was_near_bank = false
 	_current_floor_id = ""
 	_last_displacement_epoch = -1
 	_last_local_snap = null
@@ -241,6 +246,62 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 		_clear_skill_buffer()
 
 
+func set_text_input_focused(focused: bool) -> void:
+	_text_input_focused = focused
+	if focused:
+		_clear_skill_buffer()
+
+
+func show_local_speech_bubble(sender_peer_id: int, text: String) -> void:
+	if sender_peer_id == _local_peer_id:
+		if is_instance_valid(_local_player):
+			var pvis: Node = _local_player.get_node_or_null("Visuals")
+			if pvis is PlayerVisuals:
+				(pvis as PlayerVisuals).show_speech_bubble(text)
+		return
+	if _remote_proxies.has(sender_peer_id):
+		var proxy: RemotePlayerProxy = _remote_proxies[sender_peer_id] as RemotePlayerProxy
+		if is_instance_valid(proxy):
+			proxy.show_speech_bubble(text)
+
+
+func find_nearest_interactable_peer(max_dist: float = 110.0) -> Dictionary:
+	if not is_instance_valid(_local_player):
+		return {}
+	var best_peer: int = 0
+	var best_dist: float = max_dist
+	var best_ghost: bool = false
+	var best_screen: Vector2 = Vector2.ZERO
+	var my_pos: Vector2 = _local_player.global_position
+	var xform: Transform2D = _local_player.get_viewport().get_canvas_transform()
+
+	for pid_val: Variant in _remote_proxies.keys():
+		var pid: int = int(pid_val)
+		var proxy: RemotePlayerProxy = _remote_proxies[pid] as RemotePlayerProxy
+		if not is_instance_valid(proxy):
+			continue
+		if proxy.is_stealthed_peer() and not proxy.is_party_member():
+			continue
+		var d: float = my_pos.distance_to(proxy.global_position)
+		if d <= best_dist:
+			best_dist = d
+			best_peer = pid
+			best_ghost = proxy.is_ghost_peer()
+			best_screen = xform * (proxy.global_position + Vector2(16.0, -54.0))
+
+	if best_peer <= 0:
+		return {}
+	return {
+		"peer_id": best_peer,
+		"is_ghost": best_ghost,
+		"screen_pos": best_screen,
+	}
+
+
+func is_local_ghost() -> bool:
+	return _is_ghost
+
+
 func set_audio_manager(manager: CombatAudioManager) -> void:
 	_audio_manager = manager
 	_update_zone_ambience()
@@ -337,6 +398,14 @@ func sample_and_predict(delta: float) -> Array:
 			if r_val is RemotePlayerProxy:
 				remote_list.append(r_val as RemotePlayerProxy)
 		frame = _bot_pilot.generate_frame(seq, delta, _local_player, _last_local_snap, enemy_list, remote_list)
+	elif _text_input_focused:
+		# Global Text-Focus Suppression guardrail: neutral zero-input frame while typing in any LineEdit/SpinBox.
+		_clear_skill_buffer()
+		frame = PlayerInputFrame.new()
+		frame.seq = seq
+		frame.aim_dir = Vector2(float(_local_player.facing), 0.0)
+		if is_instance_valid(_vfx_layer):
+			_vfx_layer.set_aim_reticle(false, Vector2.ZERO)
 	else:
 		var player_center: Vector2 = _local_player.global_position + Vector2(0.0, -24.0)
 		var mouse_world: Vector2 = _local_player.get_global_mouse_position()
@@ -915,3 +984,14 @@ func _update_world_prompts() -> void:
 	if _was_near_vendor and not near_any_vendor:
 		vendor_range_exited.emit()
 	_was_near_vendor = near_any_vendor
+
+	var near_any_bank: bool = false
+	for bank: BankNpc in _current_floor.get_banks():
+		var in_bank_prompt: bool = not _is_ghost and bank.is_position_in_range(feet_pos)
+		bank.set_prompt_visible(in_bank_prompt)
+		if not _is_ghost and feet_pos.distance_to(bank.global_position) <= BANK_AUTO_CLOSE_RADIUS:
+			near_any_bank = true
+
+	if _was_near_bank and not near_any_bank:
+		bank_range_exited.emit()
+	_was_near_bank = near_any_bank

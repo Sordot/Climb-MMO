@@ -25,6 +25,10 @@ func _ready() -> void:
 		visible = false
 		return
 	visible = false
+	visibility_changed.connect(func() -> void:
+		if not visible:
+			TooltipOverlay.hide_now()
+	)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_repair_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(_on_close_pressed)
@@ -54,6 +58,7 @@ func close_panel() -> void:
 
 
 func _refresh_view() -> void:
+	TooltipOverlay.hide_now()
 	if _gold_label == null:
 		return
 
@@ -80,6 +85,10 @@ func _refresh_view() -> void:
 		lbl.add_theme_font_size_override(&"font_size", 12)
 		lbl.text = "%s — %dg" % [cfg.display_name, cfg.buy_price]
 		lbl.modulate = ItemConfig.get_rarity_color(cfg.rarity)
+		lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+		var cap_buy_cfg: ItemConfig = cfg
+		lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_item(cap_buy_cfg, null))
+		lbl.mouse_exited.connect(TooltipOverlay.hide_now)
 
 		var btn: Button = Button.new()
 		btn.text = "Buy"
@@ -121,6 +130,11 @@ func _refresh_view() -> void:
 		lbl.text = "%s%s (+%dg)" % [item_name, qty_str, sell_val]
 		if cfg != null:
 			lbl.modulate = ItemConfig.get_rarity_color(cfg.rarity)
+			lbl.mouse_filter = Control.MOUSE_FILTER_PASS
+			var cap_sell_cfg: ItemConfig = cfg
+			var cap_sell_inst: ItemInstance = inst
+			lbl.mouse_entered.connect(func() -> void: TooltipOverlay.show_item(cap_sell_cfg, cap_sell_inst))
+			lbl.mouse_exited.connect(TooltipOverlay.hide_now)
 
 		var btn: Button = Button.new()
 		btn.text = "Sell 1"

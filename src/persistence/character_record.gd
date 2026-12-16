@@ -6,6 +6,7 @@ extends RefCounted
 
 const MAX_PHASE_0_LEVEL: int = 10
 const DEFAULT_BAG_CAPACITY: int = 16
+const DEFAULT_BANK_CAPACITY: int = 24
 const MAX_PROFESSION_LEVEL: int = 99
 const TALENT_RESET_GOLD_COST: int = 10
 
@@ -18,10 +19,14 @@ var floor_id: String = "floor_01"
 var spawn_id: String = "center"
 
 var bag_capacity: int = DEFAULT_BAG_CAPACITY
+var bank_capacity: int = DEFAULT_BANK_CAPACITY
 var next_item_uid: int = 1
 var bag: Array[ItemInstance] = []
 ## slot_key ("weapon", "offhand", "helm", "chest", "legs", "boots") -> ItemInstance
 var equipped: Dictionary = {}
+## Sanctuary Vault personal storage (24 slots + bank gold; allows BoP items).
+var bank_items: Array[ItemInstance] = []
+var bank_gold: int = 0
 
 # Per-player Ghost & Corpse state keyed by floor_id (survives dynamic wing_N recycling).
 var is_ghost: bool = false
@@ -91,10 +96,14 @@ func duplicate_record() -> CharacterRecord:
 	copy.floor_id = floor_id
 	copy.spawn_id = spawn_id
 	copy.bag_capacity = bag_capacity
+	copy.bank_capacity = bank_capacity
+	copy.bank_gold = bank_gold
 	copy.next_item_uid = next_item_uid
 
 	for inst: ItemInstance in bag:
 		copy.bag.append(inst.duplicate_instance())
+	for b_inst: ItemInstance in bank_items:
+		copy.bank_items.append(b_inst.duplicate_instance())
 	for slot_key_val: Variant in equipped.keys():
 		var slot_key: String = str(slot_key_val)
 		var eq_inst: ItemInstance = equipped[slot_key] as ItemInstance
@@ -154,6 +163,17 @@ func export_inventory_payload() -> Dictionary:
 		"bag_capacity": bag_capacity,
 		"bag": bag_arr,
 		"equipped": eq_dict,
+	}
+
+
+func export_bank_payload() -> Dictionary:
+	var bank_arr: Array = []
+	for inst: ItemInstance in bank_items:
+		bank_arr.append(inst.to_dict())
+	return {
+		"bank_gold": bank_gold,
+		"bank_capacity": bank_capacity,
+		"bank_items": bank_arr,
 	}
 
 

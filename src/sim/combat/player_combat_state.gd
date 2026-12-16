@@ -296,16 +296,25 @@ func enter_combat() -> void:
 
 ## Single talent-ready stat resolution point: applies equipment bonus damage + active talent ranks.
 func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
+	var active_class_id: String = class_config.class_id if class_config != null else ""
+	return compute_resolved_skill_stats(skill, active_class_id, talent_ranks, equip_bonus_damage)
+
+
+static func compute_resolved_skill_stats(
+	skill: SkillConfig,
+	active_class_id: String,
+	ranks: Dictionary,
+	bonus_damage: float
+) -> Dictionary:
 	var dmg_pct: float = 0.0
 	var cd_flat: float = 0.0
 	var shield_pct: float = 0.0
 	var heal_pct: float = 0.0
 	var mana_refund_flat: float = 0.0
 
-	var active_class_id: String = class_config.class_id if class_config != null else ""
-	for tid_val: Variant in talent_ranks.keys():
+	for tid_val: Variant in ranks.keys():
 		var tid: String = str(tid_val)
-		var rank: int = int(talent_ranks[tid])
+		var rank: int = int(ranks[tid])
 		if rank <= 0:
 			continue
 		var tcfg: TalentConfig = TalentRegistry.get_talent(tid)
@@ -319,7 +328,7 @@ func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
 		heal_pct += tcfg.heal_pct_per_rank * float(rank)
 		mana_refund_flat += tcfg.mana_refund_flat_per_rank * float(rank)
 
-	var base_plus_gear: float = skill.base_damage + (equip_bonus_damage if skill.base_damage > 0.0 else 0.0)
+	var base_plus_gear: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
 	return {
 		"damage": roundf(base_plus_gear * (1.0 + dmg_pct)),
 		"damage_mult": 1.0 + dmg_pct,
