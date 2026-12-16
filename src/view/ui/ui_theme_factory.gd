@@ -21,8 +21,44 @@ const COL_DANGER: Color = Color(1.0, 0.38, 0.38, 1.0)
 const COL_BOP: Color = Color(0.82, 0.58, 1.0, 1.0)
 
 static var _cached_theme: Theme = null
+static var _cached_bold_font: FontVariation = null
 static var _cached_prompt_style: StyleBoxFlat = null
 static var _cached_peer_prompt_style: StyleBoxFlat = null
+
+
+## Returns a cached emboldened FontVariation tuned for crisp legibility at 11–16 px (headless-safe).
+static func get_bold_font() -> FontVariation:
+	if DisplayServer.get_name() == "headless":
+		return null
+	if _cached_bold_font == null:
+		_cached_bold_font = FontVariation.new()
+		_cached_bold_font.base_font = ThemeDB.fallback_font
+		_cached_bold_font.variation_embolden = 0.45
+	return _cached_bold_font
+
+
+static func apply_bold_font(ctrl: Control, size_px: int = -1) -> void:
+	if DisplayServer.get_name() == "headless" or ctrl == null:
+		return
+	var bf: FontVariation = get_bold_font()
+	if bf != null:
+		ctrl.add_theme_font_override(&"font", bf)
+	if size_px > 0:
+		ctrl.add_theme_font_size_override(&"font_size", size_px)
+
+
+## Builds a bold color-coded key-stat pill for TooltipOverlay's scannable stat strip.
+static func create_stat_pill(text: String, accent: Color) -> Label:
+	var lbl: Label = Label.new()
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apply_bold_font(lbl, 11)
+	lbl.add_theme_color_override(&"font_color", accent)
+	lbl.add_theme_stylebox_override(
+		&"normal",
+		make_box(Color(accent.r, accent.g, accent.b, 0.16), Color(accent.r, accent.g, accent.b, 0.62), 1, 3, 6, 2)
+	)
+	return lbl
 
 
 static func get_theme() -> Theme:
@@ -77,10 +113,14 @@ static func get_theme() -> Theme:
 	t.set_stylebox(&"background", &"ProgressBar", make_box(Color(0.05, 0.06, 0.09, 0.92), Color(0.24, 0.29, 0.40, 0.88), 1, 3, 0, 0))
 	t.set_stylebox(&"fill", &"ProgressBar", make_box(Color(0.88, 0.90, 0.96, 1.0), Color(1.0, 1.0, 1.0, 0.25), 0, 3, 0, 0))
 
-	# Labels
+	# Labels & RichTextLabel (bold_font powers crisp [b]...[/b] BBCode typography)
 	t.set_color(&"font_color", &"Label", COL_TEXT_PRIMARY)
 	t.set_color(&"font_outline_color", &"Label", Color(0.02, 0.03, 0.05, 0.92))
 	t.set_constant(&"outline_size", &"Label", 1)
+	var bf: FontVariation = get_bold_font()
+	if bf != null:
+		t.set_font(&"bold_font", &"RichTextLabel", bf)
+	t.set_color(&"default_color", &"RichTextLabel", COL_TEXT_PRIMARY)
 
 	# CheckBox
 	t.set_color(&"font_color", &"CheckBox", COL_TEXT_PRIMARY)

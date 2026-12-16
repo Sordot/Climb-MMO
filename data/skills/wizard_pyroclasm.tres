@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/wizard_pyroclasm.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -24,3 +25,4 @@ projectile_range = 480.0
 projectile_radius = 12.0
 splash_radius = 58.0
 tint_color = Color(1.0, 0.46, 0.18, 1.0)
+icon = ExtResource("2_icon")

@@ -56,6 +56,7 @@ enum BindType {
 @export var max_stack: int = 1
 
 @export_group("Modular Greybox Visual")
+@export var icon: Texture2D
 @export var visual_color: Color = Color(0.8, 0.8, 0.85, 1.0)
 @export var visual_size: Vector2 = Vector2(12.0, 6.0)
 ## Offset measured from feet (0, 0) assuming facing right (+1); X flips automatically when facing left.

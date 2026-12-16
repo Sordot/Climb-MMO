@@ -8,37 +8,74 @@ script = ExtResource("1_tip")
 
 [node name="TooltipPanel" type="PanelContainer" parent="."]
 visible = false
-custom_minimum_size = Vector2(228, 0)
+custom_minimum_size = Vector2(276, 0)
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="TooltipPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 
-[node name="TitleLabel" type="Label" parent="TooltipPanel/VBox"]
+[node name="HeaderRow" type="HBoxContainer" parent="TooltipPanel/VBox"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 13
+theme_override_constants/separation = 8
+
+[node name="IconFrame" type="PanelContainer" parent="TooltipPanel/VBox/HeaderRow"]
+visible = false
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="IconRect" type="TextureRect" parent="TooltipPanel/VBox/HeaderRow/IconFrame"]
+texture_filter = 1
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HeaderVBox" type="VBoxContainer" parent="TooltipPanel/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="TitleLabel" type="Label" parent="TooltipPanel/VBox/HeaderRow/HeaderVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
 text = "Title"
 
-[node name="SubtitleLabel" type="Label" parent="TooltipPanel/VBox"]
+[node name="SubtitleLabel" type="Label" parent="TooltipPanel/VBox/HeaderRow/HeaderVBox"]
 layout_mode = 2
 mouse_filter = 2
-modulate = Color(0.76, 0.82, 0.92, 1)
-theme_override_font_sizes/font_size = 10
+modulate = Color(0.72, 0.78, 0.88, 1)
+theme_override_font_sizes/font_size = 11
 text = "Subtitle"
+
+[node name="StatStrip" type="HFlowContainer" parent="TooltipPanel/VBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 5
+theme_override_constants/v_separation = 4
 
 [node name="SepTop" type="HSeparator" parent="TooltipPanel/VBox"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="BodyLabel" type="Label" parent="TooltipPanel/VBox"]
-custom_minimum_size = Vector2(218, 0)
+[node name="BodyText" type="RichTextLabel" parent="TooltipPanel/VBox"]
+custom_minimum_size = Vector2(262, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/normal_font_size = 12
+theme_override_font_sizes/bold_font_size = 12
+bbcode_enabled = true
 text = "Details"
+fit_content = true
+scroll_active = false
 autowrap_mode = 3
 
 [node name="SepBottom" type="HSeparator" parent="TooltipPanel/VBox"]
@@ -48,6 +85,7 @@ mouse_filter = 2
 [node name="FooterLabel" type="Label" parent="TooltipPanel/VBox"]
 layout_mode = 2
 mouse_filter = 2
-modulate = Color(1, 0.86, 0.36, 1)
-theme_override_font_sizes/font_size = 10
+modulate = Color(0.78, 0.82, 0.90, 1)
+theme_override_font_sizes/font_size = 11
 text = "Footer"
+autowrap_mode = 3

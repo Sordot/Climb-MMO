@@ -1,19 +1,31 @@
 class_name TooltipOverlay
 extends CanvasLayer
-## Unified client-only hover tooltip overlay (Slice 0.6c / polished in 0.6d).
-## High-opacity dark slate backing (~0.97 alpha), dynamic rarity/category border accent,
-## crisp section dividers, screen-edge clamping, and strictly mouse_filter = IGNORE.
+## Unified client-only hover tooltip overlay (Slice 0.6e rich typography overhaul).
+## Features bold FontVariation headings, optional 24x24 pixel-art icon preview, scannable key-stat
+## pill strip, BBCode RichTextLabel body, clean footer, screen-edge clamping, and zero flicker.
 
 static var _instance: TooltipOverlay = null
 
-const CURSOR_OFFSET: Vector2 = Vector2(14.0, 14.0)
+const CURSOR_OFFSET: Vector2 = Vector2(15.0, 15.0)
 const SCREEN_MARGIN: float = 10.0
+const TOOLTIP_WIDTH: float = 286.0
+
+const HEX_GOLD: String = "#f6d458"
+const HEX_GREEN: String = "#5ce690"
+const HEX_CYAN: String = "#5ce2ff"
+const HEX_AMBER: String = "#f8b442"
+const HEX_RED: String = "#ff6868"
+const HEX_VIOLET: String = "#c888ff"
+const HEX_MUTED: String = "#a8b4c8"
 
 @onready var _panel: PanelContainer = $TooltipPanel
-@onready var _title_label: Label = $TooltipPanel/VBox/TitleLabel
-@onready var _sub_label: Label = $TooltipPanel/VBox/SubtitleLabel
+@onready var _icon_frame: PanelContainer = $TooltipPanel/VBox/HeaderRow/IconFrame
+@onready var _icon_rect: TextureRect = $TooltipPanel/VBox/HeaderRow/IconFrame/IconRect
+@onready var _title_label: Label = $TooltipPanel/VBox/HeaderRow/HeaderVBox/TitleLabel
+@onready var _sub_label: Label = $TooltipPanel/VBox/HeaderRow/HeaderVBox/SubtitleLabel
+@onready var _stat_strip: HFlowContainer = $TooltipPanel/VBox/StatStrip
 @onready var _sep_top: HSeparator = $TooltipPanel/VBox/SepTop
-@onready var _body_label: Label = $TooltipPanel/VBox/BodyLabel
+@onready var _body_text: RichTextLabel = $TooltipPanel/VBox/BodyText
 @onready var _sep_bottom: HSeparator = $TooltipPanel/VBox/SepBottom
 @onready var _footer_label: Label = $TooltipPanel/VBox/FooterLabel
 
@@ -26,6 +38,17 @@ func _ready() -> void:
 	_instance = self
 	visible = true
 	UiThemeFactory.apply_theme(self)
+	if _title_label != null:
+		UiThemeFactory.apply_bold_font(_title_label, 15)
+	if _icon_frame != null:
+		_icon_frame.add_theme_stylebox_override(&"panel", UiThemeFactory.make_box(Color(0.08, 0.10, 0.15, 0.96), Color(0.38, 0.46, 0.62, 0.90), 1, 4, 2, 2))
+	if _icon_rect != null:
+		_icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	if _body_text != null:
+		_body_text.fit_content = true
+		_body_text.scroll_active = false
+		_body_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if _panel != null:
 		_panel.visible = false
 		_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -48,24 +71,26 @@ func _apply_border_accent(accent: Color) -> void:
 	var sb: StyleBoxFlat = UiThemeFactory.make_box(
 		Color(0.045, 0.055, 0.085, 0.97),
 		Color(accent.r, accent.g, accent.b, 0.92),
-		2, 5, 11, 9
+		2, 5, 12, 10
 	)
 	_panel.add_theme_stylebox_override(&"panel", sb)
 
 
 func _reposition_to_mouse() -> void:
 	var vp: Viewport = get_viewport()
-	if vp == null or _panel == null:
+	if vp == null or _panel == null or not _panel.visible:
 		return
 	var vp_size: Vector2 = vp.get_visible_rect().size
 	var mouse_pos: Vector2 = vp.get_mouse_position()
+	_panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
+	_panel.size = Vector2(TOOLTIP_WIDTH, 0.0)
 	_panel.reset_size()
 	var psize: Vector2 = _panel.size
 	var target: Vector2 = mouse_pos + CURSOR_OFFSET
 	if target.x + psize.x + SCREEN_MARGIN > vp_size.x:
-		target.x = mouse_pos.x - psize.x - 10.0
+		target.x = mouse_pos.x - psize.x - 12.0
 	if target.y + psize.y + SCREEN_MARGIN > vp_size.y:
-		target.y = mouse_pos.y - psize.y - 10.0
+		target.y = mouse_pos.y - psize.y - 12.0
 	target.x = clampf(target.x, SCREEN_MARGIN, maxf(SCREEN_MARGIN, vp_size.x - psize.x - SCREEN_MARGIN))
 	target.y = clampf(target.y, SCREEN_MARGIN, maxf(SCREEN_MARGIN, vp_size.y - psize.y - SCREEN_MARGIN))
 	_panel.position = target
@@ -76,31 +101,54 @@ static func hide_now() -> void:
 		_instance._panel.visible = false
 
 
-static func show_raw(
+static func show_rich(
 	title: String,
 	title_color: Color,
 	subtitle: String,
-	body_lines: Array[String],
+	stat_pills: Array[Dictionary],
+	bbcode_lines: Array[String],
 	footer: String = "",
-	footer_color: Color = Color(1.0, 0.86, 0.36, 1.0),
-	border_accent: Color = Color(0.56, 0.66, 0.82, 0.95)
+	footer_color: Color = Color(0.80, 0.84, 0.92, 1.0),
+	border_accent: Color = Color(0.56, 0.66, 0.82, 0.95),
+	icon_tex: Texture2D = null
 ) -> void:
 	if not is_instance_valid(_instance) or _instance._panel == null:
 		return
+
 	_instance._apply_border_accent(border_accent)
+
+	if _instance._icon_frame != null and _instance._icon_rect != null:
+		_instance._icon_frame.visible = icon_tex != null
+		_instance._icon_rect.texture = icon_tex
+
 	_instance._title_label.text = title
-	_instance._title_label.modulate = title_color
+	_instance._title_label.add_theme_color_override(&"font_color", title_color)
 	_instance._sub_label.text = subtitle
 	_instance._sub_label.visible = not subtitle.is_empty()
-	_instance._body_label.text = "\n".join(body_lines)
-	_instance._body_label.visible = not body_lines.is_empty()
-	_instance._sep_top.visible = not body_lines.is_empty()
+
+	for child: Node in _instance._stat_strip.get_children():
+		child.queue_free()
+	for pill_def: Dictionary in stat_pills:
+		var p_txt: String = str(pill_def.get("text", ""))
+		var p_col: Color = pill_def.get("color", UiThemeFactory.COL_GOLD) as Color
+		if not p_txt.is_empty():
+			_instance._stat_strip.add_child(UiThemeFactory.create_stat_pill(p_txt, p_col))
+	_instance._stat_strip.visible = not stat_pills.is_empty()
+
+	var has_body: bool = not bbcode_lines.is_empty()
+	_instance._body_text.text = "\n".join(bbcode_lines)
+	_instance._body_text.visible = has_body
+	_instance._sep_top.visible = has_body
+
+	var has_footer: bool = not footer.is_empty()
 	_instance._footer_label.text = footer
 	_instance._footer_label.modulate = footer_color
-	_instance._footer_label.visible = not footer.is_empty()
-	_instance._sep_bottom.visible = not footer.is_empty()
+	_instance._footer_label.visible = has_footer
+	_instance._sep_bottom.visible = has_footer
+
 	_instance._panel.visible = true
 	_instance._reposition_to_mouse()
+	_instance.call_deferred(&"_reposition_to_mouse")
 
 
 static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
@@ -112,33 +160,52 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
 	var type_names: Array[String] = ["Weapon", "Armor", "Consumable", "Material"]
 	var t_idx: int = clampi(int(cfg.item_type), 0, type_names.size() - 1)
 	var slot_part: String = "  ·  %s" % cfg.get_slot_key().capitalize() if cfg.is_equippable() else ""
-	var sub: String = "%s %s%s" % [rarity_names[r_idx], type_names[t_idx], slot_part]
+	var sub: String = "%s  ·  %s%s" % [rarity_names[r_idx], type_names[t_idx], slot_part]
 
-	var lines: Array[String] = []
-	if cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP:
-		lines.append("[Bind on Pickup] — Untradeable (Personal Bank OK)")
+	var pills: Array[Dictionary] = []
 	if cfg.bonus_damage > 0.0:
-		lines.append("+%d Attack / Spell Damage" % int(cfg.bonus_damage))
+		pills.append({"text": "+%d DMG" % int(cfg.bonus_damage), "color": UiThemeFactory.COL_GOLD})
 	if cfg.bonus_hp > 0.0:
-		lines.append("+%d Max HP" % int(cfg.bonus_hp))
+		pills.append({"text": "+%d HP" % int(cfg.bonus_hp), "color": UiThemeFactory.COL_EMERALD})
 	if cfg.bonus_defense > 0.0:
-		lines.append("+%d Defense" % int(cfg.bonus_defense))
+		pills.append({"text": "+%d DEF" % int(cfg.bonus_defense), "color": Color(0.45, 0.85, 1.0, 1.0)})
 	if cfg.heal_amount > 0.0:
-		lines.append("Use: Restores %d HP (3.0s CD)" % int(cfg.heal_amount))
+		pills.append({"text": "+%d HP Heal" % int(cfg.heal_amount), "color": UiThemeFactory.COL_EMERALD})
+		pills.append({"text": "3.0s CD", "color": UiThemeFactory.COL_AMBER})
 	if cfg.max_durability > 0:
 		var cur_dur: int = inst.durability if inst != null else cfg.max_durability
-		var broken_str: String = "  [BROKEN — No stats!]" if cur_dur <= 0 else ""
-		lines.append("Durability: %d / %d%s" % [cur_dur, cfg.max_durability, broken_str])
-	if inst != null and inst.quantity > 1:
-		lines.append("Stack: %d / %d" % [inst.quantity, cfg.max_stack])
-	if not cfg.description.is_empty():
-		lines.append("\"%s\"" % cfg.description)
+		if cur_dur <= 0:
+			pills.append({"text": "BROKEN (0/%d)" % cfg.max_durability, "color": UiThemeFactory.COL_DANGER})
+		elif float(cur_dur) / float(cfg.max_durability) <= 0.30:
+			pills.append({"text": "LOW DUR (%d/%d)" % [cur_dur, cfg.max_durability], "color": UiThemeFactory.COL_AMBER})
 
-	var footer: String = "Sell Value: %dg" % cfg.sell_value
+	var lines: Array[String] = []
+	var is_bop: bool = cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP
+	if is_bop:
+		lines.append("[color=%s][b][Bind on Pickup][/b][/color] — Untradeable (Personal Bank OK)" % HEX_VIOLET)
+	if cfg.heal_amount > 0.0:
+		lines.append("Use: Instantly restores [color=%s][b]%d HP[/b][/color] ([color=%s][b]3.0s[/b][/color] cooldown)." % [HEX_GREEN, int(cfg.heal_amount), HEX_AMBER])
+	if cfg.max_durability > 0:
+		var cur_d: int = inst.durability if inst != null else cfg.max_durability
+		if cur_d <= 0:
+			lines.append("[color=%s][b]Broken:[/b] Grants no stats until repaired at Quartermaster.[/color]" % HEX_RED)
+		else:
+			lines.append("Durability: [b]%d / %d[/b]" % [cur_d, cfg.max_durability])
+	if inst != null and inst.quantity > 1:
+		lines.append("Stack: [b]%d / %d[/b]" % [inst.quantity, cfg.max_stack])
+	if not cfg.description.is_empty():
+		lines.append("[color=%s]\"%s\"[/color]" % [HEX_MUTED, _escape_bb(cfg.description)])
+
+	var footer_parts: Array[String] = ["Sell: %dg" % cfg.sell_value]
 	if cfg.buy_price > 0:
-		footer += "   |   Vendor: %dg" % cfg.buy_price
+		footer_parts.append("Vendor: %dg" % cfg.buy_price)
+	if cfg.is_equippable():
+		footer_parts.append("Equipable")
+	elif is_bop:
+		footer_parts.append("Untradeable")
+
 	var rarity_col: Color = ItemConfig.get_rarity_color(cfg.rarity)
-	show_raw(cfg.display_name, rarity_col, sub, lines, footer, UiThemeFactory.COL_GOLD, rarity_col)
+	show_rich(cfg.display_name, rarity_col, sub, pills, lines, "   ·   ".join(footer_parts), UiThemeFactory.COL_GOLD, rarity_col, cfg.icon)
 
 
 static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool) -> void:
@@ -151,92 +218,173 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 	var heal_val: float = float(resolved.get("heal", skill.heal_amount))
 	var refund_val: float = float(resolved.get("mana_refund", skill.mana_refund_on_hit))
 
-	var meta_parts: Array[String] = ["[%s]" % skill.key_hint, "%.2fs CD" % cd_val]
+	var delivery_label: String = _get_delivery_label(skill)
+	var sub: String = "Active Skill  ·  %s  ·  [%s]" % [delivery_label, skill.key_hint]
+
+	var pills: Array[Dictionary] = []
+	if dmg_val > 0.0:
+		pills.append({"text": "%d DMG" % int(roundf(dmg_val)), "color": UiThemeFactory.COL_GOLD})
+	if shield_val > 0.0:
+		pills.append({"text": "%d SHIELD" % int(roundf(shield_val)), "color": Color(0.38, 0.90, 1.0, 1.0)})
+	if heal_val > 0.0:
+		pills.append({"text": "%d HEAL" % int(roundf(heal_val)), "color": UiThemeFactory.COL_EMERALD})
 	if uses_mana and skill.mana_cost > 0.0:
-		meta_parts.append("%d Mana" % int(skill.mana_cost))
+		pills.append({"text": "%d MP" % int(skill.mana_cost), "color": Color(0.36, 0.84, 1.0, 1.0)})
+	pills.append({"text": "%.2fs CD" % cd_val, "color": UiThemeFactory.COL_AMBER})
 	if skill.windup_duration > 0.0:
-		meta_parts.append("%.2fs Cast" % skill.windup_duration)
-	var sub: String = "  ·  ".join(meta_parts)
+		pills.append({"text": "%.2fs Cast" % skill.windup_duration, "color": UiThemeFactory.COL_BOP})
 
 	var lines: Array[String] = []
 	if dmg_val > 0.0:
-		var dmg_line: String = "Damage: %d" % int(roundf(dmg_val))
+		var bonus_note: String = ""
 		if absf(dmg_val - skill.base_damage) >= 1.0:
-			dmg_line += " (base %d + gear/talents)" % int(roundf(skill.base_damage))
-		lines.append(dmg_line)
+			bonus_note = " [color=%s](base %d + gear/talents)[/color]" % [HEX_MUTED, int(roundf(skill.base_damage))]
+		lines.append("Deals [color=%s][b]%d damage[/b][/color]%s." % [HEX_GOLD, int(roundf(dmg_val)), bonus_note])
 	if skill.delivery_type == SkillConfig.DeliveryType.SELF_BUFF_BLOCK:
-		lines.append("Blocks frontal attacks for %.2fs (-%d%% damage)" % [skill.active_duration, int(roundf(skill.block_damage_reduction * 100.0))])
+		lines.append("Raises shield for [color=%s][b]%.2fs[/b][/color], reducing frontal damage by [color=%s][b]%d%%[/b][/color] and staggering heavy charges." % [
+			HEX_CYAN, skill.active_duration, HEX_GOLD, int(roundf(skill.block_damage_reduction * 100.0))
+		])
 	elif skill.delivery_type == SkillConfig.DeliveryType.TELEPORT_BLINK:
-		lines.append("Blinks %d px in aim direction (cancels recovery/cast)" % int(roundf(skill.blink_distance)))
+		lines.append("Teleports [color=%s][b]%d px[/b][/color] toward cursor. Cancels attack recovery and cast windups." % [HEX_CYAN, int(roundf(skill.blink_distance))])
 	elif skill.delivery_type == SkillConfig.DeliveryType.DISENGAGE_VAULT:
-		lines.append("Vaults backward away from cursor with brief bump immunity")
+		lines.append("Vaults backward away from cursor with brief [color=%s][b]Bump Immunity[/b][/color]." % HEX_CYAN)
 	elif skill.delivery_type == SkillConfig.DeliveryType.PLACE_TRAP:
-		lines.append("Arms in %.1fs; lasts %.0fs (max 3 active traps)" % [skill.trap_arm_sec, skill.trap_lifetime_sec])
+		lines.append("Deploys on the ground below. Arms in [color=%s][b]%.1fs[/b][/color], lasts [color=%s][b]%.0fs[/b][/color] (max [b]3[/b] active)." % [
+			HEX_AMBER, skill.trap_arm_sec, HEX_GOLD, skill.trap_lifetime_sec
+		])
 	if shield_val > 0.0:
-		lines.append("Shield Absorb: %d (%.1fs)" % [int(roundf(shield_val)), skill.shield_duration])
+		lines.append("Grants [color=%s][b]%d Shield[/b][/color] absorb for [b]%.1fs[/b] (self or lowest-HP ally)." % [HEX_CYAN, int(roundf(shield_val)), skill.shield_duration])
 	if heal_val > 0.0:
-		lines.append("Heal: %d" % int(roundf(heal_val)))
+		lines.append("Restores [color=%s][b]%d HP[/b][/color] to self and nearby party allies." % [HEX_GREEN, int(roundf(heal_val))])
 	if refund_val > 0.0:
-		lines.append("Restores +%d Mana on hit" % int(roundf(refund_val)))
+		lines.append("Restores [color=%s][b]+%d Mana[/b][/color] on valid enemy hit." % [HEX_CYAN, int(roundf(refund_val))])
 	if skill.grants_chi_empowerment:
-		lines.append("Grants Chi Empowerment (+25%% next Barrier/Heal) on hit")
+		lines.append("On hit, grants [color=%s][b]Chi Empowerment[/b][/color] ([b]+25%%[/b] next Spirit Barrier or Mending Pulse)." % HEX_GOLD)
 	if skill.stagger_duration > 0.0:
-		lines.append("Staggers target for %.2fs" % skill.stagger_duration)
+		lines.append("[color=%s][b]Stagger:[/b][/color] Interrupts and stuns target for [b]%.2fs[/b]." % [HEX_AMBER, skill.stagger_duration])
 	if skill.delivery_type == SkillConfig.DeliveryType.TAUNT_AOE or skill.taunt_duration > 0.0:
-		lines.append("Taunts nearby enemies for %.1fs (115%% top threat)" % skill.taunt_duration)
+		lines.append("[color=%s][b]Taunt:[/b][/color] Forces nearby enemies to attack you for [b]%.1fs[/b] ([b]115%%[/b] top threat)." % [HEX_AMBER, skill.taunt_duration])
 	if skill.backstab_bonus_pct > 0.0:
-		lines.append("+%d%% Backstab damage from behind" % int(roundf(skill.backstab_bonus_pct * 100.0)))
+		lines.append("[color=%s][b]Backstab:[/b][/color] Deals [color=%s][b]+%d%%[/b][/color] bonus damage when striking from behind." % [HEX_RED, HEX_GOLD, int(roundf(skill.backstab_bonus_pct * 100.0))])
 	if skill.bleed_bonus_pct > 0.0:
-		lines.append("+%d%% damage vs. Bleeding targets" % int(roundf(skill.bleed_bonus_pct * 100.0)))
-	if skill.grants_bump_immunity:
-		lines.append("Grants brief contact/bump immunity")
+		lines.append("Deals [color=%s][b]+%d%%[/b][/color] bonus damage against [color=%s][b]Bleeding[/b][/color] targets." % [HEX_GOLD, int(roundf(skill.bleed_bonus_pct * 100.0)), HEX_RED])
+	if skill.grants_bump_immunity and skill.delivery_type != SkillConfig.DeliveryType.DISENGAGE_VAULT:
+		lines.append("Grants brief [color=%s][b]Bump Immunity[/b][/color] against enemy contact damage." % HEX_CYAN)
 	for status_id: String in skill.applies_status_ids:
 		var scfg: StatusEffectConfig = StatusEffectRegistry.get_effect(status_id)
 		if scfg != null:
-			lines.append("Applies %s (%.1fs)" % [scfg.display_name, scfg.duration_sec])
+			var sc_hex: String = "#" + scfg.badge_color.to_html(false)
+			var extra: String = ""
+			if scfg.damage_taken_multiplier > 1.01:
+				extra = " ([b]+%d%% Armor Shred[/b])" % int(roundf((scfg.damage_taken_multiplier - 1.0) * 100.0))
+			elif scfg.is_root:
+				extra = " ([b]Root[/b])"
+			elif scfg.is_stealth:
+				extra = " ([b]+50%% Ambush[/b] opener, drops aggro)"
+			elif scfg.tick_damage > 0.0:
+				extra = " ([b]%d/tick[/b])" % int(roundf(scfg.tick_damage))
+			elif scfg.tick_heal > 0.0:
+				extra = " ([b]+%d HP/tick[/b])" % int(roundf(scfg.tick_heal))
+			lines.append("Applies [color=%s][b]%s[/b][/color] for [b]%.1fs[/b]%s." % [sc_hex, _escape_bb(scfg.display_name), scfg.duration_sec, extra])
 
-	show_raw(skill.display_name, Color(0.95, 0.98, 1.0, 1.0), sub, lines, "", UiThemeFactory.COL_GOLD, Color(0.42, 0.72, 1.0, 0.92))
+	var footer: String = "Usable Mid-Air" if skill.can_use_midair else "Ground Only"
+	if absf(cd_val - skill.cooldown) >= 0.02:
+		footer += "  ·  Base CD %.2fs" % skill.cooldown
+	show_rich(skill.display_name, Color(0.96, 0.98, 1.0, 1.0), sub, pills, lines, footer, UiThemeFactory.COL_TEXT_MUTED, Color(0.42, 0.74, 1.0, 0.94), skill.icon)
 
 
 static func show_status(cfg: StatusEffectConfig, remaining_sec: float, stacks: int) -> void:
 	if cfg == null:
 		hide_now()
 		return
-	var stack_str: String = " x%d" % stacks if stacks > 1 else ""
-	var sub: String = "%.1fs remaining%s" % [maxf(0.0, remaining_sec), stack_str]
+	var cat_names: Array[String] = ["Buff", "Debuff", "Damage Over Time", "Heal Over Time", "Stealth"]
+	var c_idx: int = clampi(int(cfg.category), 0, cat_names.size() - 1)
+	var sub: String = "%s  ·  %.1fs remaining" % [cat_names[c_idx], maxf(0.0, remaining_sec)]
+
+	var pills: Array[Dictionary] = [{"text": "%.1fs" % maxf(0.0, remaining_sec), "color": cfg.badge_color}]
+	if stacks > 1:
+		pills.append({"text": "x%d Stacks" % stacks, "color": UiThemeFactory.COL_GOLD})
+
 	var lines: Array[String] = []
 	if cfg.tick_damage > 0.0 and cfg.tick_interval_sec > 0.0:
-		lines.append("Deals %d damage every %.1fs" % [int(roundf(cfg.tick_damage * float(maxi(1, stacks)))), cfg.tick_interval_sec])
+		lines.append("Deals [color=%s][b]%d damage[/b][/color] every [b]%.1fs[/b]." % [HEX_RED, int(roundf(cfg.tick_damage * float(maxi(1, stacks)))), cfg.tick_interval_sec])
 	if cfg.tick_heal > 0.0 and cfg.tick_interval_sec > 0.0:
-		lines.append("Heals %d HP every %.1fs" % [int(roundf(cfg.tick_heal * float(maxi(1, stacks)))), cfg.tick_interval_sec])
+		lines.append("Restores [color=%s][b]%d HP[/b][/color] every [b]%.1fs[/b]." % [HEX_GREEN, int(roundf(cfg.tick_heal * float(maxi(1, stacks)))), cfg.tick_interval_sec])
 	if cfg.move_speed_multiplier < 0.99:
-		lines.append("Movement speed -%d%%" % int(roundf((1.0 - cfg.move_speed_multiplier) * 100.0)))
+		lines.append("Reduces movement speed by [color=%s][b]%d%%[/b][/color]." % [HEX_CYAN, int(roundf((1.0 - cfg.move_speed_multiplier) * 100.0))])
 	if cfg.damage_taken_multiplier > 1.01:
-		lines.append("Armor Shred: +%d%% damage taken from all sources" % int(roundf((cfg.damage_taken_multiplier - 1.0) * 100.0)))
+		lines.append("[color=%s][b]Armor Shred:[/b][/color] Target takes [color=%s][b]+%d%%[/b][/color] damage from all sources." % [HEX_VIOLET, HEX_GOLD, int(roundf((cfg.damage_taken_multiplier - 1.0) * 100.0))])
 	if cfg.is_root:
-		lines.append("Rooted in place")
+		lines.append("[color=%s][b]Rooted:[/b][/color] Unable to move horizontally." % HEX_AMBER)
 	if cfg.is_stealth:
-		lines.append("Stealthed: drops aggro, empowers opening attack")
-	show_raw(cfg.display_name, cfg.badge_color, sub, lines, "", UiThemeFactory.COL_GOLD, cfg.badge_color)
+		lines.append("[color=%s][b]Stealthed:[/b][/color] Drops enemy aggro; opening attack gains [color=%s][b]+50%% Ambush[/b][/color] damage." % [HEX_VIOLET, HEX_GOLD])
+
+	show_rich(cfg.display_name, cfg.badge_color, sub, pills, lines, "", UiThemeFactory.COL_TEXT_MUTED, cfg.badge_color)
 
 
 static func show_talent(cfg: TalentConfig, current_rank: int) -> void:
 	if cfg == null:
 		hide_now()
 		return
-	var sub: String = "%s Spec  ·  Rank %d / %d" % [cfg.tree_name, current_rank, cfg.max_rank]
+	var sub: String = "%s Specialization  ·  Talent" % cfg.tree_name
+	var title_col: Color = UiThemeFactory.COL_EMERALD if current_rank > 0 else UiThemeFactory.COL_GOLD
+	var pills: Array[Dictionary] = [{"text": "Rank %d / %d" % [current_rank, cfg.max_rank], "color": title_col}]
+
 	var lines: Array[String] = []
 	if not cfg.description.is_empty():
-		lines.append(cfg.description)
+		lines.append(_escape_bb(cfg.description))
 	if cfg.damage_pct_per_rank != 0.0:
-		lines.append("Per Rank: +%d%% Damage (Current: +%d%%)" % [int(roundf(cfg.damage_pct_per_rank * 100.0)), int(roundf(cfg.damage_pct_per_rank * float(current_rank) * 100.0))])
+		lines.append("Per Rank: [color=%s][b]+%d%% Damage[/b][/color] (Current: [b]+%d%%[/b])" % [
+			HEX_GOLD, int(roundf(cfg.damage_pct_per_rank * 100.0)), int(roundf(cfg.damage_pct_per_rank * float(current_rank) * 100.0))
+		])
 	if cfg.cooldown_flat_per_rank != 0.0:
-		lines.append("Per Rank: %.2fs Cooldown (Current: %.2fs)" % [cfg.cooldown_flat_per_rank, cfg.cooldown_flat_per_rank * float(current_rank)])
+		lines.append("Per Rank: [color=%s][b]%.2fs Cooldown[/b][/color] (Current: [b]%.2fs[/b])" % [
+			HEX_AMBER, cfg.cooldown_flat_per_rank, cfg.cooldown_flat_per_rank * float(current_rank)
+		])
 	if cfg.shield_pct_per_rank != 0.0:
-		lines.append("Per Rank: +%d%% Shield Absorb" % int(roundf(cfg.shield_pct_per_rank * 100.0)))
+		lines.append("Per Rank: [color=%s][b]+%d%% Shield Absorb[/b][/color]" % [HEX_CYAN, int(roundf(cfg.shield_pct_per_rank * 100.0))])
 	if cfg.heal_pct_per_rank != 0.0:
-		lines.append("Per Rank: +%d%% Healing" % int(roundf(cfg.heal_pct_per_rank * 100.0)))
+		lines.append("Per Rank: [color=%s][b]+%d%% Healing[/b][/color]" % [HEX_GREEN, int(roundf(cfg.heal_pct_per_rank * 100.0))])
 	if cfg.mana_refund_flat_per_rank != 0.0:
-		lines.append("Per Rank: +%d Mana Refund" % int(roundf(cfg.mana_refund_flat_per_rank)))
-	var title_col: Color = UiThemeFactory.COL_EMERALD if current_rank > 0 else UiThemeFactory.COL_GOLD
-	show_raw(cfg.display_name, title_col, sub, lines, "", UiThemeFactory.COL_GOLD, title_col)
+		lines.append("Per Rank: [color=%s][b]+%d Mana Refund[/b][/color]" % [HEX_CYAN, int(roundf(cfg.mana_refund_flat_per_rank))])
+
+	var footer: String = "Max Rank Reached" if current_rank >= cfg.max_rank else "Spend 1 Talent Point to upgrade"
+	show_rich(cfg.display_name, title_col, sub, pills, lines, footer, UiThemeFactory.COL_TEXT_MUTED, title_col)
+
+
+static func _get_delivery_label(skill: SkillConfig) -> String:
+	match skill.delivery_type:
+		SkillConfig.DeliveryType.MELEE_ARC:
+			return "Melee"
+		SkillConfig.DeliveryType.SELF_BUFF_BLOCK:
+			return "Active Guard"
+		SkillConfig.DeliveryType.DASH_MELEE:
+			return "Melee Dash"
+		SkillConfig.DeliveryType.PROJECTILE:
+			return "Ranged"
+		SkillConfig.DeliveryType.TELEPORT_BLINK:
+			return "Mobility"
+		SkillConfig.DeliveryType.GROUND_AOE:
+			return "Area"
+		SkillConfig.DeliveryType.SHIELD_ALLY:
+			return "Barrier"
+		SkillConfig.DeliveryType.HEAL_PULSE:
+			return "Heal"
+		SkillConfig.DeliveryType.TAUNT_AOE:
+			return "Taunt"
+		SkillConfig.DeliveryType.SELF_STATUS:
+			return "Stealth"
+		SkillConfig.DeliveryType.DISENGAGE_VAULT:
+			return "Evasive Vault"
+		SkillConfig.DeliveryType.PLACE_TRAP:
+			return "Deployable Trap"
+		SkillConfig.DeliveryType.HOT_ALLY:
+			return "Heal Over Time"
+		SkillConfig.DeliveryType.SOUL_SIPHON:
+			return "Drain & Heal"
+		_:
+			return "Ability"
+
+
+static func _escape_bb(raw: String) -> String:
+	return raw.replace("[", "[lb]")

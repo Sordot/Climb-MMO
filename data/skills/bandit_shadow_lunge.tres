@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/bandit_shadow_lunge.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -27,3 +28,4 @@ hitbox_size = Vector2(66, 40)
 hitbox_offset = Vector2(34, -22)
 dash_impulse = Vector2(470, -40)
 tint_color = Color(0.72, 0.42, 0.98, 0.92)
+icon = ExtResource("2_icon")

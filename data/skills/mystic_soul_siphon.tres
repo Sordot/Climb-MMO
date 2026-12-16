@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/mystic_soul_siphon.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -27,3 +28,4 @@ projectile_range = 460.0
 projectile_radius = 10.0
 tint_color = Color(0.56, 0.96, 0.72, 1)
 sfx_override = "curse_cast"
+icon = ExtResource("2_icon")

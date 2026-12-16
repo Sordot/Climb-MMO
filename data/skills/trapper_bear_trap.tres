@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/trapper_bear_trap.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -26,3 +27,4 @@ trap_lifetime_sec = 20.0
 trap_radius = 22.0
 tint_color = Color(0.95, 0.58, 0.24, 1)
 sfx_override = "trap_place"
+icon = ExtResource("2_icon")

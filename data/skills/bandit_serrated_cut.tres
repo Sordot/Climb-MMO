@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/bandit_serrated_cut.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -24,3 +25,4 @@ applies_status_ids = Array[String](["bleed_serrated"])
 hitbox_size = Vector2(56, 30)
 hitbox_offset = Vector2(30, -22)
 tint_color = Color(0.96, 0.3, 0.36, 0.92)
+icon = ExtResource("2_icon")

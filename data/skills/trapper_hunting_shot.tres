@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/trapper_hunting_shot.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -24,3 +25,4 @@ projectile_range = 500.0
 projectile_radius = 6.0
 tint_color = Color(0.86, 0.94, 0.56, 1)
 sfx_override = "bow_shot"
+icon = ExtResource("2_icon")

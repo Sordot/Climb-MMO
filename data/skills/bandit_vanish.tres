@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/bandit_vanish.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -22,3 +23,4 @@ base_damage = 0.0
 applies_status_ids = Array[String](["stealth_vanish"])
 tint_color = Color(0.56, 0.48, 0.92, 0.9)
 sfx_override = "stealth_vanish"
+icon = ExtResource("2_icon")

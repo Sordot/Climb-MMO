@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/trapper_caltrops.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -25,3 +26,4 @@ trap_tick_interval_sec = 0.85
 trap_tick_damage = 7.0
 tint_color = Color(0.84, 0.72, 0.38, 0.92)
 sfx_override = "trap_place"
+icon = ExtResource("2_icon")

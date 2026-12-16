@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/health_potion.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_item")
@@ -22,3 +23,4 @@ max_stack = 20
 visual_color = Color(0.92, 0.24, 0.30, 1)
 visual_size = Vector2(8, 8)
 visual_offset = Vector2(0, 0)
+icon = ExtResource("2_icon")

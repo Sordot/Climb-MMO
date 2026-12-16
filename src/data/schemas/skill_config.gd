@@ -98,5 +98,6 @@ enum AimMode {
 @export var block_damage_reduction: float = 0.90
 
 @export_group("Greybox Visuals")
+@export var icon: Texture2D
 @export var tint_color: Color = Color(0.95, 0.85, 0.45, 0.85)
 @export var sfx_override: String = ""

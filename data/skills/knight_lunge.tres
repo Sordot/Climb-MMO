@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="SkillConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="SkillConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/skill_config.gd" id="1_skill"]
+[ext_resource type="Texture2D" path="res://assets/icons/skills/knight_lunge.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_skill")
@@ -26,3 +27,4 @@ hitbox_size = Vector2(68, 44)
 hitbox_offset = Vector2(36, -24)
 dash_impulse = Vector2(430, -45)
 tint_color = Color(0.95, 0.56, 0.28, 0.9)
+icon = ExtResource("2_icon")
