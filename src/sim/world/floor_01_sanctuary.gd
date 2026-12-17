@@ -44,6 +44,11 @@ const TILE_ARCH_LINTEL: Vector2i = Vector2i(7, 1)
 func _ready() -> void:
 	super()
 	_populate_layout(false)
+	if not Engine.is_editor_hint() and DisplayServer.get_name() != "headless":
+		if get_node_or_null("Floor01SetDressing") == null:
+			var dressing: Floor01SetDressing = Floor01SetDressing.new()
+			dressing.name = "Floor01SetDressing"
+			add_child(dressing)
 
 
 func _populate_layout(force: bool) -> void:

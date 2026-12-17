@@ -67,4 +67,4 @@ body_color = Color(0.36, 0.16, 0.48, 1)
 telegraph_color = Color(0.98, 0.22, 0.42, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch.png"
 emissive_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch_emissive.png"
-sprite_offset = Vector2(0, -32)
+sprite_offset = Vector2(0, -38)

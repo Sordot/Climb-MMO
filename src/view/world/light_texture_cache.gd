@@ -5,6 +5,7 @@ extends RefCounted
 
 static var _radial_light_tex: GradientTexture2D = null
 static var _unshaded_mat: CanvasItemMaterial = null
+static var _unshaded_add_mat: CanvasItemMaterial = null
 
 
 static func get_radial_light() -> Texture2D:
@@ -32,3 +33,12 @@ static func get_unshaded_material() -> CanvasItemMaterial:
 		_unshaded_mat = CanvasItemMaterial.new()
 		_unshaded_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	return _unshaded_mat
+
+
+## Shared unshaded + additive material for lightweight wall-torch radial halos (zero extra PointLight2Ds).
+static func get_unshaded_additive_material() -> CanvasItemMaterial:
+	if _unshaded_add_mat == null:
+		_unshaded_add_mat = CanvasItemMaterial.new()
+		_unshaded_add_mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		_unshaded_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	return _unshaded_add_mat

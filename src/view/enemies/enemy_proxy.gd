@@ -1,9 +1,9 @@
 class_name EnemyProxy
 extends Node2D
-## Client-only visual proxy for a server-authoritative enemy or boss (Slice 0.8c pixel-art pipeline).
-## Loads foot-anchored AnimatedSprite2D frames (+ optional unshaded emissive overlay) from MobConfig
-## via AsepriteFramesCache, falling back cleanly to greybox BodyRect/FacingMarker when un-arted.
-## Preserves PHYSICS_INTERPOLATION_MODE_OFF, dirty-flagged HUD redraws, and zero idle queue_redraw().
+## Client-only visual proxy for a server-authoritative enemy or boss (Slice 0.8d).
+## Loads foot-anchored AnimatedSprite2D frames (+ optional unshaded emissive overlay) from MobConfig,
+## renders split-Z pixel-styled 1-for-1 danger zones (z_index = -1 behind entities) and crisp overhead
+## pixel warning icons + progress bars (z_index = 6 on top), strictly redrawing only during WINDUP.
 
 signal windup_started(world_pos: Vector2, is_boss_mob: bool)
 
@@ -35,7 +35,7 @@ class StatusAggroOverlay extends Node2D:
 			var gap: float = 2.0
 			var total_w: float = float(count) * bw + float(maxi(0, count - 1)) * gap
 			var start_x: float = -total_w * 0.5
-			var by: float = -vh - 41.0
+			var by: float = -vh - 44.0
 			for i: int in range(count):
 				var arr: Array = proxy_ref.statuses[i] as Array
 				if arr.size() < 4:
@@ -57,13 +57,192 @@ class StatusAggroOverlay extends Node2D:
 					draw_string(font, Vector2(bx + 2.0, by + 8.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color.WHITE)
 
 
+## Guardrail: Ground/directional danger zones render at z_index = -1 (behind players & enemies,
+## above terrain/props) sized 1-for-1 to MobConfig hitboxes, redrawing strictly during WINDUP.
+class TelegraphGroundOverlay extends Node2D:
+	var proxy_ref: EnemyProxy = null
+
+	func _draw() -> void:
+		if DisplayServer.get_name() == "headless" or proxy_ref == null:
+			return
+		if proxy_ref.ai_state != EnemyController.AIState.WINDUP:
+			return
+
+		var prog: float = clampf(proxy_ref.get_telegraph_progress(), 0.0, 1.0)
+		var anim_t: float = proxy_ref.get_windup_anim_time()
+		var flash_hot: bool = prog >= 0.85 and (int(floorf(anim_t * 18.0)) % 2 == 0)
+		var kind: int = proxy_ref.telegraph_kind
+		var facing_f: float = 1.0 if proxy_ref.get_facing() >= 0 else -1.0
+		var cfg: MobConfig = proxy_ref.get_mob_config()
+		var sz: Vector2 = proxy_ref.get_body_size()
+		var bounds_x: Vector2 = proxy_ref.get_arena_clamp_bounds()
+
+		# Color ramps cleanly from amber-gold -> vivid crimson (or violet-crimson for boss AoE/Roar).
+		var base_col: Color = Color(1.0, 0.74, 0.18, 1.0).lerp(Color(1.0, 0.22, 0.26, 1.0), prog)
+		if kind == 3 or kind == 4:
+			base_col = Color(0.86, 0.34, 1.0, 1.0).lerp(Color(1.0, 0.18, 0.56, 1.0), prog)
+		var border_col: Color = Color(1.0, 0.96, 0.88, 0.96) if flash_hot else Color(base_col.r, base_col.g, base_col.b, 0.88)
+		var fill_alpha: float = 0.36 if flash_hot else lerpf(0.20, 0.34, prog)
+
+		if kind == 3:
+			# Room-wide Cavern Tremor floor band, strictly clamped inside boss arena walls!
+			var half_span: float = 360.0
+			var world_left: float = maxf(proxy_ref.global_position.x - half_span, bounds_x.x)
+			var world_right: float = minf(proxy_ref.global_position.x + half_span, bounds_x.y)
+			var lx: float = world_left - proxy_ref.global_position.x
+			var rx: float = world_right - proxy_ref.global_position.x
+			var span: float = maxf(32.0, rx - lx)
+			var band_h: float = 18.0
+			draw_rect(Rect2(Vector2(lx, -band_h), Vector2(span, band_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.72), true)
+			# Expanding inner seismic sweep from boss outward to arena walls
+			var sweep_l: float = lerpf(0.0, lx, prog)
+			var sweep_r: float = lerpf(0.0, rx, prog)
+			draw_rect(Rect2(Vector2(sweep_l, -band_h), Vector2(maxf(4.0, sweep_r - sweep_l), band_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha), true)
+			draw_rect(Rect2(Vector2(lx, -band_h), Vector2(span, band_h)), border_col, false, 1.5)
+			# Rising pixel seismic spikes along floor edge
+			var step_px: float = 28.0
+			var shift: float = fmod(anim_t * 42.0, step_px)
+			var tx: float = lx + shift
+			while tx < rx - 6.0:
+				var tip_y: float = -band_h - (5.0 if flash_hot else 3.0)
+				draw_line(Vector2(tx - 4.0, -band_h), Vector2(tx, tip_y), border_col, 1.5)
+				draw_line(Vector2(tx, tip_y), Vector2(tx + 4.0, -band_h), border_col, 1.5)
+				tx += step_px
+			return
+
+		if kind == 4:
+			# Boss Phase 2 Transition obsidian-violet radial eruption ring
+			var center: Vector2 = Vector2(0.0, -sz.y * 0.55)
+			var max_r: float = 120.0
+			var cur_r: float = max_r * maxf(0.28, prog)
+			draw_circle(center, cur_r, Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.55))
+			draw_arc(center, max_r, 0.0, TAU, 36, Color(base_col.r, base_col.g, base_col.b, 0.55), 1.5)
+			draw_arc(center, cur_r, 0.0, TAU, 36, border_col, 2.0)
+			return
+
+		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
+		if is_charge:
+			# Exact 1-for-1 Tunnel Boar / Stoneback Matriarch Charge lane (height = attack_hitbox_size.y, length = travel + half width)
+			var lane_h: float = cfg.attack_hitbox_size.y if cfg != null else 30.0
+			var lane_len: float = (cfg.attack_speed * cfg.attack_active_sec + cfg.attack_hitbox_size.x * 0.5) if cfg != null else 218.0
+			var start_x: float = facing_f * (sz.x * 0.25)
+			var end_x: float = start_x + facing_f * lane_len
+			# Clamp cleanly to floor/arena boundaries so lane never pokes through solid walls
+			var w_end: float = clampf(proxy_ref.global_position.x + end_x, bounds_x.x, bounds_x.y)
+			end_x = w_end - proxy_ref.global_position.x
+			var lx: float = minf(start_x, end_x)
+			var rx: float = maxf(start_x, end_x)
+			var w: float = maxf(16.0, rx - lx)
+			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.65), true)
+			# Converging progress sweep from origin toward charge endpoint
+			var sw_w: float = w * prog
+			var sw_x: float = start_x if facing_f > 0.0 else (start_x - sw_w)
+			draw_rect(Rect2(Vector2(sw_x, -lane_h), Vector2(sw_w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha), true)
+			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), border_col, false, 1.5)
+			# Scrolling directional pixel chevrons (>>>) inside the charge lane
+			var spacing: float = 26.0
+			var scroll: float = fmod(anim_t * 95.0, spacing)
+			var mid_y: float = -lane_h * 0.5
+			var chev_h: float = minf(9.0, lane_h * 0.34)
+			var dist: float = scroll
+			while dist < w - 8.0:
+				var cx: float = start_x + facing_f * dist
+				var tip_x: float = cx + facing_f * 6.0
+				draw_line(Vector2(cx, mid_y - chev_h), Vector2(tip_x, mid_y), border_col, 1.8)
+				draw_line(Vector2(tip_x, mid_y), Vector2(cx, mid_y + chev_h), border_col, 1.8)
+				dist += spacing
+		else:
+			# Exact 1-for-1 Cave Spider / Stoneback Matriarch Ground Shockwave floor lane (14px exact jump height!)
+			var lane_h: float = 14.0
+			var origin_off: float = 28.0 if proxy_ref.is_boss else 18.0
+			var lane_len: float = cfg.attack_range_travel if cfg != null else 270.0
+			var start_x: float = facing_f * origin_off
+			var end_x: float = start_x + facing_f * lane_len
+			var w_end: float = clampf(proxy_ref.global_position.x + end_x, bounds_x.x, bounds_x.y)
+			end_x = w_end - proxy_ref.global_position.x
+			var lx: float = minf(start_x, end_x)
+			var rx: float = maxf(start_x, end_x)
+			var w: float = maxf(16.0, rx - lx)
+			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.60), true)
+			var sw_w: float = w * prog
+			var sw_x: float = start_x if facing_f > 0.0 else (start_x - sw_w)
+			draw_rect(Rect2(Vector2(sw_x, -lane_h), Vector2(sw_w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 1.15), true)
+			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), border_col, false, 1.5)
+			# Crisp floor-wave crests along the exact 14px jump ceiling line
+			var spacing: float = 24.0
+			var scroll: float = fmod(anim_t * 72.0, spacing)
+			var dist: float = scroll
+			while dist < w - 8.0:
+				var cx: float = start_x + facing_f * dist
+				draw_line(Vector2(cx - facing_f * 5.0, -4.0), Vector2(cx + facing_f * 2.0, -lane_h + 1.0), border_col, 1.5)
+				dist += spacing
+
+
+## Guardrail: Overhead 16x16 pixel warning icon + pixel-framed progress bar render at z_index = 6
+## cleanly above get_visual_height() (never clipping Stoneback Matriarch's wings/horns).
+class TelegraphHudOverlay extends Node2D:
+	var proxy_ref: EnemyProxy = null
+
+	func _draw() -> void:
+		if DisplayServer.get_name() == "headless" or proxy_ref == null:
+			return
+		if proxy_ref.ai_state != EnemyController.AIState.WINDUP:
+			return
+
+		var prog: float = clampf(proxy_ref.get_telegraph_progress(), 0.0, 1.0)
+		var anim_t: float = proxy_ref.get_windup_anim_time()
+		var flash_hot: bool = prog >= 0.85 and (int(floorf(anim_t * 18.0)) % 2 == 0)
+		var vh: float = proxy_ref.get_visual_height()
+		var kind: int = proxy_ref.telegraph_kind
+		var cfg: MobConfig = proxy_ref.get_mob_config()
+		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
+
+		var bar_w: float = 44.0
+		var bar_h: float = 7.0
+		var total_w: float = 16.0 + 4.0 + bar_w
+		var start_x: float = -total_w * 0.5
+		var row_center_y: float = -vh - 25.0
+
+		# 1. Crisp 16x16 pixel warning icon (flips charge chevrons horizontally when facing left!)
+		var icon_tex: Texture2D = EnemyProxy.get_telegraph_icon(kind, is_charge)
+		if icon_tex != null:
+			var icon_pos: Vector2 = Vector2(start_x, row_center_y - 8.0)
+			var icon_tint: Color = Color(1.35, 1.35, 1.35, 1.0) if flash_hot else Color.WHITE
+			if is_charge and proxy_ref.get_facing() < 0:
+				draw_texture_rect(icon_tex, Rect2(icon_pos + Vector2(16.0, 0.0), Vector2(-16.0, 16.0)), false, icon_tint)
+			else:
+				draw_texture_rect(icon_tex, Rect2(icon_pos, Vector2(16.0, 16.0)), false, icon_tint)
+
+		# 2. Pixel-framed dark-slate windup bar ramping amber-gold -> vivid crimson + impact flash!
+		var bar_x: float = start_x + 20.0
+		var bar_y: float = row_center_y - bar_h * 0.5
+		var fill_col: Color = Color(1.0, 0.78, 0.22, 1.0).lerp(Color(1.0, 0.20, 0.28, 1.0), prog)
+		if kind == 3 or kind == 4:
+			fill_col = Color(0.84, 0.36, 1.0, 1.0).lerp(Color(1.0, 0.20, 0.56, 1.0), prog)
+		if flash_hot:
+			fill_col = Color(1.0, 0.96, 0.88, 1.0)
+		var frame_col: Color = Color(1.0, 0.96, 0.88, 1.0) if flash_hot else Color(0.85, 0.88, 0.96, 0.92)
+
+		draw_rect(Rect2(Vector2(bar_x - 1.0, bar_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), Color(0.04, 0.05, 0.08, 0.95), true)
+		draw_rect(Rect2(Vector2(bar_x, bar_y), Vector2(bar_w * prog, bar_h)), fill_col, true)
+		draw_rect(Rect2(Vector2(bar_x - 1.0, bar_y - 1.0), Vector2(bar_w + 2.0, bar_h + 2.0)), frame_col, false, 1.0)
+
+
 const MOB_CONFIG_MAP: Dictionary = {
 	"cave_spider": "res://data/mobs/cave_spider.tres",
 	"tunnel_boar": "res://data/mobs/tunnel_boar.tres",
 	"stoneback_matriarch": "res://data/mobs/stoneback_matriarch.tres",
 }
+const TELEGRAPH_ICON_PATHS: Dictionary = {
+	"shockwave": "res://assets/icons/telegraphs/warn_shockwave.png",
+	"charge": "res://assets/icons/telegraphs/warn_charge.png",
+	"tremor": "res://assets/icons/telegraphs/warn_tremor.png",
+	"roar": "res://assets/icons/telegraphs/warn_boss_roar.png",
+}
 const MOVE_HOLD_GRACE_SEC: float = 0.11
 const HIT_ANIM_DURATION_SEC: float = 0.22
+
+static var _telegraph_icon_cache: Dictionary = {}
 
 var mob_uid: int = 0
 var ai_state: int = 0
@@ -83,6 +262,8 @@ var _move_hold_timer: float = 0.0
 var _hit_anim_timer: float = 0.0
 var _facing: int = -1
 var _telegraph_progress: float = 0.0
+var _windup_anim_time: float = 0.0
+var _windup_redraw_accum: float = 0.0
 var _is_slowed: bool = false
 var _hit_flash_timer: float = 0.0
 var _hitstop_timer: float = 0.0
@@ -92,7 +273,6 @@ var _current_body_color: Color = Color(0.6, 0.3, 0.3, 1.0)
 var _current_sprite_modulate: Color = Color.WHITE
 var _last_overlay_sig: String = ""
 
-# Pixel-art rig fields (client-only; skipped when sprite_sheet_path is empty)
 var _uses_sprite: bool = false
 var _visual_height: float = 24.0
 var _sprite_pivot: Node2D = null
@@ -109,6 +289,37 @@ var _last_emissive_flip: bool = false
 @onready var _hp_fill: ColorRect = $HpFill
 @onready var _state_label: Label = $StateLabel
 var _overlay_draw: StatusAggroOverlay = null
+var _telegraph_ground: TelegraphGroundOverlay = null
+var _telegraph_hud: TelegraphHudOverlay = null
+
+
+static func get_telegraph_icon(kind: int, is_charge: bool) -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var key: String = "shockwave"
+	if kind == 3:
+		key = "tremor"
+	elif kind == 4:
+		key = "roar"
+	elif is_charge:
+		key = "charge"
+	if _telegraph_icon_cache.has(key):
+		return _telegraph_icon_cache[key] as Texture2D
+	var path: String = str(TELEGRAPH_ICON_PATHS.get(key, ""))
+	var tex: Texture2D = null
+	if not path.is_empty():
+		if ResourceLoader.exists(path):
+			var res: Resource = ResourceLoader.load(path)
+			if res is Texture2D:
+				tex = res as Texture2D
+		if tex == null:
+			var abs_path: String = ProjectSettings.globalize_path(path)
+			if FileAccess.file_exists(abs_path):
+				var img: Image = Image.load_from_file(abs_path)
+				if img != null and not img.is_empty():
+					tex = ImageTexture.create_from_image(img)
+	_telegraph_icon_cache[key] = tex
+	return tex
 
 
 func _ready() -> void:
@@ -118,12 +329,13 @@ func _ready() -> void:
 		visible = false
 		set_process(false)
 		return
-	# Strict Combat Readability Rule: telegraphs, HP bars, state labels, and status/aggro badges stay unshaded & light_mask=0.
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
 	for ci_node: CanvasItem in [_telegraph_bar, _hp_bg, _hp_fill, _state_label]:
 		if ci_node != null:
 			ci_node.light_mask = 0
 			ci_node.material = unshaded
+	if _telegraph_bar != null:
+		_telegraph_bar.visible = false
 
 	_overlay_draw = StatusAggroOverlay.new()
 	_overlay_draw.name = "StatusAggroOverlay"
@@ -133,15 +345,65 @@ func _ready() -> void:
 	_overlay_draw.material = unshaded
 	add_child(_overlay_draw)
 
+	# Split-Z Telegraphs: Ground danger zone behind entities (z = -1), Overhead icon + bar on top (z = 6).
+	_telegraph_ground = TelegraphGroundOverlay.new()
+	_telegraph_ground.name = "TelegraphGroundOverlay"
+	_telegraph_ground.proxy_ref = self
+	_telegraph_ground.z_index = -1
+	_telegraph_ground.light_mask = 0
+	_telegraph_ground.material = unshaded
+	_telegraph_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_telegraph_ground.visible = false
+	add_child(_telegraph_ground)
+
+	_telegraph_hud = TelegraphHudOverlay.new()
+	_telegraph_hud.name = "TelegraphHudOverlay"
+	_telegraph_hud.proxy_ref = self
+	_telegraph_hud.z_index = 6
+	_telegraph_hud.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_telegraph_hud.light_mask = 0
+	_telegraph_hud.material = unshaded
+	_telegraph_hud.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_telegraph_hud.visible = false
+	add_child(_telegraph_hud)
+
+
+func get_mob_config() -> MobConfig:
+	return _config
+
+
+func get_facing() -> int:
+	return _facing
+
+
+func get_telegraph_progress() -> float:
+	return _telegraph_progress
+
+
+func get_windup_anim_time() -> float:
+	return _windup_anim_time
+
 
 func get_body_size() -> Vector2:
 	return _config.collider_size if _config != null else Vector2(32.0, 24.0)
 
 
-## Guardrail: Anchors overhead HP bar, aggro pip, status badges, and labels cleanly above
-## the full rendered sprite height (e.g., 64px for Stoneback Matriarch) so UI never clips horns/plates.
 func get_visual_height() -> float:
 	return _visual_height
+
+
+## Returns horizontal world bounds (left_x, right_x) so Tremor / Charge lanes never poke through walls or ArenaBarrier.
+func get_arena_clamp_bounds() -> Vector2:
+	var p1: Node = get_parent()
+	var p2: Node = p1.get_parent() if p1 != null else null
+	if p2 is FloorBase:
+		var fl: FloorBase = p2 as FloorBase
+		var min_x: float = fl.min_bound_x + 12.0
+		var max_x: float = fl.max_bound_x - 12.0
+		if is_boss and global_position.x >= fl.arena_barrier_x:
+			min_x = maxf(min_x, fl.arena_barrier_x + 14.0)
+		return Vector2(min_x, max_x)
+	return Vector2(global_position.x - 420.0, global_position.x + 420.0)
 
 
 func configure(snap: EnemySnapshot, viewer_peer_id: int = 0) -> void:
@@ -158,6 +420,8 @@ func configure(snap: EnemySnapshot, viewer_peer_id: int = 0) -> void:
 	_has_prev_snap = true
 	_move_hold_timer = 0.0
 	_hit_anim_timer = 0.0
+	_windup_anim_time = 0.0
+	_windup_redraw_accum = 0.0
 
 	_setup_sprites()
 	_apply_config_geometry()
@@ -205,7 +469,6 @@ func _setup_sprites() -> void:
 		_body_sprite.name = "BodySprite"
 		_body_sprite.centered = true
 		_body_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		# Guardrail: Enemy bodies stay shaded (light_mask = 1, material = null) for cavern lighting.
 		_body_sprite.light_mask = 1
 		_body_sprite.material = null
 		_body_sprite.frame_changed.connect(_on_body_frame_changed)
@@ -216,7 +479,6 @@ func _setup_sprites() -> void:
 	_body_sprite.sprite_frames = body_frames
 	_body_sprite.play(&"idle" if body_frames.has_animation(&"idle") else probe_anim)
 
-	# Guardrail: Cleanly skip/hide emissive layer when emissive_sheet_path is empty (e.g., Tunnel Boar).
 	if not _config.emissive_sheet_path.is_empty():
 		var em_frames: SpriteFrames = AsepriteFramesCache.get_frames(_config.emissive_sheet_path)
 		if em_frames != null:
@@ -225,7 +487,6 @@ func _setup_sprites() -> void:
 				_emissive_sprite.name = "EmissiveSprite"
 				_emissive_sprite.centered = true
 				_emissive_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-				# Guardrail: Emissive eyes/obsidian veins stay unshaded (light_mask = 0).
 				_emissive_sprite.light_mask = 0
 				_emissive_sprite.material = LightTextureCache.get_unshaded_material()
 				_sprite_pivot.add_child(_emissive_sprite)
@@ -285,7 +546,6 @@ func has_bleed() -> bool:
 
 func apply_snapshot(snap: EnemySnapshot) -> void:
 	var prev_state: int = ai_state
-	# Guardrail: Stable move vs. idle detection strictly inside apply_snapshot() with ~0.11s grace hold.
 	if _has_prev_snap and absf(snap.position.x - _prev_snap_pos.x) > 0.6:
 		_move_hold_timer = MOVE_HOLD_GRACE_SEC
 	_prev_snap_pos = snap.position
@@ -306,6 +566,8 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	if prev_state != EnemyController.AIState.WINDUP and ai_state == EnemyController.AIState.WINDUP:
 		windup_started.emit(snap.position, is_boss)
 		_hit_anim_timer = 0.0
+		_windup_anim_time = 0.0
+		_windup_redraw_accum = 0.0
 
 	var ratio: float = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
 	_hp_fill.size.x = 38.0 * ratio
@@ -337,19 +599,14 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		if telegraph_kind == 3:
 			_current_body_color = base_color.lerp(Color(0.95, 0.25, 0.95, 1.0), 0.55 + 0.45 * _telegraph_progress)
 			sprite_tint = Color(1.16, 0.92, 1.24, 1.0)
-			_state_label.text = "TREMOR!"
-			_state_label.modulate = Color(1.0, 0.42, 0.96, 1.0)
 		elif telegraph_kind == 4:
 			_current_body_color = Color(0.88, 0.35, 1.0, 1.0)
 			sprite_tint = Color(1.22, 0.88, 1.32, 1.0)
-			_state_label.text = "PHASE 2!"
-			_state_label.modulate = Color(0.92, 0.52, 1.0, 1.0)
 		else:
 			_current_body_color = base_color.lerp(tele_color, 0.5 + 0.5 * _telegraph_progress)
 			sprite_tint = Color.WHITE.lerp(Color(1.20, 0.92, 0.82, 1.0), _telegraph_progress)
-			_state_label.text = "CHARGE!" if telegraph_kind == 2 else ("WAVE!" if is_boss else "!")
-			_state_label.modulate = tele_color
-		_state_label.visible = true
+		# Guardrail: Suppress plain WINDUP text on StateLabel while pixel telegraph icon + bar is active.
+		_state_label.visible = false
 	elif ai_state == EnemyController.AIState.ATTACK:
 		_current_body_color = tele_color
 		sprite_tint = Color(1.14, 0.96, 0.90, 1.0)
@@ -374,32 +631,16 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	if _uses_sprite:
 		_update_sprite_animation()
 
-	# Clear unshaded telegraph bar during WINDUP (anchored to gameplay hitbox height for honest jump/block reads).
-	if ai_state == EnemyController.AIState.WINDUP:
-		_telegraph_bar.visible = true
-		if telegraph_kind == 3:
-			var span: float = 720.0 * maxf(0.25, _telegraph_progress)
-			_telegraph_bar.color = Color(0.98, 0.25, 0.85, 0.35 + 0.45 * _telegraph_progress)
-			_telegraph_bar.size = Vector2(span, 14.0)
-			_telegraph_bar.position = Vector2(-span * 0.5, -14.0)
-		elif telegraph_kind == 4:
-			var ring_w: float = 240.0 * maxf(0.3, _telegraph_progress)
-			_telegraph_bar.color = Color(0.86, 0.42, 1.0, 0.55)
-			_telegraph_bar.size = Vector2(ring_w, 12.0)
-			_telegraph_bar.position = Vector2(-ring_w * 0.5, -sz.y * 0.5 - 6.0)
-		else:
-			_telegraph_bar.color = Color(tele_color.r, tele_color.g, tele_color.b, 0.45 + 0.4 * _telegraph_progress)
-			var is_charge: bool = (telegraph_kind == 2) or (telegraph_kind == 0 and _config != null and _config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
-			var length: float = (210.0 if is_charge else 160.0) * maxf(0.25, _telegraph_progress)
-			var bar_h: float = 12.0 if is_charge else 7.0
-			var bar_y: float = -sz.y * 0.5 - bar_h * 0.5 if is_charge else -bar_h
-			_telegraph_bar.size = Vector2(length, bar_h)
-			if _facing >= 0:
-				_telegraph_bar.position = Vector2(sz.x * 0.5, bar_y)
-			else:
-				_telegraph_bar.position = Vector2(-sz.x * 0.5 - length, bar_y)
-	else:
-		_telegraph_bar.visible = false
+	# Split-Z Telegraph visibility & redraw strictly gated to WINDUP (zero idle-frame redraws!).
+	var is_windup: bool = (ai_state == EnemyController.AIState.WINDUP)
+	if _telegraph_ground != null:
+		_telegraph_ground.visible = is_windup
+		if is_windup:
+			_telegraph_ground.queue_redraw()
+	if _telegraph_hud != null:
+		_telegraph_hud.visible = is_windup
+		if is_windup:
+			_telegraph_hud.queue_redraw()
 
 	if _overlay_draw != null and DisplayServer.get_name() != "headless":
 		var overlay_sig: String = _build_overlay_signature()
@@ -526,6 +767,17 @@ func _process(delta: float) -> void:
 		_hit_anim_timer = maxf(0.0, _hit_anim_timer - delta)
 		if _hit_anim_timer <= 0.0 and _uses_sprite:
 			_update_sprite_animation()
+
+	# Strictly gated chevron scroll & impact-flash tick ONLY during active WINDUP (zero idle redraws!).
+	if ai_state == EnemyController.AIState.WINDUP:
+		_windup_anim_time += delta
+		_windup_redraw_accum += delta
+		if _windup_redraw_accum >= 0.045:
+			_windup_redraw_accum = 0.0
+			if _telegraph_ground != null and _telegraph_ground.visible:
+				_telegraph_ground.queue_redraw()
+			if _telegraph_hud != null and _telegraph_hud.visible:
+				_telegraph_hud.queue_redraw()
 
 	# Visual-only micro-hitstop freeze/jitter on heavy impacts while server simulation keeps ticking.
 	if _hitstop_timer > 0.0:
