@@ -17,3 +17,4 @@ yield_item = ExtResource("2_ore")
 yield_min = 1
 yield_max = 2
 node_color = Color(0.56, 0.68, 0.80, 1)
+sprite_sheet_path = "res://assets/sprites/props/node_iron_seam.png"

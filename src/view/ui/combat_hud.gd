@@ -22,6 +22,36 @@ var _hovered_potion_slot: bool = false
 var _last_player_status_sig: String = ""
 var _last_boss_status_sig: String = ""
 
+# Dirty-check caches to eliminate 30 Hz theme/text/allocation churn in apply_snapshot().
+var _resolved_cache_dirty: bool = true
+var _cached_slot_cooldowns: PackedFloat32Array = PackedFloat32Array()
+var _cached_class_id: String = ""
+var _cached_level: int = -1
+var _last_header_text: String = ""
+var _last_header_color: Color = Color.TRANSPARENT
+var _last_hp_int: int = -1
+var _last_max_hp_int: int = -1
+var _last_shield_int: int = -1
+var _last_mana_int: int = -1
+var _last_max_mana_int: int = -1
+var _last_xp: int = -1
+var _last_xp_next: int = -1
+var _last_xp_level: int = -1
+var _last_gold: int = -1
+var _last_cast_label: String = ""
+var _last_slot_cd_text: Array[String] = []
+var _last_slot_oom: Array[int] = []
+var _last_slot_dim: Array[int] = []
+var _last_slot_sb: Array[StyleBoxFlat] = []
+var _last_potion_cd_text: String = ""
+var _last_potion_count: int = -1
+var _last_potion_dim: int = -1
+var _last_potion_sb: StyleBoxFlat = null
+var _last_boss_title: String = ""
+var _last_boss_hp_text: String = ""
+var _last_boss_aggro_text: String = ""
+var _last_boss_alert_text: String = ""
+
 # Cached slot border styles
 var _sb_normal: StyleBoxFlat = null
 var _sb_hover: StyleBoxFlat = null
@@ -124,10 +154,31 @@ func set_local_peer_id(peer_id: int) -> void:
 
 func set_talent_ranks(ranks: Dictionary) -> void:
 	_talent_ranks = ranks.duplicate()
+	_resolved_cache_dirty = true
 
 
 func set_equip_bonus_damage(bonus_dmg: float) -> void:
-	_equip_bonus_damage = bonus_dmg
+	if not is_equal_approx(_equip_bonus_damage, bonus_dmg):
+		_equip_bonus_damage = bonus_dmg
+		_resolved_cache_dirty = true
+
+
+func _rebuild_resolved_skill_cache() -> void:
+	_cached_slot_cooldowns.resize(PlayerCombatState.SKILL_SLOT_COUNT)
+	for i: int in range(PlayerCombatState.SKILL_SLOT_COUNT):
+		var total: float = 1.0
+		if _class_config != null:
+			var skill: SkillConfig = _class_config.get_skill_in_slot(i)
+			if skill != null:
+				var resolved: Dictionary = PlayerCombatState.compute_resolved_skill_stats(
+					skill,
+					_class_config.class_id,
+					_talent_ranks,
+					_equip_bonus_damage
+				)
+				total = maxf(0.15, float(resolved.get("cooldown", skill.cooldown)))
+		_cached_slot_cooldowns[i] = total
+	_resolved_cache_dirty = false
 
 
 func _cache_hotbar_nodes() -> void:
@@ -184,6 +235,10 @@ func _cache_hotbar_nodes() -> void:
 		_slot_costs.append(cost_lbl)
 		_slot_cd_fills.append(cd_fill)
 		_slot_cd_labels.append(cd_lbl)
+		_last_slot_cd_text.append("")
+		_last_slot_oom.append(-1)
+		_last_slot_dim.append(-1)
+		_last_slot_sb.append(_sb_normal)
 
 
 func _setup_potion_slot() -> void:
@@ -238,14 +293,18 @@ func _on_skill_slot_hovered(slot_idx: int) -> void:
 
 func set_class_config(cfg: ClassConfig) -> void:
 	_class_config = cfg
+	_resolved_cache_dirty = true
 	if _class_config == null:
 		return
+	_cached_class_id = _class_config.class_id
 
 	_mana_bar.visible = _class_config.uses_mana
 	var slot_count: int = mini(_slot_panels.size(), PlayerCombatState.SKILL_SLOT_COUNT)
 	for i: int in range(slot_count):
 		var skill: SkillConfig = _class_config.get_skill_in_slot(i)
 		_slot_panels[i].visible = skill != null
+		_last_slot_oom[i] = -1
+		_last_slot_dim[i] = -1
 		if skill == null:
 			continue
 		_slot_keys[i].text = skill.key_hint
@@ -259,116 +318,184 @@ func set_class_config(cfg: ClassConfig) -> void:
 func apply_snapshot(snap: PlayerSnapshot) -> void:
 	if not visible:
 		return
+	var prof_t0: int = Time.get_ticks_usec() if DevDebugOverlay.perf_spike_logging_enabled else 0
+
+	# Guardrail: Immediately invalidate cached resolved skill stats if class_id or level changed.
+	if snap.class_id != _cached_class_id or snap.level != _cached_level:
+		_cached_class_id = snap.class_id
+		_cached_level = snap.level
+		_resolved_cache_dirty = true
+	if _resolved_cache_dirty or _cached_slot_cooldowns.size() < PlayerCombatState.SKILL_SLOT_COUNT:
+		_rebuild_resolved_skill_cache()
 
 	var cls_name: String = _class_config.display_name if _class_config != null else snap.class_id.capitalize()
+	var next_header: String
+	var next_header_col: Color
 	if snap.is_ghost:
-		_header_label.text = "%s  [GHOST — Return to Corpse & Press E]" % cls_name
-		_header_label.modulate = Color(0.58, 0.94, 1.0, 1.0)
+		next_header = "%s  [GHOST — Return to Corpse & Press E]" % cls_name
+		next_header_col = Color(0.58, 0.94, 1.0, 1.0)
 	else:
 		var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
 		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
 		var chi_tag: String = "  [CHI +25%]" if snap.chi_empowered else ""
 		var stealth_tag: String = "  [STEALTH]" if snap.is_stealthed else ""
-		_header_label.text = "%s%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag, stealth_tag]
-		_header_label.modulate = Color(0.75, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0))
+		next_header = "%s%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag, stealth_tag]
+		next_header_col = Color(0.75, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0))
+	if next_header != _last_header_text:
+		_last_header_text = next_header
+		_header_label.text = next_header
+	if next_header_col != _last_header_color:
+		_last_header_color = next_header_col
+		_header_label.modulate = next_header_col
 
-	_hp_bar.max_value = maxf(1.0, snap.max_hp)
-	_hp_bar.value = clampf(snap.hp, 0.0, snap.max_hp)
-	var shield_int: int = int(roundf(snap.shield_hp))
-	var shield_suffix: String = "  (+%d Shield)" % shield_int if shield_int > 0 else ""
-	_hp_label.text = "HP: %d / %d%s" % [int(roundf(snap.hp)), int(roundf(snap.max_hp)), shield_suffix]
-
-	if shield_int > 0:
-		_shield_overlay.visible = true
-		var ratio: float = clampf(snap.shield_hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
-		_shield_overlay.size.x = _hp_bar.size.x * ratio
-	else:
-		_shield_overlay.visible = false
+	var hp_i: int = int(roundf(snap.hp))
+	var max_hp_i: int = int(roundf(snap.max_hp))
+	var shield_i: int = int(roundf(snap.shield_hp))
+	if hp_i != _last_hp_int or max_hp_i != _last_max_hp_int or shield_i != _last_shield_int:
+		_last_hp_int = hp_i
+		_last_max_hp_int = max_hp_i
+		_last_shield_int = shield_i
+		_hp_bar.max_value = maxf(1.0, snap.max_hp)
+		_hp_bar.value = clampf(snap.hp, 0.0, snap.max_hp)
+		var shield_suffix: String = "  (+%d Shield)" % shield_i if shield_i > 0 else ""
+		_hp_label.text = "HP: %d / %d%s" % [hp_i, max_hp_i, shield_suffix]
+		if shield_i > 0:
+			_shield_overlay.visible = true
+			var ratio: float = clampf(snap.shield_hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
+			_shield_overlay.size.x = _hp_bar.size.x * ratio
+		else:
+			_shield_overlay.visible = false
 
 	var uses_mana: bool = _class_config != null and _class_config.uses_mana
-	_mana_bar.visible = uses_mana
+	if _mana_bar.visible != uses_mana:
+		_mana_bar.visible = uses_mana
 	if uses_mana:
-		_mana_bar.max_value = maxf(1.0, snap.max_mana)
-		_mana_bar.value = clampf(snap.mana, 0.0, snap.max_mana)
-		_mana_label.text = "Mana: %d / %d" % [int(roundf(snap.mana)), int(roundf(snap.max_mana))]
+		var mp_i: int = int(roundf(snap.mana))
+		var max_mp_i: int = int(roundf(snap.max_mana))
+		if mp_i != _last_mana_int or max_mp_i != _last_max_mana_int:
+			_last_mana_int = mp_i
+			_last_max_mana_int = max_mp_i
+			_mana_bar.max_value = maxf(1.0, snap.max_mana)
+			_mana_bar.value = clampf(snap.mana, 0.0, snap.max_mana)
+			_mana_label.text = "Mana: %d / %d" % [mp_i, max_mp_i]
 
-	if snap.xp_to_next > 0:
-		_xp_bar.max_value = float(snap.xp_to_next)
-		_xp_bar.value = clampf(float(snap.xp), 0.0, float(snap.xp_to_next))
-		_xp_label.text = "Lv %d  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
-	else:
-		_xp_bar.max_value = 1.0
-		_xp_bar.value = 1.0
-		_xp_label.text = "Lv %d  MAX LEVEL" % snap.level
+	if snap.xp != _last_xp or snap.xp_to_next != _last_xp_next or snap.level != _last_xp_level:
+		_last_xp = snap.xp
+		_last_xp_next = snap.xp_to_next
+		_last_xp_level = snap.level
+		if snap.xp_to_next > 0:
+			_xp_bar.max_value = float(snap.xp_to_next)
+			_xp_bar.value = clampf(float(snap.xp), 0.0, float(snap.xp_to_next))
+			_xp_label.text = "Lv %d  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
+		else:
+			_xp_bar.max_value = 1.0
+			_xp_bar.value = 1.0
+			_xp_label.text = "Lv %d  MAX LEVEL" % snap.level
 
-	_gold_label.text = "%dg" % snap.gold
+	if snap.gold != _last_gold:
+		_last_gold = snap.gold
+		_gold_label.text = "%dg" % snap.gold
 
-	_cast_bar.visible = snap.cast_progress > 0.001
-	_cast_bar.value = snap.cast_progress * 100.0
-	if _cast_label != null:
-		_cast_label.text = snap.channel_label
+	var show_cast: bool = snap.cast_progress > 0.001
+	if _cast_bar.visible != show_cast:
+		_cast_bar.visible = show_cast
+	if show_cast:
+		_cast_bar.value = snap.cast_progress * 100.0
+		if _cast_label != null and snap.channel_label != _last_cast_label:
+			_last_cast_label = snap.channel_label
+			_cast_label.text = snap.channel_label
 
-	var is_casting_pyro: bool = snap.cast_progress > 0.001 and snap.channel_label.contains("Pyroclasm")
+	var is_casting_pyro: bool = show_cast and snap.channel_label.contains("Pyroclasm")
 
-	# Update 48x48 Skill Icon Slots
-	for i: int in range(mini(PlayerCombatState.SKILL_SLOT_COUNT, _slot_panels.size())):
+	# Update 48x48 Skill Icon Slots (zero per-snapshot Dictionary/theme churn)
+	var slot_count: int = mini(PlayerCombatState.SKILL_SLOT_COUNT, _slot_panels.size())
+	for i: int in range(slot_count):
 		if not _slot_panels[i].visible:
 			continue
 		var skill: SkillConfig = _class_config.get_skill_in_slot(i) if _class_config != null else null
 		var rem: float = float(snap.skill_cooldowns[i]) if i < snap.skill_cooldowns.size() else 0.0
-		var total: float = skill.cooldown if skill != null else 1.0
-		if skill != null:
-			var resolved: Dictionary = PlayerCombatState.compute_resolved_skill_stats(skill, _class_config.class_id, _talent_ranks, _equip_bonus_damage)
-			total = maxf(0.15, float(resolved.get("cooldown", total)))
+		var total: float = _cached_slot_cooldowns[i]
 
 		var on_cd: bool = rem > 0.02
-		var ratio: float = clampf(rem / maxf(0.01, total), 0.0, 1.0)
-		_slot_cd_fills[i].visible = on_cd
-		_slot_cd_fills[i].size.y = SLOT_SIZE_PX * ratio
-		_slot_cd_fills[i].position.y = SLOT_SIZE_PX - _slot_cd_fills[i].size.y
-		_slot_cd_labels[i].visible = rem > 0.05
-		_slot_cd_labels[i].text = "%.1f" % rem
+		if _slot_cd_fills[i].visible != on_cd:
+			_slot_cd_fills[i].visible = on_cd
+		if on_cd:
+			var ratio: float = clampf(rem / maxf(0.01, total), 0.0, 1.0)
+			var h: float = SLOT_SIZE_PX * ratio
+			_slot_cd_fills[i].size.y = h
+			_slot_cd_fills[i].position.y = SLOT_SIZE_PX - h
+
+		var show_cd_txt: bool = rem > 0.05
+		if _slot_cd_labels[i].visible != show_cd_txt:
+			_slot_cd_labels[i].visible = show_cd_txt
+		if show_cd_txt:
+			var cd_txt: String = "%.1f" % rem
+			if cd_txt != _last_slot_cd_text[i]:
+				_last_slot_cd_text[i] = cd_txt
+				_slot_cd_labels[i].text = cd_txt
 
 		var is_oom: bool = uses_mana and skill != null and skill.mana_cost > 0.0 and snap.mana < skill.mana_cost
-		if _slot_costs[i].visible:
+		var oom_state: int = 1 if is_oom else 0
+		if _slot_costs[i].visible and _last_slot_oom[i] != oom_state:
+			_last_slot_oom[i] = oom_state
 			_slot_costs[i].add_theme_color_override(
 				&"font_color",
 				UiThemeFactory.COL_DANGER if is_oom else Color(0.38, 0.88, 1.0, 1.0)
 			)
 
-		# Dim icon when on cooldown, OOM, or Ghost
-		if snap.is_ghost or on_cd or is_oom:
-			_slot_icons[i].modulate = Color(0.42, 0.45, 0.54, 0.85)
-		else:
-			_slot_icons[i].modulate = Color.WHITE
+		var dim_state: int = 1 if (snap.is_ghost or on_cd or is_oom) else 0
+		if _last_slot_dim[i] != dim_state:
+			_last_slot_dim[i] = dim_state
+			_slot_icons[i].modulate = Color(0.42, 0.45, 0.54, 0.85) if dim_state == 1 else Color.WHITE
 
-		# Contextual border glow priority: Empowered/Active > Hover > Normal
-		var glow_sb: StyleBoxFlat = _resolve_slot_glow(skill, snap, is_casting_pyro)
-		if glow_sb != null:
-			_slot_panels[i].add_theme_stylebox_override(&"panel", glow_sb)
-		elif _hovered_slot_idx == i:
-			_slot_panels[i].add_theme_stylebox_override(&"panel", _sb_hover)
-		else:
-			_slot_panels[i].add_theme_stylebox_override(&"panel", _sb_normal)
+		var target_sb: StyleBoxFlat = _resolve_slot_glow(skill, snap, is_casting_pyro)
+		if target_sb == null:
+			target_sb = _sb_hover if _hovered_slot_idx == i else _sb_normal
+		if _last_slot_sb[i] != target_sb:
+			_last_slot_sb[i] = target_sb
+			_slot_panels[i].add_theme_stylebox_override(&"panel", target_sb)
 
 	# Update dedicated 48x48 [Q] Health Potion Slot
 	if _potion_slot != null:
 		var pot_on_cd: bool = snap.potion_cooldown > 0.02
-		var pot_ratio: float = clampf(snap.potion_cooldown / PlayerCombatState.POTION_COOLDOWN_SEC, 0.0, 1.0)
-		_potion_cd_fill.visible = pot_on_cd
-		_potion_cd_fill.size.y = SLOT_SIZE_PX * pot_ratio
-		_potion_cd_fill.position.y = SLOT_SIZE_PX - _potion_cd_fill.size.y
-		_potion_cd_lbl.visible = snap.potion_cooldown > 0.05
-		_potion_cd_lbl.text = "%.1f" % snap.potion_cooldown
-		_potion_count_lbl.text = "x%d" % snap.potion_count
-		_potion_count_lbl.add_theme_color_override(
-			&"font_color",
-			UiThemeFactory.COL_DANGER if snap.potion_count <= 0 else UiThemeFactory.COL_EMERALD
-		)
-		_potion_icon.modulate = Color(0.42, 0.45, 0.54, 0.82) if (snap.is_ghost or pot_on_cd or snap.potion_count <= 0) else Color.WHITE
-		_potion_slot.add_theme_stylebox_override(&"panel", _sb_hover if _hovered_potion_slot else _sb_normal)
+		if _potion_cd_fill.visible != pot_on_cd:
+			_potion_cd_fill.visible = pot_on_cd
+		if pot_on_cd:
+			var pot_ratio: float = clampf(snap.potion_cooldown / PlayerCombatState.POTION_COOLDOWN_SEC, 0.0, 1.0)
+			var ph: float = SLOT_SIZE_PX * pot_ratio
+			_potion_cd_fill.size.y = ph
+			_potion_cd_fill.position.y = SLOT_SIZE_PX - ph
+
+		var show_pot_lbl: bool = snap.potion_cooldown > 0.05
+		if _potion_cd_lbl.visible != show_pot_lbl:
+			_potion_cd_lbl.visible = show_pot_lbl
+		if show_pot_lbl:
+			var pcd_txt: String = "%.1f" % snap.potion_cooldown
+			if pcd_txt != _last_potion_cd_text:
+				_last_potion_cd_text = pcd_txt
+				_potion_cd_lbl.text = pcd_txt
+
+		if snap.potion_count != _last_potion_count:
+			_last_potion_count = snap.potion_count
+			_potion_count_lbl.text = "x%d" % snap.potion_count
+			_potion_count_lbl.add_theme_color_override(
+				&"font_color",
+				UiThemeFactory.COL_DANGER if snap.potion_count <= 0 else UiThemeFactory.COL_EMERALD
+			)
+
+		var pot_dim: int = 1 if (snap.is_ghost or pot_on_cd or snap.potion_count <= 0) else 0
+		if _last_potion_dim != pot_dim:
+			_last_potion_dim = pot_dim
+			_potion_icon.modulate = Color(0.42, 0.45, 0.54, 0.82) if pot_dim == 1 else Color.WHITE
+
+		var pot_sb: StyleBoxFlat = _sb_hover if _hovered_potion_slot else _sb_normal
+		if _last_potion_sb != pot_sb:
+			_last_potion_sb = pot_sb
+			_potion_slot.add_theme_stylebox_override(&"panel", pot_sb)
 
 	_refresh_status_row(_player_status_row, snap.statuses, true)
+	if prof_t0 > 0:
+		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 
 
 func _resolve_slot_glow(skill: SkillConfig, snap: PlayerSnapshot, is_casting_pyro: bool) -> StyleBoxFlat:
@@ -393,52 +520,77 @@ func _resolve_slot_glow(skill: SkillConfig, snap: PlayerSnapshot, is_casting_pyr
 func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 	if _boss_container == null:
 		return
+	var prof_t0: int = Time.get_ticks_usec() if DevDebugOverlay.perf_spike_logging_enabled else 0
 	if not visible or boss_snap == null or boss_snap.hp <= 0.0:
-		_boss_container.visible = false
+		if _boss_container.visible:
+			_boss_container.visible = false
+			_last_boss_title = ""
+			_last_boss_hp_text = ""
+			_last_boss_aggro_text = ""
+			_last_boss_alert_text = ""
+		if prof_t0 > 0:
+			DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 		return
 
-	_boss_container.visible = true
+	if not _boss_container.visible:
+		_boss_container.visible = true
 	var phase_label: String = "Phase 2 (Enraged)" if boss_snap.boss_phase >= 2 else "Phase 1"
 	var display_name: String = "Stoneback Matriarch" if boss_snap.mob_id == "stoneback_matriarch" else boss_snap.mob_id.capitalize()
-	_boss_title_label.text = "%s — %s" % [display_name, phase_label]
-	_boss_title_label.modulate = Color(1.0, 0.45, 0.95, 1.0) if boss_snap.boss_phase >= 2 else Color(0.95, 0.78, 1.0, 1.0)
+	var next_btitle: String = "%s — %s" % [display_name, phase_label]
+	if next_btitle != _last_boss_title:
+		_last_boss_title = next_btitle
+		_boss_title_label.text = next_btitle
+		_boss_title_label.modulate = Color(1.0, 0.45, 0.95, 1.0) if boss_snap.boss_phase >= 2 else Color(0.95, 0.78, 1.0, 1.0)
 
-	_boss_hp_bar.max_value = maxf(1.0, boss_snap.max_hp)
-	_boss_hp_bar.value = clampf(boss_snap.hp, 0.0, boss_snap.max_hp)
 	var pct: int = int(roundf(100.0 * clampf(boss_snap.hp / maxf(1.0, boss_snap.max_hp), 0.0, 1.0)))
-	_boss_hp_label.text = "%d / %d (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
+	var next_bhp: String = "%d / %d (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
+	if next_bhp != _last_boss_hp_text:
+		_last_boss_hp_text = next_bhp
+		_boss_hp_bar.max_value = maxf(1.0, boss_snap.max_hp)
+		_boss_hp_bar.value = clampf(boss_snap.hp, 0.0, boss_snap.max_hp)
+		_boss_hp_label.text = next_bhp
 
 	if _boss_aggro_label != null:
+		var next_aggro: String
+		var next_aggro_col: Color
 		if boss_snap.target_peer_id > 0:
 			var is_me: bool = _local_peer_id > 0 and boss_snap.target_peer_id == _local_peer_id
 			var who: String = "YOU" if is_me else "P%d" % boss_snap.target_peer_id
 			var tnt_suffix: String = " [TAUNTED %.1fs]" % boss_snap.taunt_remaining if boss_snap.taunt_remaining > 0.05 else ""
-			_boss_aggro_label.text = "Aggro: %s%s" % [who, tnt_suffix]
-			_boss_aggro_label.modulate = Color(1.0, 0.82, 0.25, 1.0) if is_me else Color(0.45, 0.88, 1.0, 1.0)
+			next_aggro = "Aggro: %s%s" % [who, tnt_suffix]
+			next_aggro_col = Color(1.0, 0.82, 0.25, 1.0) if is_me else Color(0.45, 0.88, 1.0, 1.0)
 		else:
-			_boss_aggro_label.text = "Aggro: Unengaged"
-			_boss_aggro_label.modulate = Color(0.7, 0.74, 0.82, 1.0)
+			next_aggro = "Aggro: Unengaged"
+			next_aggro_col = Color(0.7, 0.74, 0.82, 1.0)
+		if next_aggro != _last_boss_aggro_text:
+			_last_boss_aggro_text = next_aggro
+			_boss_aggro_label.text = next_aggro
+			_boss_aggro_label.modulate = next_aggro_col
 
 	_refresh_status_row(_boss_status_row, boss_snap.statuses, false)
 
+	var next_alert: String = ""
+	var next_alert_col: Color = Color.WHITE
 	if boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 3:
-		_boss_alert_label.text = "CAVERN TREMOR INCOMING! (Shield / Heal!)"
-		_boss_alert_label.modulate = Color(1.0, 0.42, 0.96, 1.0)
-		_boss_alert_label.visible = true
+		next_alert = "CAVERN TREMOR INCOMING! (Shield / Heal!)"
+		next_alert_col = Color(1.0, 0.42, 0.96, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 4:
-		_boss_alert_label.text = "PHASE 2 TRANSITION — ADD SPAWNING!"
-		_boss_alert_label.modulate = Color(0.92, 0.56, 1.0, 1.0)
-		_boss_alert_label.visible = true
+		next_alert = "PHASE 2 TRANSITION — ADD SPAWNING!"
+		next_alert_col = Color(0.92, 0.56, 1.0, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 2:
-		_boss_alert_label.text = "CRUSHING CHARGE — BLOCK / DODGE!"
-		_boss_alert_label.modulate = Color(1.0, 0.52, 0.32, 1.0)
-		_boss_alert_label.visible = true
+		next_alert = "CRUSHING CHARGE — BLOCK / DODGE!"
+		next_alert_col = Color(1.0, 0.52, 0.32, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.EVADE_RESET:
-		_boss_alert_label.text = "BOSS EVADING / RESETTING"
-		_boss_alert_label.modulate = Color(0.8, 0.86, 1.0, 1.0)
-		_boss_alert_label.visible = true
-	else:
-		_boss_alert_label.visible = false
+		next_alert = "BOSS EVADING / RESETTING"
+		next_alert_col = Color(0.8, 0.86, 1.0, 1.0)
+	if next_alert != _last_boss_alert_text:
+		_last_boss_alert_text = next_alert
+		_boss_alert_label.visible = not next_alert.is_empty()
+		if not next_alert.is_empty():
+			_boss_alert_label.text = next_alert
+			_boss_alert_label.modulate = next_alert_col
+	if prof_t0 > 0:
+		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 
 
 func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: bool) -> void:

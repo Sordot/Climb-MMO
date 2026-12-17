@@ -60,9 +60,13 @@ func _exit_tree() -> void:
 		_instance = null
 
 
+var _last_mouse_pos: Vector2 = Vector2(-9999.0, -9999.0)
+var _size_dirty: bool = true
+
+
 func _process(_delta: float) -> void:
 	if _panel != null and _panel.visible:
-		_reposition_to_mouse()
+		_reposition_to_mouse(false)
 
 
 func _apply_border_accent(accent: Color) -> void:
@@ -76,15 +80,21 @@ func _apply_border_accent(accent: Color) -> void:
 	_panel.add_theme_stylebox_override(&"panel", sb)
 
 
-func _reposition_to_mouse() -> void:
+func _reposition_to_mouse(force_resize: bool = false) -> void:
 	var vp: Viewport = get_viewport()
 	if vp == null or _panel == null or not _panel.visible:
 		return
-	var vp_size: Vector2 = vp.get_visible_rect().size
 	var mouse_pos: Vector2 = vp.get_mouse_position()
-	_panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
-	_panel.size = Vector2(TOOLTIP_WIDTH, 0.0)
-	_panel.reset_size()
+	var need_resize: bool = force_resize or _size_dirty
+	if not need_resize and mouse_pos.distance_squared_to(_last_mouse_pos) < 0.25:
+		return
+	_last_mouse_pos = mouse_pos
+	if need_resize:
+		_size_dirty = false
+		_panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
+		_panel.size = Vector2(TOOLTIP_WIDTH, 0.0)
+		_panel.reset_size()
+	var vp_size: Vector2 = vp.get_visible_rect().size
 	var psize: Vector2 = _panel.size
 	var target: Vector2 = mouse_pos + CURSOR_OFFSET
 	if target.x + psize.x + SCREEN_MARGIN > vp_size.x:
@@ -147,8 +157,9 @@ static func show_rich(
 	_instance._sep_bottom.visible = has_footer
 
 	_instance._panel.visible = true
-	_instance._reposition_to_mouse()
-	_instance.call_deferred(&"_reposition_to_mouse")
+	_instance._size_dirty = true
+	_instance._reposition_to_mouse(true)
+	_instance.call_deferred(&"_reposition_to_mouse", true)
 
 
 static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:

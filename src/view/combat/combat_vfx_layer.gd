@@ -37,27 +37,105 @@ class DustParticle extends RefCounted:
 	var duration: float = 0.24
 
 
+const MAX_VFX_ITEMS: int = 48
+const MAX_SPARKS: int = 96
+const MAX_DUSTS: int = 64
+const FLOATING_TEXT_POOL_SIZE: int = 24
+
+
+class FloatingTextSlot extends RefCounted:
+	var label: Label = null
+	var active: bool = false
+	var start_pos: Vector2 = Vector2.ZERO
+	var rise_px: float = 26.0
+	var elapsed: float = 0.0
+	var duration: float = 0.72
+	var start_scale: float = 1.0
+	var pop_scale: float = 1.0
+	var base_color: Color = Color.WHITE
+
+
 var show_aim_reticle: bool = false
 var aim_reticle_pos: Vector2 = Vector2.ZERO
 var aim_reticle_color: Color = Color(0.55, 0.88, 1.0, 0.72)
 
 var _vfx_items: Array[VfxItem] = []
+var _vfx_pool: Array[VfxItem] = []
 var _sparks: Array[SparkParticle] = []
+var _spark_pool: Array[SparkParticle] = []
 var _dusts: Array[DustParticle] = []
+var _dust_pool: Array[DustParticle] = []
+var _text_pool: Array[FloatingTextSlot] = []
+var _active_text_count: int = 0
+var _bot_lightweight: bool = false
 var _disabled: bool = false
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name() == "headless":
 		_disabled = true
 		visible = false
 		set_process(false)
 		return
 	z_index = 20
+	light_mask = 0
 	material = LightTextureCache.get_unshaded_material()
+	_init_floating_text_pool()
 
 
-## Spawns crisp 2x2 / 3x3 pixel-square movement dust puffs (client-only, suppressed for Ghosts).
+func set_bot_lightweight_mode(enabled: bool) -> void:
+	_bot_lightweight = enabled
+
+
+func _init_floating_text_pool() -> void:
+	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
+	for i: int in range(FLOATING_TEXT_POOL_SIZE):
+		var lbl: Label = Label.new()
+		lbl.visible = false
+		lbl.light_mask = 0
+		lbl.material = unshaded
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbl.custom_minimum_size = Vector2(110.0, 24.0)
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.pivot_offset = Vector2(55.0, 12.0)
+		lbl.add_theme_color_override(&"font_outline_color", Color(0.05, 0.06, 0.09, 0.88))
+		add_child(lbl)
+		var slot: FloatingTextSlot = FloatingTextSlot.new()
+		slot.label = lbl
+		_text_pool.append(slot)
+
+
+func _alloc_vfx() -> VfxItem:
+	if not _vfx_pool.is_empty():
+		var item: VfxItem = _vfx_pool.pop_back() as VfxItem
+		item.elapsed = 0.0
+		item.pos_end = Vector2.ZERO
+		item.param_a = 0.0
+		item.param_b = 0.0
+		item.dir_x = 1.0
+		item.is_heavy = false
+		return item
+	return VfxItem.new()
+
+
+func _alloc_spark() -> SparkParticle:
+	if not _spark_pool.is_empty():
+		var sp: SparkParticle = _spark_pool.pop_back() as SparkParticle
+		sp.elapsed = 0.0
+		return sp
+	return SparkParticle.new()
+
+
+func _alloc_dust() -> DustParticle:
+	if not _dust_pool.is_empty():
+		var d: DustParticle = _dust_pool.pop_back() as DustParticle
+		d.elapsed = 0.0
+		return d
+	return DustParticle.new()
+
+
+## Spawns crisp 2x2 / 3x3 pixel-square movement dust puffs (client-only, suppressed on --bot and Ghosts).
 func spawn_dust_burst(
 	feet_pos: Vector2,
 	count: int,
@@ -65,10 +143,14 @@ func spawn_dust_burst(
 	lift_vy: float = 42.0,
 	tint: Color = Color(0.76, 0.78, 0.85, 0.82)
 ) -> void:
-	if _disabled or count <= 0:
+	if _disabled or _bot_lightweight or count <= 0:
 		return
-	for i: int in range(count):
-		var d: DustParticle = DustParticle.new()
+	var room: int = MAX_DUSTS - _dusts.size()
+	if room <= 0:
+		return
+	var spawn_n: int = mini(count, room)
+	for i: int in range(spawn_n):
+		var d: DustParticle = _alloc_dust()
 		d.pos = feet_pos + Vector2(randf_range(-8.0, 8.0), randf_range(-3.0, 0.0))
 		d.vel = Vector2(randf_range(-spread_vx, spread_vx), randf_range(-lift_vy, -10.0))
 		d.color = tint
@@ -81,6 +163,11 @@ func spawn_dust_burst(
 func set_aim_reticle(active: bool, world_pos: Vector2, color: Color = Color(0.55, 0.88, 1.0, 0.72)) -> void:
 	if _disabled:
 		return
+	var active_changed: bool = (show_aim_reticle != active)
+	var pos_changed: bool = active and aim_reticle_pos.distance_squared_to(world_pos) > 0.25
+	var col_changed: bool = active and aim_reticle_color != color
+	if not active_changed and not pos_changed and not col_changed:
+		return
 	show_aim_reticle = active
 	aim_reticle_pos = world_pos
 	aim_reticle_color = color
@@ -88,8 +175,9 @@ func set_aim_reticle(active: bool, world_pos: Vector2, color: Color = Color(0.55
 
 
 func push_events(events: Array) -> void:
-	if _disabled:
+	if _disabled or events.is_empty():
 		return
+	var drew_canvas_vfx: bool = false
 	for ev_val: Variant in events:
 		var ev: Array = ev_val as Array
 		if ev.size() < 6:
@@ -105,67 +193,84 @@ func push_events(events: Array) -> void:
 			var dir_x: float = float(ev[4])
 			var heavy: bool = int(ev[5]) != 0
 			_spawn_sparks(world_pos, color, dir_x, 12 if heavy else 6, heavy)
+			drew_canvas_vfx = true
 		elif kind == "shield_block_hit":
 			var dir_x: float = float(ev[4])
 			var heavy: bool = int(ev[5]) != 0
 			_spawn_sparks(world_pos, Color(0.55, 0.96, 1.0, 1.0), dir_x, 14 if heavy else 7, heavy)
-			var ring: VfxItem = VfxItem.new()
-			ring.kind = "aoe_ring"
-			ring.pos = world_pos
-			ring.color = Color(0.45, 0.95, 1.0, 1.0)
-			ring.param_a = 38.0 if heavy else 22.0
-			ring.duration = 0.24 if heavy else 0.16
-			_vfx_items.append(ring)
+			if _vfx_items.size() < MAX_VFX_ITEMS:
+				var ring: VfxItem = _alloc_vfx()
+				ring.kind = "aoe_ring"
+				ring.pos = world_pos
+				ring.color = Color(0.45, 0.95, 1.0, 1.0)
+				ring.param_a = 38.0 if heavy else 22.0
+				ring.duration = 0.24 if heavy else 0.16
+				_vfx_items.append(ring)
+			drew_canvas_vfx = true
 		elif kind == "afterimage":
-			var ghost: VfxItem = VfxItem.new()
-			ghost.kind = "afterimage"
-			ghost.pos = world_pos
-			ghost.color = color
-			ghost.dir_x = float(ev[4])
-			ghost.duration = maxf(0.12, float(ev[5]))
-			ghost.is_heavy = ev.size() >= 7 and int(ev[6]) != 0 # crouched flag
-			_vfx_items.append(ghost)
+			if _vfx_items.size() < MAX_VFX_ITEMS:
+				var ghost: VfxItem = _alloc_vfx()
+				ghost.kind = "afterimage"
+				ghost.pos = world_pos
+				ghost.color = color
+				ghost.dir_x = float(ev[4])
+				ghost.duration = maxf(0.12, float(ev[5]))
+				ghost.is_heavy = ev.size() >= 7 and int(ev[6]) != 0 # crouched flag
+				_vfx_items.append(ghost)
+				drew_canvas_vfx = true
 		elif kind == "tether":
-			var beam: VfxItem = VfxItem.new()
-			beam.kind = "tether"
-			beam.pos = world_pos
-			beam.pos_end = Vector2(float(ev[4]), float(ev[5]))
-			beam.color = color
-			beam.duration = 0.26
-			_vfx_items.append(beam)
+			if _vfx_items.size() < MAX_VFX_ITEMS:
+				var beam: VfxItem = _alloc_vfx()
+				beam.kind = "tether"
+				beam.pos = world_pos
+				beam.pos_end = Vector2(float(ev[4]), float(ev[5]))
+				beam.color = color
+				beam.duration = 0.26
+				_vfx_items.append(beam)
+				drew_canvas_vfx = true
 		elif kind == "dot_tick":
 			var is_heal_tick: bool = float(ev[5]) > 0.5
-			for i: int in range(4):
-				var sp: SparkParticle = SparkParticle.new()
+			var room: int = mini(4, MAX_SPARKS - _sparks.size())
+			for i: int in range(room):
+				var sp: SparkParticle = _alloc_spark()
 				sp.pos = world_pos + Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0))
 				sp.vel = Vector2(randf_range(-32.0, 32.0), randf_range(-95.0, -45.0) if is_heal_tick else randf_range(-55.0, -15.0))
 				sp.color = color.lerp(Color.WHITE, 0.25)
 				sp.size = 2.4
 				sp.duration = randf_range(0.18, 0.28)
 				_sparks.append(sp)
+			if room > 0:
+				drew_canvas_vfx = true
 		elif kind == "sfx" or kind == "tremor_hit":
 			continue
 		else:
-			var item: VfxItem = VfxItem.new()
-			item.kind = kind
-			item.pos = world_pos
-			item.color = color
-			item.param_a = float(ev[4])
-			item.param_b = float(ev[5])
-			if kind == "melee_arc":
-				item.dir_x = float(ev[6]) if ev.size() >= 7 else 1.0
-				item.is_heavy = ev.size() >= 8 and int(ev[7]) != 0
-				item.duration = 0.22 if item.is_heavy else 0.17
-			else:
-				item.duration = maxf(0.18, item.param_b)
-			_vfx_items.append(item)
-	queue_redraw()
+			if _vfx_items.size() < MAX_VFX_ITEMS:
+				var item: VfxItem = _alloc_vfx()
+				item.kind = kind
+				item.pos = world_pos
+				item.color = color
+				item.param_a = float(ev[4])
+				item.param_b = float(ev[5])
+				if kind == "melee_arc":
+					item.dir_x = float(ev[6]) if ev.size() >= 7 else 1.0
+					item.is_heavy = ev.size() >= 8 and int(ev[7]) != 0
+					item.duration = 0.22 if item.is_heavy else 0.17
+				else:
+					item.duration = maxf(0.18, item.param_b)
+				_vfx_items.append(item)
+				drew_canvas_vfx = true
+	if drew_canvas_vfx:
+		queue_redraw()
 
 
 func _spawn_sparks(origin: Vector2, color: Color, dir_x: float, count: int, is_heavy: bool) -> void:
+	var room: int = MAX_SPARKS - _sparks.size()
+	if room <= 0:
+		return
+	var spawn_n: int = mini(count, room)
 	var base_angle: float = 0.0 if dir_x >= 0.0 else PI
-	for i: int in range(count):
-		var sp: SparkParticle = SparkParticle.new()
+	for i: int in range(spawn_n):
+		var sp: SparkParticle = _alloc_spark()
 		sp.pos = origin + Vector2(randf_range(-4.0, 4.0), randf_range(-6.0, 6.0))
 		var spread: float = randf_range(-1.15, 1.15)
 		var spd: float = randf_range(110.0, 260.0) if is_heavy else randf_range(75.0, 170.0)
@@ -177,14 +282,20 @@ func _spawn_sparks(origin: Vector2, color: Color, dir_x: float, count: int, is_h
 
 
 func _spawn_floating_text(text: String, world_pos: Vector2, color: Color, style: int) -> void:
-	var lbl: Label = Label.new()
-	lbl.text = text
-	lbl.modulate = color
-	lbl.material = LightTextureCache.get_unshaded_material()
-	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl.custom_minimum_size = Vector2(110.0, 24.0)
-	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.pivot_offset = Vector2(55.0, 12.0)
+	if _text_pool.is_empty():
+		return
+	var chosen: FloatingTextSlot = null
+	var oldest: FloatingTextSlot = _text_pool[0]
+	for slot: FloatingTextSlot in _text_pool:
+		if not slot.active:
+			chosen = slot
+			break
+		if slot.elapsed > oldest.elapsed:
+			oldest = slot
+	if chosen == null:
+		chosen = oldest
+	else:
+		_active_text_count += 1
 
 	var font_sz: int = 13
 	var rise_px: float = 26.0
@@ -222,57 +333,102 @@ func _spawn_floating_text(text: String, world_pos: Vector2, color: Color, style:
 			rise_px = 26.0
 			life_sec = 0.72
 
+	chosen.active = true
+	chosen.elapsed = 0.0
+	chosen.duration = life_sec
+	chosen.rise_px = rise_px
+	chosen.start_scale = start_scale
+	chosen.pop_scale = pop_scale
+	chosen.base_color = color
+	chosen.start_pos = world_pos + Vector2(-55.0 + randf_range(-8.0, 8.0), -12.0)
+
+	var lbl: Label = chosen.label
+	lbl.text = text
 	lbl.add_theme_font_size_override(&"font_size", font_sz)
 	lbl.add_theme_constant_override(&"outline_size", 3 if style == CombatZoneRuntime.TEXT_STYLE_HEAVY else 2)
-	lbl.add_theme_color_override(&"font_outline_color", Color(0.05, 0.06, 0.09, 0.88))
-	lbl.position = world_pos + Vector2(-55.0 + randf_range(-8.0, 8.0), -12.0)
+	lbl.position = chosen.start_pos
 	lbl.scale = Vector2(start_scale, start_scale)
-	add_child(lbl)
-
-	var tw: Tween = create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(lbl, "position:y", lbl.position.y - rise_px, life_sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(lbl, "modulate:a", 0.0, life_sec * 0.7).set_delay(life_sec * 0.3)
-	if pop_scale > 1.01:
-		var scale_tw: Tween = create_tween()
-		scale_tw.tween_property(lbl, "scale", Vector2(pop_scale, pop_scale), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		scale_tw.tween_property(lbl, "scale", Vector2.ONE, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	tw.chain().tween_callback(lbl.queue_free)
+	lbl.modulate = color
+	lbl.visible = true
 
 
 func _process(delta: float) -> void:
+	if _active_text_count > 0:
+		for slot: FloatingTextSlot in _text_pool:
+			if not slot.active:
+				continue
+			slot.elapsed += delta
+			if slot.elapsed >= slot.duration:
+				slot.active = false
+				slot.label.visible = false
+				_active_text_count = maxi(0, _active_text_count - 1)
+				continue
+			var t: float = clampf(slot.elapsed / slot.duration, 0.0, 1.0)
+			# Quad ease-out rise
+			var ease_y: float = 1.0 - (1.0 - t) * (1.0 - t)
+			slot.label.position.y = slot.start_pos.y - slot.rise_px * ease_y
+			# Delayed alpha fade over final 70%
+			if t > 0.3:
+				var fade_t: float = (t - 0.3) / 0.7
+				slot.label.modulate = Color(slot.base_color.r, slot.base_color.g, slot.base_color.b, slot.base_color.a * (1.0 - fade_t))
+			# Pop-in scale curve over first 0.24s
+			if slot.pop_scale > 1.01:
+				var sc: float = 1.0
+				if slot.elapsed < 0.10:
+					sc = lerpf(slot.start_scale, slot.pop_scale, slot.elapsed / 0.10)
+				elif slot.elapsed < 0.24:
+					sc = lerpf(slot.pop_scale, 1.0, (slot.elapsed - 0.10) / 0.14)
+				slot.label.scale = Vector2(sc, sc)
+
 	if _vfx_items.is_empty() and _sparks.is_empty() and _dusts.is_empty():
 		return
 
-	if not _vfx_items.is_empty():
-		var kept: Array[VfxItem] = []
-		for item: VfxItem in _vfx_items:
-			item.elapsed += delta
-			if item.elapsed < item.duration:
-				kept.append(item)
-		_vfx_items = kept
+	# In-place swap-remove (zero per-frame Array allocations).
+	var i: int = _vfx_items.size() - 1
+	while i >= 0:
+		var item: VfxItem = _vfx_items[i]
+		item.elapsed += delta
+		if item.elapsed >= item.duration:
+			var last_idx: int = _vfx_items.size() - 1
+			_vfx_items[i] = _vfx_items[last_idx]
+			_vfx_items.pop_back()
+			if _vfx_pool.size() < MAX_VFX_ITEMS:
+				_vfx_pool.append(item)
+		i -= 1
 
-	if not _sparks.is_empty():
-		var kept_sparks: Array[SparkParticle] = []
-		for sp: SparkParticle in _sparks:
-			sp.elapsed += delta
-			if sp.elapsed < sp.duration:
-				sp.pos += sp.vel * delta
-				sp.vel.y += 420.0 * delta
-				sp.vel.x *= maxf(0.0, 1.0 - 4.5 * delta)
-				kept_sparks.append(sp)
-		_sparks = kept_sparks
+	var si: int = _sparks.size() - 1
+	var drag_sp: float = maxf(0.0, 1.0 - 4.5 * delta)
+	while si >= 0:
+		var sp: SparkParticle = _sparks[si]
+		sp.elapsed += delta
+		if sp.elapsed >= sp.duration:
+			var last_si: int = _sparks.size() - 1
+			_sparks[si] = _sparks[last_si]
+			_sparks.pop_back()
+			if _spark_pool.size() < MAX_SPARKS:
+				_spark_pool.append(sp)
+		else:
+			sp.pos += sp.vel * delta
+			sp.vel.y += 420.0 * delta
+			sp.vel.x *= drag_sp
+		si -= 1
 
-	if not _dusts.is_empty():
-		var kept_dust: Array[DustParticle] = []
-		for d: DustParticle in _dusts:
-			d.elapsed += delta
-			if d.elapsed < d.duration:
-				d.pos += d.vel * delta
-				d.vel.x *= maxf(0.0, 1.0 - 6.0 * delta)
-				d.vel.y = move_toward(d.vel.y, 12.0, 110.0 * delta)
-				kept_dust.append(d)
-		_dusts = kept_dust
+	var di: int = _dusts.size() - 1
+	var drag_d: float = maxf(0.0, 1.0 - 6.0 * delta)
+	while di >= 0:
+		var d: DustParticle = _dusts[di]
+		d.elapsed += delta
+		if d.elapsed >= d.duration:
+			var last_di: int = _dusts.size() - 1
+			_dusts[di] = _dusts[last_di]
+			_dusts.pop_back()
+			if _dust_pool.size() < MAX_DUSTS:
+				_dust_pool.append(d)
+		else:
+			d.pos += d.vel * delta
+			d.vel.x *= drag_d
+			d.vel.y = move_toward(d.vel.y, 12.0, 110.0 * delta)
+		di -= 1
 
 	queue_redraw()
 

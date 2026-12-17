@@ -1,10 +1,9 @@
 class_name PlayerVisuals
 extends Node2D
-## Sprite-ready client-only player visuals (Slice 0.6b).
-## Body, facing marker, shield bar, and all 6 modular equipment slots sit under a single
-## foot-anchored VisualPivot Node2D (0, 0) so squash/stretch/lean/lunge transfer 1-for-1
-## onto future LibreSprite pixel-art sprites without floating, floor clipping, or distorting
-## overhead indicators (DodgeCooldownPip, LedgeIndicator, NameLabel).
+## Sprite-ready client-only player visuals (Slice 0.7 Modular Pixel-Art Rig).
+## LayeredCharacterRig + ShieldBar + SpiritBarrierOverlay sit under foot-anchored VisualPivot (0, 0)
+## so squash/stretch/lean/lunge transfer 1-for-1 onto pixel-art layers without floating, floor clipping,
+## or distorting overhead indicators (DodgeCooldownPip, LedgeIndicator, NameLabel, [F] Interact, SpeechBubble).
 
 class ClassCueOverlay extends Node2D:
 	var is_ghost: bool = false
@@ -45,37 +44,25 @@ class ClassCueOverlay extends Node2D:
 			draw_arc(center, 22.0 + 2.0 * sp, 0.0, TAU, 24, Color(0.66, 0.54, 1.0, 0.38 + 0.25 * sp), 1.6)
 
 
-const STANDING_SIZE: Vector2 = Vector2(24.0, 48.0)
-const CROUCHING_SIZE: Vector2 = Vector2(24.0, 28.0)
-
-const COLOR_IDLE: Color = Color(0.82, 0.84, 0.88, 1.0)
-const COLOR_WALK: Color = Color(0.55, 0.78, 0.96, 1.0)
-const COLOR_RUN: Color = Color(0.24, 0.90, 0.62, 1.0)
-const COLOR_JUMP: Color = Color(0.95, 0.84, 0.36, 1.0)
-const COLOR_FALL: Color = Color(0.92, 0.64, 0.28, 1.0)
-const COLOR_CROUCH: Color = Color(0.62, 0.56, 0.86, 1.0)
-const COLOR_CLIMB: Color = Color(0.86, 0.62, 0.40, 1.0)
-const COLOR_MANTLE: Color = Color(0.32, 0.95, 0.92, 1.0)
-const COLOR_DODGE: Color = Color(0.96, 0.42, 0.48, 1.0)
-
 const GHOST_MODULATE: Color = Color(0.62, 0.94, 1.0, 0.48)
 const STEALTH_ALLY_MODULATE: Color = Color(0.58, 0.50, 0.94, 0.38)
 const STEALTH_OTHER_MODULATE: Color = Color(0.42, 0.38, 0.65, 0.08)
 const RECONCILE_DECAY_SPEED: float = 18.0
-const SLOT_ORDER: Array[String] = ["boots", "legs", "chest", "helm", "offhand", "weapon"]
+const SPEECH_BUBBLE_DURATION_SEC: float = 4.5
+const SPEECH_BUBBLE_FADE_SEC: float = 0.65
 
-# Tunable VisualPivot kinesthetics constants (subtle & crisp for future LibreSprite pixel art)
-const JUMP_STRETCH_SCALE: Vector2 = Vector2(0.88, 1.14)
+# Tunable VisualPivot kinesthetics constants (subtle & crisp for pixel art)
+const JUMP_STRETCH_SCALE: Vector2 = Vector2(0.90, 1.12)
 const JUMP_STRETCH_SEC: float = 0.08
 const LAND_SQUASH_SEC: float = 0.10
-const AUTO_RUN_LEAN_DEG: float = 4.5
+const AUTO_RUN_LEAN_DEG: float = 4.0
 const MANTLE_TUCK_SCALE: Vector2 = Vector2(0.93, 0.87)
+const CROUCH_SQUASH_SCALE: Vector2 = Vector2(1.06, 0.72)
 const PIVOT_SCALE_RETURN_SPEED: float = 18.0
 const PIVOT_ROT_RETURN_SPEED: float = 16.0
 
 @onready var _visual_pivot: Node2D = $VisualPivot
-@onready var _body_rect: ColorRect = $VisualPivot/BodyRect
-@onready var _facing_marker: Polygon2D = $VisualPivot/FacingMarker
+@onready var _rig: LayeredCharacterRig = get_node_or_null("VisualPivot/LayeredCharacterRig") as LayeredCharacterRig
 @onready var _shield_bar: ColorRect = get_node_or_null("VisualPivot/ShieldBar") as ColorRect
 @onready var _ledge_indicator: ColorRect = $LedgeIndicator
 @onready var _dodge_cd_pip: ColorRect = $DodgeCooldownPip
@@ -89,11 +76,12 @@ var _is_crouched: bool = false
 var _is_ghost: bool = false
 var _is_stealthed: bool = false
 var _stealth_ally_visible: bool = true
+var _is_channeling_pose: bool = false
+var _climb_moving: bool = false
 var _has_shield: bool = false
 var _is_chi_empowered: bool = false
 var _equipped_ids: Dictionary = {}
-## slot_key -> ColorRect
-var _equip_rects: Dictionary = {}
+
 var _barrier_outline: ColorRect = null
 var _chi_pip: ColorRect = null
 var _cue_overlay: ClassCueOverlay = null
@@ -102,8 +90,6 @@ var _lantern_base_energy: float = 0.0
 var _speech_panel: PanelContainer = null
 var _speech_label: Label = null
 var _speech_timer: float = 0.0
-const SPEECH_BUBBLE_DURATION_SEC: float = 4.5
-const SPEECH_BUBBLE_FADE_SEC: float = 0.65
 
 # Kinesthetics & combat juice timers
 var _hit_flash_timer: float = 0.0
@@ -117,11 +103,13 @@ var _block_flash_timer: float = 0.0
 var _squash_timer: float = 0.0
 var _squash_total: float = 0.08
 var _squash_target_scale: Vector2 = Vector2.ONE
-var _base_body_color: Color = COLOR_IDLE
-var _base_body_pos: Vector2 = Vector2(-12.0, -48.0)
 
 
 func _ready() -> void:
+	# Guardrail: PlayerVisuals animates local _reconcile_offset and VisualPivot in _process();
+	# disabling local physics interpolation preserves parent CharacterBody2D's smooth global interpolation
+	# without double-interpolating local squash/lean/lunge transforms.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name() == "headless":
 		visible = false
 		set_process(false)
@@ -130,15 +118,17 @@ func _ready() -> void:
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
 	if _ledge_indicator != null:
 		_ledge_indicator.visible = false
+		_ledge_indicator.light_mask = 0
 		_ledge_indicator.material = unshaded
 	if _dodge_cd_pip != null:
 		_dodge_cd_pip.visible = false
+		_dodge_cd_pip.light_mask = 0
 		_dodge_cd_pip.material = unshaded
 	if _shield_bar != null:
 		_shield_bar.visible = false
+		_shield_bar.light_mask = 0
 		_shield_bar.material = unshaded
 
-	_create_equip_slot_rects()
 	_create_buff_indicators()
 
 	var parent_node: Node = get_parent()
@@ -162,11 +152,21 @@ func enable_personal_lantern(cfg: FloorAtmosphereConfig, is_remote_peer: bool) -
 		_lantern.position = Vector2(0.0, -28.0)
 		_lantern.texture = LightTextureCache.get_radial_light()
 		_lantern.blend_mode = Light2D.BLEND_MODE_ADD
+		_lantern.range_item_cull_mask = 1
 		add_child(_lantern)
 	_lantern.color = cfg.player_lantern_color
 	_lantern.texture_scale = cfg.player_lantern_scale * (0.85 if is_remote_peer else 1.0)
 	_lantern_base_energy = cfg.remote_lantern_energy if is_remote_peer else cfg.local_lantern_energy
 	_sync_lantern_energy()
+
+
+func set_lantern_enabled(enabled: bool) -> void:
+	if _lantern != null:
+		_lantern.enabled = enabled
+
+
+func is_lantern_active() -> bool:
+	return _lantern != null and _lantern.enabled and _lantern.energy > 0.001
 
 
 func _sync_lantern_energy() -> void:
@@ -180,28 +180,16 @@ func _sync_lantern_energy() -> void:
 		_lantern.energy = _lantern_base_energy
 
 
-func _create_equip_slot_rects() -> void:
-	var container: Node2D = Node2D.new()
-	container.name = "EquipSlots"
-	_visual_pivot.add_child(container)
-	for slot_key: String in SLOT_ORDER:
-		var rect: ColorRect = ColorRect.new()
-		rect.name = "Slot_%s" % slot_key
-		rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rect.visible = false
-		container.add_child(rect)
-		_equip_rects[slot_key] = rect
-
-
 func _create_buff_indicators() -> void:
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
 
 	_barrier_outline = ColorRect.new()
 	_barrier_outline.name = "SpiritBarrierOverlay"
 	_barrier_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_barrier_outline.size = Vector2(30.0, 54.0)
-	_barrier_outline.position = Vector2(-15.0, -51.0)
-	_barrier_outline.color = Color(0.42, 0.94, 1.0, 0.30)
+	_barrier_outline.size = Vector2(28.0, 44.0)
+	_barrier_outline.position = Vector2(-14.0, -44.0)
+	_barrier_outline.color = Color(0.42, 0.94, 1.0, 0.24)
+	_barrier_outline.light_mask = 0
 	_barrier_outline.material = unshaded
 	_barrier_outline.visible = false
 	_visual_pivot.add_child(_barrier_outline)
@@ -212,6 +200,7 @@ func _create_buff_indicators() -> void:
 	_chi_pip.size = Vector2(8.0, 8.0)
 	_chi_pip.position = Vector2(-4.0, -62.0)
 	_chi_pip.color = Color(1.0, 0.88, 0.34, 0.95)
+	_chi_pip.light_mask = 0
 	_chi_pip.material = unshaded
 	_chi_pip.visible = false
 	add_child(_chi_pip)
@@ -219,17 +208,22 @@ func _create_buff_indicators() -> void:
 	_cue_overlay = ClassCueOverlay.new()
 	_cue_overlay.name = "ClassCueOverlay"
 	_cue_overlay.z_index = 4
+	_cue_overlay.light_mask = 0
 	_cue_overlay.material = unshaded
 	add_child(_cue_overlay)
 
 
 func set_shield_visual(active: bool) -> void:
+	if _has_shield == active and (_barrier_outline == null or _barrier_outline.visible == (active and not _is_ghost)):
+		return
 	_has_shield = active
 	if _barrier_outline != null and DisplayServer.get_name() != "headless":
 		_barrier_outline.visible = active and not _is_ghost
 
 
 func set_chi_visual(active: bool) -> void:
+	if _is_chi_empowered == active:
+		return
 	_is_chi_empowered = active
 	if _chi_pip != null and DisplayServer.get_name() != "headless":
 		_chi_pip.visible = active and not _is_ghost
@@ -239,15 +233,28 @@ func set_chi_visual(active: bool) -> void:
 
 
 func set_cast_progress(progress: float, is_casting_spell: bool) -> void:
-	if DisplayServer.get_name() == "headless" or _cue_overlay == null:
+	if DisplayServer.get_name() == "headless":
 		return
 	var clamped: float = clampf(progress, 0.0, 1.0)
-	var active: bool = is_casting_spell and clamped > 0.001
-	var changed: bool = (_cue_overlay.is_casting_spell != active) or (absf(_cue_overlay.cast_progress - clamped) > 0.005)
-	_cue_overlay.cast_progress = clamped
-	_cue_overlay.is_casting_spell = active
-	if changed:
-		_cue_overlay.queue_redraw()
+	var next_chan: bool = clamped > 0.001 and not _is_ghost
+	var chan_changed: bool = (_is_channeling_pose != next_chan)
+	_is_channeling_pose = next_chan
+	if _cue_overlay != null:
+		var active: bool = is_casting_spell and clamped > 0.001
+		var changed: bool = (_cue_overlay.is_casting_spell != active) or (absf(_cue_overlay.cast_progress - clamped) > 0.005)
+		_cue_overlay.cast_progress = clamped
+		_cue_overlay.is_casting_spell = active
+		if changed:
+			_cue_overlay.queue_redraw()
+	if chan_changed:
+		_push_rig_state()
+
+
+func set_climb_moving(moving: bool) -> void:
+	if _climb_moving == moving:
+		return
+	_climb_moving = moving
+	_push_rig_state()
 
 
 func trigger_jump_stretch() -> void:
@@ -262,8 +269,8 @@ func trigger_land_squash(impact_speed_y: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var intensity: float = clampf((impact_speed_y - 120.0) / 520.0, 0.0, 1.0)
-	var sx: float = lerpf(1.08, 1.20, intensity)
-	var sy: float = lerpf(0.92, 0.82, intensity)
+	var sx: float = lerpf(1.07, 1.18, intensity)
+	var sy: float = lerpf(0.93, 0.84, intensity)
 	_squash_target_scale = Vector2(sx, sy)
 	_squash_total = LAND_SQUASH_SEC
 	_squash_timer = LAND_SQUASH_SEC
@@ -276,8 +283,8 @@ func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
 	_hit_dir_x = 1.0 if dir_x >= 0.0 else -1.0
 	if is_heavy:
 		_hitstop_timer = 0.045
-	if _body_rect != null:
-		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
+	if _rig != null:
+		_rig.set_hit_flash(true)
 
 
 func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
@@ -287,6 +294,15 @@ func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
 	_lunge_duration = 0.16 if is_heavy else 0.12
 	_lunge_timer = _lunge_duration
 	_lunge_strength = 1.45 if is_heavy else 1.0
+	if _rig != null:
+		_rig.trigger_attack_anim()
+
+
+func trigger_attack_anim() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _rig != null:
+		_rig.trigger_attack_anim()
 
 
 func trigger_block_flash(is_heavy: bool) -> void:
@@ -310,6 +326,7 @@ func show_speech_bubble(text: String) -> void:
 		_speech_panel.name = "SpeechBubble"
 		_speech_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_speech_panel.z_index = 20
+		_speech_panel.light_mask = 0
 		_speech_panel.material = LightTextureCache.get_unshaded_material()
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
 		sb.bg_color = Color(0.08, 0.10, 0.14, 0.90)
@@ -320,16 +337,17 @@ func show_speech_bubble(text: String) -> void:
 		sb.content_margin_right = 7.0
 		sb.content_margin_top = 4.0
 		sb.content_margin_bottom = 4.0
-		_speech_panel.add_theme_stylebox_override("panel", sb)
+		_speech_panel.add_theme_stylebox_override(&"panel", sb)
 
 		_speech_label = Label.new()
 		_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_speech_label.light_mask = 0
 		_speech_label.material = LightTextureCache.get_unshaded_material()
 		_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_speech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_speech_label.custom_minimum_size = Vector2(36.0, 0.0)
-		_speech_label.add_theme_font_size_override("font_size", 11)
-		_speech_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
+		_speech_label.add_theme_font_size_override(&"font_size", 11)
+		_speech_label.add_theme_color_override(&"font_color", Color(0.96, 0.98, 1.0, 1.0))
 		_speech_panel.add_child(_speech_label)
 		add_child(_speech_panel)
 
@@ -347,6 +365,12 @@ func show_speech_bubble(text: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if _controller != null:
+		var climb_now: bool = _current_move_state == PlayerController.MoveState.CLIMB and absf(_controller.velocity.y) > 10.0
+		if climb_now != _climb_moving:
+			_climb_moving = climb_now
+			_push_rig_state()
+
 	if _speech_timer > 0.0 and _speech_panel != null:
 		_speech_timer = maxf(0.0, _speech_timer - delta)
 		if _speech_timer <= 0.0:
@@ -355,9 +379,10 @@ func _process(delta: float) -> void:
 			_speech_panel.modulate.a = clampf(_speech_timer / SPEECH_BUBBLE_FADE_SEC, 0.0, 1.0)
 		else:
 			_speech_panel.modulate.a = 1.0
-		_speech_panel.position = Vector2(-_speech_panel.size.x * 0.5, -78.0 - _speech_panel.size.y)
+
 	if _reconcile_offset.length_squared() > 0.01:
-		_reconcile_offset = _reconcile_offset.lerp(Vector2.ZERO, minf(1.0, RECONCILE_DECAY_SPEED * delta))
+		var rec_t: float = 1.0 - exp(-RECONCILE_DECAY_SPEED * delta)
+		_reconcile_offset = _reconcile_offset.lerp(Vector2.ZERO, rec_t)
 		if _reconcile_offset.length_squared() <= 0.04:
 			_reconcile_offset = Vector2.ZERO
 		position = _reconcile_offset
@@ -368,8 +393,8 @@ func _process(delta: float) -> void:
 
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
-		if _body_rect != null:
-			_body_rect.color = Color(1.0, 1.0, 1.0, 1.0) if _hit_flash_timer > 0.0 else _base_body_color
+		if _rig != null and _hit_flash_timer <= 0.0:
+			_rig.set_hit_flash(false)
 
 	if _block_flash_timer > 0.0:
 		_block_flash_timer = maxf(0.0, _block_flash_timer - delta)
@@ -379,20 +404,24 @@ func _process(delta: float) -> void:
 			_shield_bar.scale = Vector2.ONE.lerp(Vector2(1.45, 1.18), t_blk)
 
 	if _visual_pivot != null:
-		# 1. Compute target scale (jump stretch, land squash, mantle tuck, or exact Vector2.ONE at rest).
+		# 1. Target scale: crouch squash, mantle tuck, jump stretch / land squash, or exact Vector2.ONE at rest.
 		var desired_scale: Vector2 = Vector2.ONE
-		if _current_move_state == PlayerController.MoveState.MANTLE:
+		if _current_move_state == PlayerController.MoveState.CROUCH:
+			desired_scale = CROUCH_SQUASH_SCALE
+		elif _current_move_state == PlayerController.MoveState.MANTLE:
 			desired_scale = MANTLE_TUCK_SCALE
 		elif _squash_timer > 0.0:
 			_squash_timer = maxf(0.0, _squash_timer - delta)
 			var u_sq: float = clampf(_squash_timer / maxf(0.01, _squash_total), 0.0, 1.0)
 			desired_scale = Vector2.ONE.lerp(_squash_target_scale, sin(u_sq * PI))
 
-		_visual_pivot.scale = _visual_pivot.scale.lerp(desired_scale, minf(1.0, PIVOT_SCALE_RETURN_SPEED * delta))
-		if desired_scale == Vector2.ONE and _visual_pivot.scale.distance_squared_to(Vector2.ONE) < 0.0002:
-			_visual_pivot.scale = Vector2.ONE
+		if _visual_pivot.scale != desired_scale:
+			var scale_t: float = 1.0 - exp(-PIVOT_SCALE_RETURN_SPEED * delta)
+			_visual_pivot.scale = _visual_pivot.scale.lerp(desired_scale, scale_t)
+			if desired_scale == Vector2.ONE and _visual_pivot.scale.distance_squared_to(Vector2.ONE) < 0.0002:
+				_visual_pivot.scale = Vector2.ONE
 
-		# 2. Compute target offset & rotation (Auto-Run lean, Mantle tuck, Melee lunge, Hitstop jitter, exact 0.0 at rest).
+		# 2. Target offset & rotation: Auto-Run lean, Mantle tuck, Melee lunge, Hitstop jitter, exact 0.0 at rest.
 		var pivot_offset: Vector2 = Vector2.ZERO
 		var desired_rot: float = 0.0
 		if _current_move_state == PlayerController.MoveState.RUN:
@@ -408,13 +437,16 @@ func _process(delta: float) -> void:
 			_lunge_timer = maxf(0.0, _lunge_timer - delta)
 			var u: float = clampf(_lunge_timer / maxf(0.01, _lunge_duration), 0.0, 1.0)
 			var punch: float = sin(u * PI)
-			pivot_offset.x += float(_lunge_dir) * 5.5 * _lunge_strength * punch
-			desired_rot += deg_to_rad(float(_lunge_dir) * 6.5 * _lunge_strength * punch)
+			pivot_offset.x += float(_lunge_dir) * 5.0 * _lunge_strength * punch
+			desired_rot += deg_to_rad(float(_lunge_dir) * 6.0 * _lunge_strength * punch)
 
-		_visual_pivot.position = pivot_offset
-		_visual_pivot.rotation = lerpf(_visual_pivot.rotation, desired_rot, minf(1.0, PIVOT_ROT_RETURN_SPEED * delta))
-		if is_zero_approx(desired_rot) and absf(_visual_pivot.rotation) < 0.002:
-			_visual_pivot.rotation = 0.0
+		if _visual_pivot.position != pivot_offset:
+			_visual_pivot.position = pivot_offset
+		if not is_equal_approx(_visual_pivot.rotation, desired_rot):
+			var rot_t: float = 1.0 - exp(-PIVOT_ROT_RETURN_SPEED * delta)
+			_visual_pivot.rotation = lerpf(_visual_pivot.rotation, desired_rot, rot_t)
+			if is_zero_approx(desired_rot) and absf(_visual_pivot.rotation) < 0.002:
+				_visual_pivot.rotation = 0.0
 
 
 func add_reconciliation_offset(offset: Vector2) -> void:
@@ -464,8 +496,11 @@ func set_stealth_visual(stealthed: bool, ally_visible: bool = true) -> void:
 func apply_equipped_visuals(equipped_ids: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	if _equipped_ids == equipped_ids:
+		return
 	_equipped_ids = equipped_ids.duplicate()
-	_refresh_equip_slot_visuals()
+	if _rig != null:
+		_rig.apply_equipped_items(_equipped_ids)
 
 
 func apply_external_state(
@@ -525,53 +560,45 @@ func _on_ledge_opportunity_changed(available: bool) -> void:
 
 func _apply_facing(direction: int) -> void:
 	_facing = 1 if direction >= 0 else -1
-	if _facing_marker != null:
-		_facing_marker.scale.x = float(_facing)
 	if _ledge_indicator != null:
 		_ledge_indicator.position.x = 12.0 if _facing > 0 else -18.0
 	if _shield_bar != null:
 		_shield_bar.position.x = 13.0 if _facing > 0 else -19.0
-	_refresh_equip_slot_visuals()
+	_push_rig_state()
 
 
 func _apply_state_visual(state: PlayerController.MoveState) -> void:
-	if _body_rect == null:
-		return
 	_current_move_state = state
 	_is_crouched = state == PlayerController.MoveState.CROUCH or state == PlayerController.MoveState.DODGE_ROLL
 	if _cue_overlay != null:
 		_cue_overlay.is_crouched = _is_crouched
-	var target_size: Vector2 = CROUCHING_SIZE if _is_crouched else STANDING_SIZE
-	_body_rect.size = target_size
-	_base_body_pos = Vector2(-target_size.x * 0.5, -target_size.y)
-	_body_rect.position = _base_body_pos
-
-	if _facing_marker != null:
-		_facing_marker.position = Vector2(0.0, -target_size.y + 10.0)
-
-	match state:
-		PlayerController.MoveState.IDLE:
-			_base_body_color = COLOR_IDLE
-		PlayerController.MoveState.WALK:
-			_base_body_color = COLOR_WALK
-		PlayerController.MoveState.RUN:
-			_base_body_color = COLOR_RUN
-		PlayerController.MoveState.JUMP:
-			_base_body_color = COLOR_JUMP
-		PlayerController.MoveState.FALL:
-			_base_body_color = COLOR_FALL
-		PlayerController.MoveState.CROUCH:
-			_base_body_color = COLOR_CROUCH
-		PlayerController.MoveState.CLIMB:
-			_base_body_color = COLOR_CLIMB
-		PlayerController.MoveState.MANTLE:
-			_base_body_color = COLOR_MANTLE
-		PlayerController.MoveState.DODGE_ROLL:
-			_base_body_color = COLOR_DODGE
-
-	_body_rect.color = Color(1.0, 1.0, 1.0, 1.0) if _hit_flash_timer > 0.0 else _base_body_color
+	_push_rig_state()
 	_apply_overall_modulate()
-	_refresh_equip_slot_visuals()
+
+
+func _push_rig_state() -> void:
+	if _rig == null or DisplayServer.get_name() == "headless":
+		return
+	var anim: StringName = &"idle"
+	if _current_move_state == PlayerController.MoveState.DODGE_ROLL:
+		anim = &"dodge"
+	elif _current_move_state == PlayerController.MoveState.CLIMB:
+		anim = &"climb"
+	elif _is_channeling_pose:
+		anim = &"cast"
+	else:
+		match _current_move_state:
+			PlayerController.MoveState.WALK:
+				anim = &"walk"
+			PlayerController.MoveState.RUN:
+				anim = &"run"
+			PlayerController.MoveState.JUMP, PlayerController.MoveState.MANTLE:
+				anim = &"jump"
+			PlayerController.MoveState.FALL:
+				anim = &"fall"
+			_:
+				anim = &"idle"
+	_rig.set_motion_state(anim, _facing, _climb_moving)
 
 
 func _apply_overall_modulate() -> void:
@@ -581,27 +608,3 @@ func _apply_overall_modulate() -> void:
 		modulate = STEALTH_ALLY_MODULATE if _stealth_ally_visible else STEALTH_OTHER_MODULATE
 	else:
 		modulate = _remote_tint
-
-
-func _refresh_equip_slot_visuals() -> void:
-	var crouch_shift_y: float = 14.0 if _is_crouched else 0.0
-	for slot_key: String in SLOT_ORDER:
-		var rect: ColorRect = _equip_rects.get(slot_key, null) as ColorRect
-		if rect == null:
-			continue
-		var item_id: String = str(_equipped_ids.get(slot_key, ""))
-		if item_id.is_empty():
-			rect.visible = false
-			continue
-		var cfg: ItemConfig = ItemRegistry.get_item(item_id)
-		if cfg == null:
-			rect.visible = false
-			continue
-		rect.visible = true
-		rect.color = cfg.visual_color
-		rect.size = cfg.visual_size
-		var center_offset: Vector2 = Vector2(cfg.visual_offset.x * float(_facing), cfg.visual_offset.y + crouch_shift_y)
-		if _is_crouched and slot_key == "chest":
-			rect.size.y = minf(cfg.visual_size.y, 12.0)
-			center_offset.y = -14.0
-		rect.position = center_offset - rect.size * 0.5

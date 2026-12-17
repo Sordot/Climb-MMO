@@ -29,9 +29,12 @@ var _interact_prompt: Label = null
 
 
 func _ready() -> void:
+	# Guardrail: RemotePlayerProxy drives manual snapshot interpolation in _process().
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if _visuals != null:
-		_visuals.set_remote_tint(Color(0.92, 0.94, 1.0, 0.92))
+		_visuals.set_remote_tint(Color.WHITE)
 	if _name_label != null and DisplayServer.get_name() != "headless":
+		_name_label.light_mask = 0
 		_name_label.material = LightTextureCache.get_unshaded_material()
 		UiThemeFactory.apply_hud_outline(_name_label, 2)
 	if DisplayServer.get_name() != "headless":
@@ -40,6 +43,7 @@ func _ready() -> void:
 		_interact_prompt.text = "[F] Interact"
 		_interact_prompt.position = Vector2(0.0, -90.0)
 		_interact_prompt.z_index = 18
+		_interact_prompt.light_mask = 0
 		_interact_prompt.visible = false
 		add_child(_interact_prompt)
 		UiThemeFactory.style_world_prompt(_interact_prompt, true)
@@ -47,13 +51,23 @@ func _ready() -> void:
 
 
 func set_interact_prompt_visible(shown: bool) -> void:
-	if _interact_prompt != null and DisplayServer.get_name() != "headless":
+	if _interact_prompt != null and DisplayServer.get_name() != "headless" and _interact_prompt.visible != shown:
 		_interact_prompt.visible = shown
 
 
-func enable_lantern(cfg: FloorAtmosphereConfig) -> void:
+func enable_lantern(cfg: FloorAtmosphereConfig, enabled: bool = true) -> void:
 	if _visuals != null:
 		_visuals.enable_personal_lantern(cfg, true)
+		_visuals.set_lantern_enabled(enabled)
+
+
+func set_lantern_enabled(enabled: bool) -> void:
+	if _visuals != null:
+		_visuals.set_lantern_enabled(enabled)
+
+
+func is_lantern_active() -> bool:
+	return _visuals != null and _visuals.is_lantern_active()
 
 
 func configure(remote_peer_id: int, initial_snap: PlayerSnapshot, in_same_party: bool) -> void:
@@ -66,6 +80,8 @@ func configure(remote_peer_id: int, initial_snap: PlayerSnapshot, in_same_party:
 
 
 func set_party_member(in_same_party: bool) -> void:
+	if _is_party_member == in_same_party:
+		return
 	_is_party_member = in_same_party
 	_refresh_label()
 
@@ -149,7 +165,13 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		_visuals.set_shield_visual(snap.shield_hp > 0.0)
 		_visuals.set_chi_visual(snap.chi_empowered)
 		_visuals.set_stealth_visual(snap.is_stealthed, _is_party_member)
+		_visuals.set_climb_moving(snap.state == int(PlayerController.MoveState.CLIMB) and absf(snap.velocity.y) > 10.0)
 		_visuals.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
+
+
+func trigger_attack_anim() -> void:
+	if _visuals != null:
+		_visuals.trigger_attack_anim()
 
 
 func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
@@ -202,7 +224,7 @@ func _process(delta: float) -> void:
 		global_position = s0.position.lerp(s1.position, alpha)
 	else:
 		var latest: PlayerSnapshot = _snapshots[0]["snap"] as PlayerSnapshot
-		global_position = global_position.lerp(latest.position, 0.35)
+		global_position = global_position.lerp(latest.position, 1.0 - exp(-20.0 * delta))
 
 
 func _refresh_label() -> void:

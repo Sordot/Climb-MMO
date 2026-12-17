@@ -19,6 +19,7 @@ max_durability = 100
 buy_price = 0
 sell_value = 28
 max_stack = 1
+equip_sheet_path = "res://assets/sprites/characters/sheets/chest_iron_cuirass.png"
 visual_color = Color(0.32, 0.64, 0.96, 1)
 visual_size = Vector2(26, 20)
 visual_offset = Vector2(0, -25)

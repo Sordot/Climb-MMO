@@ -127,6 +127,7 @@ func _ready() -> void:
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
 		_map_overlay.bind_session(_session)
+		_debug_overlay.bind_session(_session)
 		_chat_box.send_message_requested.connect(_session.request_send_chat)
 		_peer_context_menu.inspect_requested.connect(_session.request_inspect_peer)
 		_peer_context_menu.invite_party_requested.connect(_session.request_party_invite)

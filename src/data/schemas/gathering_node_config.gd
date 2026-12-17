@@ -14,3 +14,4 @@ extends Resource
 @export var yield_min: int = 1
 @export var yield_max: int = 2
 @export var node_color: Color = Color(0.32, 0.88, 0.54, 1.0)
+@export var sprite_sheet_path: String = ""

@@ -39,6 +39,10 @@ var _bound_max_x: float = 1600.0
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	process_callback = Camera2D.CAMERA2D_PROCESS_IDLE
+	# Run strictly before Parallax2D (priority 0) and FloorAtmosphereLayer (priority 100).
+	process_priority = -10
 	if DisplayServer.get_name() == "headless":
 		enabled = false
 		set_process(false)
@@ -124,8 +128,12 @@ func add_trauma(amount: float, push_dir: Vector2 = Vector2.ZERO) -> void:
 
 
 func _process(delta: float) -> void:
-	var next_zoom: float = lerpf(zoom.x, _target_zoom, minf(1.0, zoom_smoothing * delta))
-	zoom = Vector2(next_zoom, next_zoom)
+	var zoom_t: float = 1.0 - exp(-zoom_smoothing * delta)
+	var next_zoom: float = lerpf(zoom.x, _target_zoom, zoom_t)
+	if absf(next_zoom - _target_zoom) < 0.0005:
+		next_zoom = _target_zoom
+	if not is_equal_approx(zoom.x, next_zoom):
+		zoom = Vector2(next_zoom, next_zoom)
 
 	if _target != null:
 		var target_look: Vector2 = Vector2.ZERO
@@ -138,10 +146,12 @@ func _process(delta: float) -> void:
 			elif pc.current_state == PlayerController.MoveState.CROUCH:
 				target_look.y = crouch_look_down_px
 
-		_look_ahead_offset = _look_ahead_offset.lerp(target_look, minf(1.0, look_ahead_smoothing * delta))
-		var desired_pos: Vector2 = _clamp_to_floor_bounds(_target.global_position + follow_offset + _look_ahead_offset)
-		global_position = global_position.lerp(desired_pos, minf(1.0, follow_smoothing * delta))
-		global_position = _clamp_to_floor_bounds(global_position)
+		var look_t: float = 1.0 - exp(-look_ahead_smoothing * delta)
+		_look_ahead_offset = _look_ahead_offset.lerp(target_look, look_t)
+		var target_origin: Vector2 = (_target as PlayerController).get_interpolated_global_position() if _target is PlayerController else _target.global_position
+		var desired_pos: Vector2 = _clamp_to_floor_bounds(target_origin + follow_offset + _look_ahead_offset)
+		var follow_t: float = 1.0 - exp(-follow_smoothing * delta)
+		global_position = _clamp_to_floor_bounds(global_position.lerp(desired_pos, follow_t))
 
 	if _trauma > 0.001 or _directional_punch.length_squared() > 0.01:
 		_shake_phase += delta * 62.0
@@ -152,6 +162,7 @@ func _process(delta: float) -> void:
 		) * (shake_amt * 0.65)
 		offset = jitter + _directional_punch
 		_trauma = maxf(0.0, _trauma - trauma_decay_per_sec * delta)
-		_directional_punch = _directional_punch.lerp(Vector2.ZERO, minf(1.0, directional_recoil_decay * delta))
+		var recoil_t: float = 1.0 - exp(-directional_recoil_decay * delta)
+		_directional_punch = _directional_punch.lerp(Vector2.ZERO, recoil_t)
 	elif offset != Vector2.ZERO:
 		offset = Vector2.ZERO

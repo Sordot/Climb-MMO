@@ -10,16 +10,19 @@ var is_armed: bool = false
 var lifetime_remaining: float = 10.0
 var tint_color: Color = Color(0.95, 0.58, 0.24, 1.0)
 var _phase: float = 0.0
+var _redraw_accum: float = 0.0
 var _disabled: bool = false
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name() == "headless":
 		_disabled = true
 		visible = false
 		set_process(false)
 		return
 	z_index = 8
+	light_mask = 0
 	material = LightTextureCache.get_unshaded_material()
 
 
@@ -43,7 +46,10 @@ func _process(delta: float) -> void:
 	if _disabled:
 		return
 	_phase += delta * 4.5
-	queue_redraw()
+	_redraw_accum += delta
+	if _redraw_accum >= 0.05:
+		_redraw_accum = 0.0
+		queue_redraw()
 
 
 func _draw() -> void:

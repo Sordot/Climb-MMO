@@ -80,6 +80,7 @@ var _hitstop_timer: float = 0.0
 var _hit_dir_x: float = 1.0
 var _base_body_pos: Vector2 = Vector2.ZERO
 var _current_body_color: Color = Color(0.6, 0.3, 0.3, 1.0)
+var _last_overlay_sig: String = ""
 
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
@@ -91,25 +92,24 @@ var _overlay_draw: StatusAggroOverlay = null
 
 
 func _ready() -> void:
+	# Guardrail: EnemyProxy drives manual exponential smoothing in _process().
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name() == "headless":
 		visible = false
 		set_process(false)
 		return
-	# Strict Combat Readability Rule: telegraphs, HP bars, state labels, and status/aggro badges stay unshaded.
+	# Strict Combat Readability Rule: telegraphs, HP bars, state labels, and status/aggro badges stay unshaded & light_mask=0.
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
-	if _telegraph_bar != null:
-		_telegraph_bar.material = unshaded
-	if _hp_bg != null:
-		_hp_bg.material = unshaded
-	if _hp_fill != null:
-		_hp_fill.material = unshaded
-	if _state_label != null:
-		_state_label.material = unshaded
+	for ci_node: CanvasItem in [_telegraph_bar, _hp_bg, _hp_fill, _state_label]:
+		if ci_node != null:
+			ci_node.light_mask = 0
+			ci_node.material = unshaded
 
 	_overlay_draw = StatusAggroOverlay.new()
 	_overlay_draw.name = "StatusAggroOverlay"
 	_overlay_draw.proxy_ref = self
 	_overlay_draw.z_index = 4
+	_overlay_draw.light_mask = 0
 	_overlay_draw.material = unshaded
 	add_child(_overlay_draw)
 
@@ -276,7 +276,24 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	if _hit_flash_timer > 0.0:
 		_body_rect.color = Color(1.0, 1.0, 1.0, 1.0)
 	if _overlay_draw != null and DisplayServer.get_name() != "headless":
-		_overlay_draw.queue_redraw()
+		var overlay_sig: String = _build_overlay_signature()
+		if overlay_sig != _last_overlay_sig:
+			_last_overlay_sig = overlay_sig
+			_overlay_draw.queue_redraw()
+
+
+func _build_overlay_signature() -> String:
+	var tnt_bucket: int = int(ceilf(taunt_remaining * 2.0)) if taunt_remaining > 0.05 else 0
+	if statuses.is_empty():
+		return "%d:%d" % [target_peer_id, tnt_bucket]
+	var parts: PackedStringArray = PackedStringArray()
+	parts.append("%d:%d" % [target_peer_id, tnt_bucket])
+	var count: int = mini(statuses.size(), 5)
+	for i: int in range(count):
+		var arr: Array = statuses[i] as Array
+		if arr.size() >= 4:
+			parts.append("%s:%d:%d" % [str(arr[0]), int(roundf(float(arr[1]) * 5.0)), int(arr[3])])
+	return "|".join(parts)
 
 
 func _process(delta: float) -> void:
@@ -297,4 +314,4 @@ func _process(delta: float) -> void:
 	if _body_rect != null and _body_rect.position != _base_body_pos:
 		_body_rect.position = _base_body_pos
 
-	global_position = global_position.lerp(_target_pos, minf(1.0, 18.0 * delta))
+	global_position = global_position.lerp(_target_pos, 1.0 - exp(-18.0 * delta))

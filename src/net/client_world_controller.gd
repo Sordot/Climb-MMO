@@ -33,6 +33,7 @@ var _current_floor: FloorBase = null
 var _atmosphere_layer: FloorAtmosphereLayer = null
 var _current_atmosphere: FloorAtmosphereConfig = null
 var _local_player: PlayerController = null
+var _local_visuals: PlayerVisuals = null
 var _camera: FollowCamera = null
 var _vfx_layer: CombatVfxLayer = null
 var _corpse_marker: CorpseMarker = null
@@ -97,6 +98,7 @@ func clear_world() -> void:
 	_projectile_proxies.clear()
 	_trap_proxies.clear()
 	_local_player = null
+	_local_visuals = null
 	_camera = null
 	_vfx_layer = null
 	_corpse_marker = null
@@ -135,11 +137,13 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 	if DisplayServer.get_name() != "headless" and _current_atmosphere != null:
 		_atmosphere_layer = FloorAtmosphereLayer.new()
 		_atmosphere_layer.name = "FloorAtmosphereLayer"
+		_atmosphere_layer.set_bot_lightweight_mode(_bot_enabled)
 		_current_floor.add_child(_atmosphere_layer)
 		_atmosphere_layer.setup(_current_floor, _current_atmosphere)
 
 	_vfx_layer = CombatVfxLayer.new()
 	_vfx_layer.name = "CombatVfxLayer"
+	_vfx_layer.set_bot_lightweight_mode(_bot_enabled)
 	_current_floor.add_child(_vfx_layer)
 
 	_local_player = PLAYER_SCENE.instantiate() as PlayerController
@@ -152,8 +156,10 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 	if _pending_movement_config != null:
 		_local_player.config = _pending_movement_config
 	var pvis_node: Node = _local_player.get_node_or_null("Visuals")
-	if pvis_node is PlayerVisuals and _current_atmosphere != null:
-		(pvis_node as PlayerVisuals).enable_personal_lantern(_current_atmosphere, false)
+	if pvis_node is PlayerVisuals:
+		_local_visuals = pvis_node as PlayerVisuals
+		if _current_atmosphere != null:
+			_local_visuals.enable_personal_lantern(_current_atmosphere, false)
 
 	_camera = FollowCamera.new()
 	_camera.name = "FollowCamera"
@@ -172,6 +178,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 
 
 func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2) -> void:
+	var ghost_changed: bool = (_is_ghost != is_ghost)
 	_is_ghost = is_ghost
 	_corpse_floor_id = corpse_floor_id
 	_corpse_pos = corpse_pos
@@ -179,9 +186,10 @@ func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vecto
 		_clear_skill_buffer()
 	if is_instance_valid(_local_player):
 		_local_player.is_ghost = _is_ghost
-		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
-		if visuals_node is PlayerVisuals:
-			(visuals_node as PlayerVisuals).set_ghost_visual(_is_ghost)
+		if ghost_changed:
+			_local_player.sync_physics_interpolation_snap()
+		if is_instance_valid(_local_visuals):
+			_local_visuals.set_ghost_visual(_is_ghost)
 	_sync_corpse_marker()
 	_refresh_gathering_node_visuals()
 
@@ -326,8 +334,29 @@ func set_bot_enabled(enabled: bool) -> void:
 	_bot_enabled = enabled
 	_bot_pilot.reset()
 	_clear_skill_buffer()
-	if _bot_enabled and is_instance_valid(_vfx_layer):
-		_vfx_layer.set_aim_reticle(false, Vector2.ZERO)
+	if is_instance_valid(_atmosphere_layer):
+		_atmosphere_layer.set_bot_lightweight_mode(_bot_enabled)
+	if is_instance_valid(_vfx_layer):
+		_vfx_layer.set_bot_lightweight_mode(_bot_enabled)
+		if _bot_enabled:
+			_vfx_layer.set_aim_reticle(false, Vector2.ZERO)
+	for proxy_val: Variant in _remote_proxies.values():
+		var proxy: RemotePlayerProxy = proxy_val as RemotePlayerProxy
+		if is_instance_valid(proxy):
+			proxy.set_lantern_enabled(not _bot_enabled)
+
+
+func get_active_light_count() -> int:
+	var total: int = 0
+	if is_instance_valid(_atmosphere_layer):
+		total += _atmosphere_layer.get_active_light_count()
+	if is_instance_valid(_local_visuals) and _local_visuals.is_lantern_active():
+		total += 1
+	for proxy_val: Variant in _remote_proxies.values():
+		var proxy: RemotePlayerProxy = proxy_val as RemotePlayerProxy
+		if is_instance_valid(proxy) and proxy.is_lantern_active():
+			total += 1
+	return total
 
 
 func _clear_skill_buffer() -> void:
@@ -732,6 +761,8 @@ func play_combat_events(events: Array) -> void:
 		elif kind == "block_start" or kind == "aoe_ring" or kind == "blink_flash" or kind == "tether":
 			var actor_peer: int = int(ev[6]) if ev.size() >= 7 else 0
 			var sfx_id: String = str(ev[7]) if ev.size() >= 8 else ""
+			if actor_peer > 0 and (kind == "aoe_ring" or kind == "tether"):
+				_trigger_player_attack_anim(actor_peer)
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
@@ -739,6 +770,8 @@ func play_combat_events(events: Array) -> void:
 		elif kind == "sfx":
 			var actor_peer: int = int(roundf(float(ev[4])))
 			var sfx_id: String = str(ev[6]) if ev.size() >= 7 else ""
+			if actor_peer > 0 and (sfx_id == "arcane_zap" or sfx_id == "hunting_shot" or sfx_id == "spirit_bolt" or sfx_id == "curse_cast" or sfx_id == "soul_siphon" or sfx_id == "pyro_boom"):
+				_trigger_player_attack_anim(actor_peer)
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
@@ -758,6 +791,17 @@ func _trigger_player_melee_lunge(peer_id: int, dir_x: int, is_heavy: bool) -> vo
 		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
 		if is_instance_valid(rproxy):
 			rproxy.trigger_melee_lunge(dir_x, is_heavy)
+
+
+func _trigger_player_attack_anim(peer_id: int) -> void:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			(visuals_node as PlayerVisuals).trigger_attack_anim()
+	elif _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			rproxy.trigger_attack_anim()
 
 
 func _trigger_player_hit_flash(peer_id: int, is_heavy: bool, dir_x: float) -> void:
@@ -795,9 +839,8 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 	_local_player.is_ghost = snap.is_ghost
 	if snap.is_ghost:
 		_clear_skill_buffer()
-	var visuals_node: Node = _local_player.get_node_or_null("Visuals")
-	if visuals_node is PlayerVisuals:
-		var pvis: PlayerVisuals = visuals_node as PlayerVisuals
+	var pvis: PlayerVisuals = _local_visuals
+	if is_instance_valid(pvis):
 		pvis.set_blocking_visual(snap.is_blocking)
 		pvis.set_ghost_visual(snap.is_ghost)
 		pvis.set_shield_visual(snap.shield_hp > 0.0)
@@ -821,10 +864,13 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 
 	if epoch_changed:
 		_last_displacement_epoch = snap.displacement_epoch
-		_local_player.apply_authoritative_state(snap)
+		_local_player.apply_authoritative_state(snap, true)
 		for frame: PlayerInputFrame in _pending_inputs:
 			_local_player.replay_input_frame(frame, fixed_delta)
 			_predicted_positions[frame.seq] = _local_player.global_position
+		_local_player.sync_physics_interpolation_snap()
+		if DevDebugOverlay.perf_spike_logging_enabled:
+			DevDebugOverlay.record_reconciled()
 		return
 
 	var pos_error: float = predicted_at_ack.distance_to(snap.position)
@@ -834,15 +880,24 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		return
 
 	var pre_reconcile_pos: Vector2 = _local_player.global_position
+	var saved_prev_pos: Vector2 = _local_player.get_prev_physics_pos()
 
-	_local_player.apply_authoritative_state(snap)
+	_local_player.apply_authoritative_state(snap, pos_error > 64.0)
 	for frame: PlayerInputFrame in _pending_inputs:
 		_local_player.replay_input_frame(frame, fixed_delta)
 		_predicted_positions[frame.seq] = _local_player.global_position
 
+	if DevDebugOverlay.perf_spike_logging_enabled:
+		DevDebugOverlay.record_reconciled()
+
 	var visual_delta: Vector2 = pre_reconcile_pos - _local_player.global_position
-	if visual_delta.length() > 0.5 and visual_delta.length() < 64.0 and visuals_node is PlayerVisuals:
-		(visuals_node as PlayerVisuals).add_reconciliation_offset(visual_delta)
+	if visual_delta.length() >= 64.0:
+		_local_player.sync_physics_interpolation_snap()
+	else:
+		# Guardrail: Preserve smooth physics interpolation across minor reconciliation replays.
+		_local_player.set_prev_physics_pos(saved_prev_pos)
+		if visual_delta.length() > 0.5 and is_instance_valid(pvis):
+			pvis.add_reconciliation_offset(visual_delta)
 
 
 func _update_remote_peer(snap: PlayerSnapshot) -> void:
@@ -859,7 +914,7 @@ func _update_remote_peer(snap: PlayerSnapshot) -> void:
 	_current_floor.get_entities_container().add_child(new_proxy)
 	new_proxy.configure(snap.peer_id, snap, in_party)
 	if _current_atmosphere != null:
-		new_proxy.enable_lantern(_current_atmosphere)
+		new_proxy.enable_lantern(_current_atmosphere, not _bot_enabled)
 	new_proxy.movement_feedback.connect(_on_remote_movement_feedback)
 	_remote_proxies[snap.peer_id] = new_proxy
 

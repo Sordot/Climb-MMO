@@ -57,6 +57,9 @@ enum BindType {
 
 @export_group("Modular Greybox Visual")
 @export var icon: Texture2D
+## Path to exported Aseprite horizontal PNG sheet (sibling .json resolved automatically).
+## Leave empty for un-arted items (graceful fallback to clean base rig).
+@export var equip_sheet_path: String = ""
 @export var visual_color: Color = Color(0.8, 0.8, 0.85, 1.0)
 @export var visual_size: Vector2 = Vector2(12.0, 6.0)
 ## Offset measured from feet (0, 0) assuming facing right (+1); X flips automatically when facing left.

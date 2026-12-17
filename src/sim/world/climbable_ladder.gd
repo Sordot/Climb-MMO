@@ -48,6 +48,30 @@ func _apply_dimensions() -> void:
 	for child: Node in _visuals.get_children():
 		child.queue_free()
 
+	const LADDER_TEX_PATH: String = "res://assets/sprites/world/cavern_ladder.png"
+	var ladder_tex: Texture2D = null
+	if ResourceLoader.exists(LADDER_TEX_PATH):
+		var loaded: Resource = ResourceLoader.load(LADDER_TEX_PATH)
+		if loaded is Texture2D:
+			ladder_tex = loaded as Texture2D
+	if ladder_tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(LADDER_TEX_PATH)
+		var img: Image = Image.load_from_file(abs_path)
+		if img != null and not img.is_empty():
+			ladder_tex = ImageTexture.create_from_image(img)
+
+	if ladder_tex != null:
+		var sprite: Sprite2D = Sprite2D.new()
+		sprite.name = "LadderSprite"
+		sprite.texture = ladder_tex
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(0.0, 0.0, maxf(16.0, width_px), maxf(16.0, height_px))
+		sprite.position = Vector2(0.0, -height_px * 0.5)
+		_visuals.add_child(sprite)
+		return
+
 	var rail_width: float = 4.0
 	var rail_color: Color = Color(0.58, 0.41, 0.24, 1.0)
 	var rung_color: Color = Color(0.74, 0.56, 0.34, 1.0)

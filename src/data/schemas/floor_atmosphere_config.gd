@@ -18,12 +18,16 @@ extends Resource
 @export var brazier_energy: float = 0.82
 @export var brazier_scale: float = 3.2
 @export var brazier_flicker_amp: float = 0.09
+@export var brazier_base_sheet_path: String = ""
+@export var brazier_flame_sheet_path: String = ""
 @export var boss_brazier_positions: Array[Vector2] = []
 @export var boss_phase2_color: Color = Color(0.95, 0.24, 0.72, 1.0)
 
 @export_group("Parallax Cavern Silhouettes & Motes")
 @export var parallax_far_color: Color = Color(0.11, 0.13, 0.19, 1.0)
 @export var parallax_mid_color: Color = Color(0.15, 0.18, 0.25, 1.0)
+@export var parallax_far_texture_path: String = ""
+@export var parallax_mid_texture_path: String = ""
 @export var mote_color: Color = Color(0.75, 0.86, 1.0, 0.42)
 @export var cavern_seed: int = 101
 

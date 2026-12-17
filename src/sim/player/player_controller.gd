@@ -67,6 +67,9 @@ var _mantle_target_pos: Vector2 = Vector2.ZERO
 var _overlapping_ladders: Array[ClimbableLadder] = []
 var _active_ladder: ClimbableLadder = null
 var _is_crouch_collider_active: bool = false
+var _standing_clearance_shape: RectangleShape2D = null
+var _standing_clearance_query: PhysicsShapeQueryParameters2D = null
+var _prev_physics_pos: Vector2 = Vector2.ZERO
 
 @onready var _standing_collision: CollisionShape2D = $StandingCollision
 @onready var _crouching_collision: CollisionShape2D = $CrouchingCollision
@@ -91,6 +94,32 @@ func _ready() -> void:
 	_set_crouch_collider(false)
 	_sync_ledge_rays()
 
+	_standing_clearance_shape = RectangleShape2D.new()
+	_standing_clearance_shape.size = STANDING_CLEARANCE_SIZE
+	_standing_clearance_query = PhysicsShapeQueryParameters2D.new()
+	_standing_clearance_query.shape = _standing_clearance_shape
+	_standing_clearance_query.collision_mask = 1 << (LAYER_WORLD_SOLID - 1)
+	_standing_clearance_query.exclude = [get_rid()]
+	_prev_physics_pos = global_position
+	reset_physics_interpolation()
+
+
+func get_interpolated_global_position() -> Vector2:
+	return _prev_physics_pos.lerp(global_position, Engine.get_physics_interpolation_fraction())
+
+
+func get_prev_physics_pos() -> Vector2:
+	return _prev_physics_pos
+
+
+func set_prev_physics_pos(pos: Vector2) -> void:
+	_prev_physics_pos = pos
+
+
+func sync_physics_interpolation_snap() -> void:
+	_prev_physics_pos = global_position
+	reset_physics_interpolation()
+
 
 func _physics_process(delta: float) -> void:
 	if not use_local_input:
@@ -100,6 +129,7 @@ func _physics_process(delta: float) -> void:
 
 
 func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
+	_prev_physics_pos = global_position
 	_tick_timers(delta)
 
 	if frame.dodge_just_pressed:
@@ -284,12 +314,16 @@ func export_snapshot(
 	return snap
 
 
-func apply_authoritative_state(snap: PlayerSnapshot) -> void:
+func apply_authoritative_state(snap: PlayerSnapshot, reset_interp: bool = false) -> void:
 	displacement_epoch = snap.displacement_epoch
 	in_combat = snap.in_combat
 	is_ghost = snap.is_ghost
+	var jump_dist_sq: float = global_position.distance_squared_to(snap.position)
 	global_position = snap.position
 	velocity = snap.velocity
+	if reset_interp or jump_dist_sq > 4096.0:
+		_prev_physics_pos = global_position
+		reset_physics_interpolation()
 
 	if snap.facing != facing and (snap.facing == 1 or snap.facing == -1):
 		facing = snap.facing
@@ -356,6 +390,8 @@ func apply_combat_teleport(new_feet_pos: Vector2) -> void:
 	displacement_epoch += 1
 	_set_state(MoveState.FALL if not is_on_floor() else MoveState.IDLE)
 	force_sync_sensors()
+	_prev_physics_pos = global_position
+	reset_physics_interpolation()
 
 
 func set_facing_direct(new_facing: int) -> void:
@@ -388,6 +424,8 @@ func reset_for_zone_transfer(new_pos: Vector2) -> void:
 	_set_ledge_opportunity(false)
 	_set_state(MoveState.IDLE)
 	force_sync_sensors()
+	_prev_physics_pos = global_position
+	reset_physics_interpolation()
 
 
 ## Clears stale ladder references when reparented across isolated SubViewport World2Ds.
@@ -487,16 +525,15 @@ func _probe_ledge_target() -> Variant:
 
 func _has_standing_room_at(feet_pos: Vector2) -> bool:
 	var space_state: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
-	var shape: RectangleShape2D = RectangleShape2D.new()
-	shape.size = STANDING_CLEARANCE_SIZE
-
-	var params: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
-	params.shape = shape
-	params.transform = Transform2D(0.0, feet_pos + Vector2(0.0, -STANDING_CLEARANCE_SIZE.y * 0.5 - 2.0))
-	params.collision_mask = 1 << (LAYER_WORLD_SOLID - 1)
-	params.exclude = [get_rid()]
-
-	var hits: Array[Dictionary] = space_state.intersect_shape(params, 1)
+	if _standing_clearance_query == null:
+		_standing_clearance_shape = RectangleShape2D.new()
+		_standing_clearance_shape.size = STANDING_CLEARANCE_SIZE
+		_standing_clearance_query = PhysicsShapeQueryParameters2D.new()
+		_standing_clearance_query.shape = _standing_clearance_shape
+		_standing_clearance_query.collision_mask = 1 << (LAYER_WORLD_SOLID - 1)
+		_standing_clearance_query.exclude = [get_rid()]
+	_standing_clearance_query.transform = Transform2D(0.0, feet_pos + Vector2(0.0, -STANDING_CLEARANCE_SIZE.y * 0.5 - 2.0))
+	var hits: Array[Dictionary] = space_state.intersect_shape(_standing_clearance_query, 1)
 	return hits.is_empty()
 
 

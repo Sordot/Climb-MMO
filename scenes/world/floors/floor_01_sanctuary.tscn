@@ -1,7 +1,7 @@
 [gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_01_sanctuary.gd" id="1_script"]
-[ext_resource type="TileSet" path="res://assets/greybox/greybox_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/floor_01_tileset.tres" id="2_tileset"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
 [ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
@@ -22,14 +22,15 @@ max_bound_x = 1640.0
 z_index = -10
 
 [node name="Background" type="ColorRect" parent="VisualMarkers"]
-offset_left = -720.0
-offset_top = -540.0
-offset_right = 1860.0
-offset_bottom = 220.0
+offset_left = -1400.0
+offset_top = -900.0
+offset_right = 2600.0
+offset_bottom = 500.0
 mouse_filter = 2
-color = Color(0.11, 0.12, 0.15, 1)
+color = Color(0.08, 0.09, 0.13, 1)
 
 [node name="SafeZoneBackdrop" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = -544.0
 offset_top = -384.0
 offset_right = 0.0
@@ -38,6 +39,7 @@ mouse_filter = 2
 color = Color(0.16, 0.19, 0.24, 0.7)
 
 [node name="SafeZoneLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = -460.0
 offset_top = -150.0
 offset_right = -90.0
@@ -48,6 +50,7 @@ text = "FLOOR 1: SANCTUARY HUB
 horizontal_alignment = 1
 
 [node name="PhaseThresholdLine" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = -3.0
 offset_top = -384.0
 offset_right = 3.0
@@ -56,6 +59,7 @@ mouse_filter = 2
 color = Color(0.95, 0.68, 0.22, 0.65)
 
 [node name="PhaseThresholdLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = -95.0
 offset_top = -360.0
 offset_right = 95.0
@@ -66,6 +70,7 @@ HUB <-> COMBAT WING"
 horizontal_alignment = 1
 
 [node name="CombatWingLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = 100.0
 offset_top = -150.0
 offset_right = 400.0
@@ -75,13 +80,24 @@ text = "FLOOR 1: COMBAT WING
 (Phased Layer)"
 horizontal_alignment = 1
 
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
 [node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="Props" type="Node2D" parent="."]
+z_index = -3
 
 [node name="ClimbableLadder" parent="Props" instance=ExtResource("3_ladder")]
 position = Vector2(784, 0)
@@ -94,6 +110,7 @@ height_px = 192.0
 position = Vector2(-256, 0)
 
 [node name="Portals" type="Node2D" parent="."]
+z_index = -2
 
 [node name="AscendToFloor02" parent="Portals" instance=ExtResource("4_portal")]
 position = Vector2(1568, 0)
@@ -121,6 +138,7 @@ script = ExtResource("5_mob_spawn")
 mob_config = ExtResource("6_spider")
 
 [node name="Npcs" type="Node2D" parent="."]
+z_index = -1
 
 [node name="Quartermaster" parent="Npcs" instance=ExtResource("8_vendor")]
 position = Vector2(-384, 0)
@@ -135,6 +153,7 @@ display_name = "Vault Keeper"
 prompt_text = "[E] Open Bank"
 
 [node name="GatheringNodes" type="Node2D" parent="."]
+z_index = -1
 
 [node name="CaveMossNode1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
 position = Vector2(448, 0)

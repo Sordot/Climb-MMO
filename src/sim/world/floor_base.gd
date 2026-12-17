@@ -21,9 +21,56 @@ extends Node2D
 @onready var _one_way_tilemap: TileMapLayer = get_node_or_null("OneWayPlatformsLayer") as TileMapLayer
 
 
+var _portals_cache: Array[ZonePortal] = []
+var _ladders_cache: Array[ClimbableLadder] = []
+var _mob_spawns_cache: Array[MobSpawnMarker] = []
+var _vendors_cache: Array[VendorNpc] = []
+var _banks_cache: Array[BankNpc] = []
+var _gathering_nodes_cache: Array[GatheringNode] = []
+var _caches_built: bool = false
+
+
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless" and _visual_markers != null:
 		_visual_markers.visible = false
+	rebuild_static_caches()
+
+
+func rebuild_static_caches() -> void:
+	_portals_cache.clear()
+	if _portals_container != null:
+		for child: Node in _portals_container.get_children():
+			if child is ZonePortal:
+				_portals_cache.append(child as ZonePortal)
+
+	_ladders_cache.clear()
+	if _props_container != null:
+		for child: Node in _props_container.get_children():
+			if child is ClimbableLadder:
+				_ladders_cache.append(child as ClimbableLadder)
+
+	_mob_spawns_cache.clear()
+	if _mob_spawns_container != null:
+		for child: Node in _mob_spawns_container.get_children():
+			if child is MobSpawnMarker:
+				_mob_spawns_cache.append(child as MobSpawnMarker)
+
+	_vendors_cache.clear()
+	_banks_cache.clear()
+	if _npcs_container != null:
+		for child: Node in _npcs_container.get_children():
+			if child is VendorNpc:
+				_vendors_cache.append(child as VendorNpc)
+			elif child is BankNpc:
+				_banks_cache.append(child as BankNpc)
+
+	_gathering_nodes_cache.clear()
+	if _nodes_container != null:
+		for child: Node in _nodes_container.get_children():
+			if child is GatheringNode:
+				_gathering_nodes_cache.append(child as GatheringNode)
+
+	_caches_built = true
 
 
 func get_horizontal_bounds() -> Vector2:
@@ -42,13 +89,9 @@ func get_spawn_position(spawn_id: String = "center") -> Vector2:
 
 
 func get_portals() -> Array[ZonePortal]:
-	var result: Array[ZonePortal] = []
-	if _portals_container == null:
-		return result
-	for child: Node in _portals_container.get_children():
-		if child is ZonePortal:
-			result.append(child as ZonePortal)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _portals_cache
 
 
 func find_portal_at(feet_pos: Vector2) -> ZonePortal:
@@ -67,33 +110,21 @@ func set_boss_defeated(_defeated: bool) -> void:
 
 
 func get_ladders() -> Array[ClimbableLadder]:
-	var result: Array[ClimbableLadder] = []
-	if _props_container == null:
-		return result
-	for child: Node in _props_container.get_children():
-		if child is ClimbableLadder:
-			result.append(child as ClimbableLadder)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _ladders_cache
 
 
 func get_mob_spawn_markers() -> Array[MobSpawnMarker]:
-	var result: Array[MobSpawnMarker] = []
-	if _mob_spawns_container == null:
-		return result
-	for child: Node in _mob_spawns_container.get_children():
-		if child is MobSpawnMarker:
-			result.append(child as MobSpawnMarker)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _mob_spawns_cache
 
 
 func get_vendors() -> Array[VendorNpc]:
-	var result: Array[VendorNpc] = []
-	if _npcs_container == null:
-		return result
-	for child: Node in _npcs_container.get_children():
-		if child is VendorNpc:
-			result.append(child as VendorNpc)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _vendors_cache
 
 
 func find_vendor_at(feet_pos: Vector2) -> VendorNpc:
@@ -104,13 +135,9 @@ func find_vendor_at(feet_pos: Vector2) -> VendorNpc:
 
 
 func get_banks() -> Array[BankNpc]:
-	var result: Array[BankNpc] = []
-	if _npcs_container == null:
-		return result
-	for child: Node in _npcs_container.get_children():
-		if child is BankNpc:
-			result.append(child as BankNpc)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _banks_cache
 
 
 func find_bank_at(feet_pos: Vector2) -> BankNpc:
@@ -121,13 +148,9 @@ func find_bank_at(feet_pos: Vector2) -> BankNpc:
 
 
 func get_gathering_nodes() -> Array[GatheringNode]:
-	var result: Array[GatheringNode] = []
-	if _nodes_container == null:
-		return result
-	for child: Node in _nodes_container.get_children():
-		if child is GatheringNode:
-			result.append(child as GatheringNode)
-	return result
+	if not _caches_built:
+		rebuild_static_caches()
+	return _gathering_nodes_cache
 
 
 func find_gathering_node_at(feet_pos: Vector2) -> GatheringNode:

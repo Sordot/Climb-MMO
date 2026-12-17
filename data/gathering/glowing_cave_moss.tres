@@ -17,3 +17,4 @@ yield_item = ExtResource("2_moss")
 yield_min = 1
 yield_max = 2
 node_color = Color(0.32, 0.90, 0.56, 1)
+sprite_sheet_path = "res://assets/sprites/props/node_cave_moss.png"

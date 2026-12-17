@@ -20,6 +20,7 @@ max_durability = 100
 buy_price = 0
 sell_value = 60
 max_stack = 1
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_matriarchs_obsidian_greatsword.png"
 visual_color = Color(0.82, 0.36, 1.0, 1)
 visual_size = Vector2(30, 10)
 visual_offset = Vector2(24, -26)

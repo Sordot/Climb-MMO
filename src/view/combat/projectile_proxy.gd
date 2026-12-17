@@ -10,32 +10,47 @@ var _is_ground_wave: bool = false
 var _tint: Color = Color.WHITE
 
 
+var _has_drawn_config: bool = false
+
+
 func _ready() -> void:
+	# Guardrail: ProjectileProxy drives manual velocity extrapolation + exponential smoothing in _process().
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name() == "headless":
 		visible = false
 		set_process(false)
 		return
+	light_mask = 0
 	material = LightTextureCache.get_unshaded_material()
 
 
 func configure(snap: ProjectileSnapshot) -> void:
 	proj_uid = snap.proj_uid
 	global_position = snap.position
+	_has_drawn_config = false
 	apply_snapshot(snap)
 
 
 func apply_snapshot(snap: ProjectileSnapshot) -> void:
 	_target_pos = snap.position
 	_velocity = snap.velocity
+	var visual_changed: bool = (
+		not _has_drawn_config
+		or not is_equal_approx(_radius, snap.radius)
+		or _is_ground_wave != snap.is_ground_wave
+		or _tint != snap.tint_color
+	)
 	_radius = snap.radius
 	_is_ground_wave = snap.is_ground_wave
 	_tint = snap.tint_color
-	queue_redraw()
+	if visual_changed:
+		_has_drawn_config = true
+		queue_redraw()
 
 
 func _process(delta: float) -> void:
 	_target_pos += _velocity * delta
-	global_position = global_position.lerp(_target_pos, minf(1.0, 24.0 * delta))
+	global_position = global_position.lerp(_target_pos, 1.0 - exp(-24.0 * delta))
 
 
 func _draw() -> void:

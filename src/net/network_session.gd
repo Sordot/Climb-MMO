@@ -80,6 +80,7 @@ var _peer_node_cooldowns: Dictionary = {}
 ## peer_id -> last chat timestamp msec
 var _peer_last_chat_msec: Dictionary = {}
 var _snapshot_tick_counter: int = 0
+var _server_tick: int = 0
 var _telemetry_timer: float = 0.0
 var _party_pin_timer: float = 0.0
 var _party_frame_timer: float = 0.0
@@ -100,6 +101,8 @@ var _ui_skills_blocked: bool = false
 var _text_input_focused: bool = false
 var _bot_enabled: bool = false
 var _audio_manager: CombatAudioManager = null
+var _pending_world_snapshot: Dictionary = {}
+var _last_received_snapshot_tick: int = -1
 
 
 func _ready() -> void:
@@ -255,6 +258,9 @@ func shutdown() -> void:
 	_current_floor_id = ""
 	_current_layer_id = ""
 	_current_instance_key = ""
+	_pending_world_snapshot.clear()
+	_last_received_snapshot_tick = -1
+	_server_tick = 0
 
 
 func _physics_process(delta: float) -> void:
@@ -267,6 +273,7 @@ func _physics_process(delta: float) -> void:
 func _server_physics_tick(delta: float) -> void:
 	if _zone_manager == null:
 		return
+	_server_tick += 1
 
 	_tick_personal_node_cooldowns(delta)
 
@@ -816,7 +823,7 @@ func _broadcast_zone_snapshots() -> void:
 				dungeon_flags |= 1 << 1
 
 		for recipient_id: int in inst.peers:
-			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets, dungeon_flags, trap_packets)
+			_rpc_receive_snapshot.rpc_id(recipient_id, inst.key, player_packets, enemy_packets, proj_packets, dungeon_flags, trap_packets, _server_tick)
 
 
 func _client_physics_tick(delta: float) -> void:
@@ -827,9 +834,24 @@ func _client_physics_tick(delta: float) -> void:
 	if multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
 
+	var prof_on: bool = DevDebugOverlay.perf_spike_logging_enabled
+	var prof_t0: int = Time.get_ticks_usec() if prof_on else 0
+	if prof_on:
+		DevDebugOverlay.record_physics_step()
+
+	# Apply latest buffered world snapshot strictly inside _physics_process() so PlayerController's
+	# global_position is never mutated during idle _process() frames (zero physics-interpolation judder).
+	if not _pending_world_snapshot.is_empty():
+		var snap_pkt: Dictionary = _pending_world_snapshot
+		_pending_world_snapshot = {}
+		_apply_buffered_world_snapshot(snap_pkt, delta)
+
 	var input_batch: Array = _client_world.sample_and_predict(delta)
 	if not input_batch.is_empty():
 		_rpc_submit_inputs.rpc_id(1, _current_floor_id, input_batch)
+
+	if prof_t0 > 0:
+		DevDebugOverlay.record_client_world_usec(Time.get_ticks_usec() - prof_t0)
 
 	if not _text_input_focused:
 		if Input.is_action_just_pressed(&"interact"):
@@ -837,6 +859,37 @@ func _client_physics_tick(delta: float) -> void:
 
 		if Input.is_action_just_pressed(&"use_potion"):
 			request_use_potion(0)
+
+
+func _apply_buffered_world_snapshot(pkt: Dictionary, fixed_delta: float) -> void:
+	if not is_client_mode or _client_world == null:
+		return
+	var instance_key: String = str(pkt.get("instance_key", ""))
+	if instance_key != _current_instance_key:
+		return
+
+	var dungeon_flags: int = int(pkt.get("dungeon_flags", 0))
+	var arena_sealed: bool = (dungeon_flags & (1 << 0)) != 0
+	var boss_defeated: bool = (dungeon_flags & (1 << 1)) != 0
+	_client_world.apply_dungeon_state(arena_sealed, boss_defeated)
+
+	var snap_result: Dictionary = _client_world.apply_world_snapshot(
+		_local_peer_id,
+		pkt.get("player_packets", []) as Array,
+		pkt.get("enemy_packets", []) as Array,
+		pkt.get("proj_packets", []) as Array,
+		fixed_delta,
+		pkt.get("trap_packets", []) as Array
+	)
+	var local_snap: PlayerSnapshot = snap_result.get("local_player", null) as PlayerSnapshot
+	var boss_snap: EnemySnapshot = snap_result.get("boss", null) as EnemySnapshot
+	local_boss_snapshot_updated.emit(boss_snap)
+
+	if local_snap != null:
+		if local_snap.level != _local_level:
+			_local_level = local_snap.level
+			local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
+		local_combat_snapshot_updated.emit(local_snap)
 
 
 # --- Client Public Actions ---
@@ -1093,10 +1146,14 @@ func _on_connected_to_server() -> void:
 
 
 func _on_connection_failed() -> void:
+	_pending_world_snapshot.clear()
+	_last_received_snapshot_tick = -1
 	client_disconnected.emit("Connection failed")
 
 
 func _on_server_disconnected() -> void:
+	_pending_world_snapshot.clear()
+	_last_received_snapshot_tick = -1
 	if is_instance_valid(_client_world):
 		_client_world.clear_world()
 	vendor_closed.emit()
@@ -1743,6 +1800,8 @@ func _rpc_enter_zone(
 	_current_floor_id = floor_id
 	_current_layer_id = layer_id
 	_current_instance_key = ZoneInstanceManager.make_instance_key(floor_id, layer_id)
+	_pending_world_snapshot.clear()
+	_last_received_snapshot_tick = -1
 	_local_level = level
 	_local_class_id = class_id
 	_local_party_id = party_id
@@ -1772,6 +1831,8 @@ func _rpc_phase_layer(floor_id: String, new_layer_id: String) -> void:
 
 	_current_layer_id = new_layer_id
 	_current_instance_key = ZoneInstanceManager.make_instance_key(floor_id, new_layer_id)
+	_pending_world_snapshot.clear()
+	_last_received_snapshot_tick = -1
 	_client_world.on_phase_changed(new_layer_id)
 	if new_layer_id != "hub":
 		vendor_closed.emit()
@@ -1787,35 +1848,26 @@ func _rpc_receive_snapshot(
 	enemy_packets: Array,
 	proj_packets: Array,
 	dungeon_flags: int = 0,
-	trap_packets: Array = []
+	trap_packets: Array = [],
+	server_tick: int = 0
 ) -> void:
 	if not is_client_mode or _client_world == null:
 		return
 	if instance_key != _current_instance_key:
 		return
-
-	var fixed_delta: float = 1.0 / float(Engine.physics_ticks_per_second)
-	var arena_sealed: bool = (dungeon_flags & (1 << 0)) != 0
-	var boss_defeated: bool = (dungeon_flags & (1 << 1)) != 0
-	_client_world.apply_dungeon_state(arena_sealed, boss_defeated)
-
-	var snap_result: Dictionary = _client_world.apply_world_snapshot(
-		_local_peer_id,
-		player_packets,
-		enemy_packets,
-		proj_packets,
-		fixed_delta,
-		trap_packets
-	)
-	var local_snap: PlayerSnapshot = snap_result.get("local_player", null) as PlayerSnapshot
-	var boss_snap: EnemySnapshot = snap_result.get("boss", null) as EnemySnapshot
-	local_boss_snapshot_updated.emit(boss_snap)
-
-	if local_snap != null:
-		if local_snap.level != _local_level:
-			_local_level = local_snap.level
-			local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
-		local_combat_snapshot_updated.emit(local_snap)
+	# Guardrail: Strictly keep only the newest snapshot by server_tick; apply inside _physics_process().
+	if server_tick > 0 and server_tick <= _last_received_snapshot_tick:
+		return
+	_last_received_snapshot_tick = server_tick
+	_pending_world_snapshot = {
+		"instance_key": instance_key,
+		"player_packets": player_packets,
+		"enemy_packets": enemy_packets,
+		"proj_packets": proj_packets,
+		"dungeon_flags": dungeon_flags,
+		"trap_packets": trap_packets,
+		"server_tick": server_tick,
+	}
 
 
 @rpc("authority", "call_remote", "reliable")

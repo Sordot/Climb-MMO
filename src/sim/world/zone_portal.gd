@@ -16,10 +16,16 @@ extends Area2D
 			_refresh_visuals()
 @export var interact_half_extents: Vector2 = Vector2(36.0, 48.0)
 
+const ARCH_SHEET_PATH: String = "res://assets/sprites/props/zone_portal_arch.png"
+const CORE_SHEET_PATH: String = "res://assets/sprites/props/zone_portal_core.png"
+
 @onready var _arch_rect: ColorRect = $Visuals/ArchRect
 @onready var _inner_rect: ColorRect = $Visuals/InnerRect
 @onready var _prompt_label: Label = $Visuals/PromptLabel
 @onready var _visuals: Node2D = $Visuals
+
+var _arch_sprite: AnimatedSprite2D = null
+var _core_sprite: AnimatedSprite2D = null
 
 
 func _ready() -> void:
@@ -31,7 +37,13 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		if _visuals != null:
 			_visuals.visible = false
+		set_process(false)
 		return
+
+	if not Engine.is_editor_hint():
+		_setup_pixel_sprites()
+	else:
+		set_process(false)
 
 	_refresh_visuals()
 	if _prompt_label != null and not Engine.is_editor_hint():
@@ -39,11 +51,60 @@ func _ready() -> void:
 		_prompt_label.visible = false
 
 
+func _setup_pixel_sprites() -> void:
+	if _visuals == null:
+		set_process(false)
+		return
+	var arch_frames: SpriteFrames = AsepriteFramesCache.get_frames(ARCH_SHEET_PATH)
+	var core_frames: SpriteFrames = AsepriteFramesCache.get_frames(CORE_SHEET_PATH)
+	if arch_frames == null or core_frames == null:
+		set_process(false)
+		return
+
+	if _arch_rect != null:
+		_arch_rect.visible = false
+	if _inner_rect != null:
+		_inner_rect.visible = false
+
+	# Separate shaded carved arch + unshaded swirling energy core (tinted by arch_color), flush at y = 0.
+	_core_sprite = AnimatedSprite2D.new()
+	_core_sprite.name = "PortalCoreSprite"
+	_core_sprite.sprite_frames = core_frames
+	_core_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_core_sprite.offset = Vector2(0.0, -40.0)
+	_core_sprite.light_mask = 0
+	_core_sprite.material = LightTextureCache.get_unshaded_material()
+	_visuals.add_child(_core_sprite)
+	_visuals.move_child(_core_sprite, 0)
+
+	_arch_sprite = AnimatedSprite2D.new()
+	_arch_sprite.name = "PortalArchSprite"
+	_arch_sprite.sprite_frames = arch_frames
+	_arch_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_arch_sprite.offset = Vector2(0.0, -40.0)
+	_visuals.add_child(_arch_sprite)
+	_visuals.move_child(_arch_sprite, 1)
+
+	if arch_frames.has_animation(&"idle"):
+		_arch_sprite.play(&"idle")
+	if core_frames.has_animation(&"idle"):
+		_core_sprite.play(&"idle")
+
+
+func _process(_delta: float) -> void:
+	if _arch_sprite != null and _core_sprite != null:
+		if _core_sprite.frame != _arch_sprite.frame:
+			_core_sprite.frame = _arch_sprite.frame
+		_core_sprite.frame_progress = _arch_sprite.frame_progress
+
+
 func _refresh_visuals() -> void:
 	if _arch_rect != null:
 		_arch_rect.color = arch_color
 	if _inner_rect != null:
 		_inner_rect.color = Color(arch_color.r * 0.25, arch_color.g * 0.25, arch_color.b * 0.3, 0.9)
+	if _core_sprite != null:
+		_core_sprite.modulate = Color(arch_color.r, arch_color.g, arch_color.b, 1.0)
 	if _prompt_label != null:
 		_prompt_label.text = prompt_text
 		if not Engine.is_editor_hint():
@@ -57,5 +118,5 @@ func is_position_in_range(feet_pos: Vector2) -> bool:
 
 
 func set_prompt_visible(show_prompt: bool) -> void:
-	if _prompt_label != null and DisplayServer.get_name() != "headless":
+	if _prompt_label != null and DisplayServer.get_name() != "headless" and _prompt_label.visible != show_prompt:
 		_prompt_label.visible = show_prompt

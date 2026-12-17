@@ -19,6 +19,7 @@ max_durability = 100
 buy_price = 15
 sell_value = 4
 max_stack = 1
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_starter_blade.png"
 visual_color = Color(0.76, 0.80, 0.86, 1)
 visual_size = Vector2(14, 4)
 visual_offset = Vector2(17, -23)
