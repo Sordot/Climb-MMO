@@ -1,7 +1,14 @@
 class_name TrapProxy
 extends Node2D
-## Client-only greybox visual proxy for server-authoritative Trapper deployables (Bear Trap / Caltrops).
-## Strictly disabled on --headless servers.
+## Client-only pixel-art visual proxy for server-authoritative Trapper deployables (Slice 0.8c).
+## Replaces 20 Hz procedural _draw() polygons with crisp shaded iron Sprite2D props (light_mask = 1)
+## plus a tiny unshaded armed trigger glint, strictly disabled on --headless servers.
+
+const BEAR_TRAP_PATH: String = "res://assets/sprites/props/trap_bear_trap.png"
+const CALTROPS_PATH: String = "res://assets/sprites/props/trap_caltrops.png"
+
+static var _cached_bear_tex: Texture2D = null
+static var _cached_caltrops_tex: Texture2D = null
 
 var trap_uid: int = 0
 var trap_kind: String = "bear_trap"
@@ -9,9 +16,36 @@ var radius: float = 22.0
 var is_armed: bool = false
 var lifetime_remaining: float = 10.0
 var tint_color: Color = Color(0.95, 0.58, 0.24, 1.0)
+
 var _phase: float = 0.0
-var _redraw_accum: float = 0.0
 var _disabled: bool = false
+var _sprite: Sprite2D = null
+var _armed_glint: ColorRect = null
+var _configured_kind: String = ""
+var _configured_radius: float = -1.0
+
+
+static func _load_cached(path: String, is_caltrops: bool) -> Texture2D:
+	if is_caltrops and _cached_caltrops_tex != null:
+		return _cached_caltrops_tex
+	if not is_caltrops and _cached_bear_tex != null:
+		return _cached_bear_tex
+	var tex: Texture2D = null
+	if ResourceLoader.exists(path):
+		var res: Resource = ResourceLoader.load(path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(path)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	if is_caltrops:
+		_cached_caltrops_tex = tex
+	else:
+		_cached_bear_tex = tex
+	return tex
 
 
 func _ready() -> void:
@@ -22,8 +56,25 @@ func _ready() -> void:
 		set_process(false)
 		return
 	z_index = 8
-	light_mask = 0
-	material = LightTextureCache.get_unshaded_material()
+
+	_sprite = Sprite2D.new()
+	_sprite.name = "TrapSprite"
+	_sprite.centered = true
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Guardrail: Shaded iron trap body (light_mask = 1, material = null) blends cleanly into cavern lighting.
+	_sprite.light_mask = 1
+	_sprite.material = null
+	add_child(_sprite)
+
+	_armed_glint = ColorRect.new()
+	_armed_glint.name = "ArmedGlint"
+	_armed_glint.size = Vector2(4.0, 3.0)
+	_armed_glint.position = Vector2(-2.0, -5.0)
+	_armed_glint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_armed_glint.light_mask = 0
+	_armed_glint.material = LightTextureCache.get_unshaded_material()
+	_armed_glint.visible = false
+	add_child(_armed_glint)
 
 
 func configure(snap: TrapSnapshot) -> void:
@@ -38,58 +89,47 @@ func apply_snapshot(snap: TrapSnapshot) -> void:
 	is_armed = snap.is_armed
 	lifetime_remaining = snap.lifetime_remaining
 	tint_color = snap.tint_color
-	if not _disabled:
-		queue_redraw()
+	if _disabled or _sprite == null:
+		return
+	if _configured_kind != trap_kind or not is_equal_approx(_configured_radius, radius):
+		_configured_kind = trap_kind
+		_configured_radius = radius
+		if trap_kind == "caltrops":
+			_sprite.texture = _load_cached(CALTROPS_PATH, true)
+			_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			_sprite.region_enabled = true
+			var span_w: float = maxf(48.0, roundf(radius * 2.0))
+			_sprite.region_rect = Rect2(0.0, 0.0, span_w, 12.0)
+			_sprite.offset = Vector2(0.0, -6.0)
+			if _armed_glint != null:
+				_armed_glint.size = Vector2(span_w - 8.0, 1.5)
+				_armed_glint.position = Vector2(-(span_w - 8.0) * 0.5, -2.0)
+		else:
+			_sprite.texture = _load_cached(BEAR_TRAP_PATH, false)
+			_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED
+			_sprite.region_enabled = false
+			_sprite.offset = Vector2(0.0, -8.0)
+			if _armed_glint != null:
+				_armed_glint.size = Vector2(4.0, 3.0)
+				_armed_glint.position = Vector2(-2.0, -5.0)
+	_update_visual_state()
 
 
 func _process(delta: float) -> void:
 	if _disabled:
 		return
 	_phase += delta * 4.5
-	_redraw_accum += delta
-	if _redraw_accum >= 0.05:
-		_redraw_accum = 0.0
-		queue_redraw()
+	_update_visual_state()
 
 
-func _draw() -> void:
-	if _disabled:
+func _update_visual_state() -> void:
+	if _sprite == null:
 		return
-
-	var pulse: float = 0.5 + 0.5 * sin(_phase)
-	var fade: float = clampf(lifetime_remaining / 1.5, 0.25, 1.0)
-	var alpha: float = (0.88 if is_armed else 0.42) * fade
-
-	if trap_kind == "caltrops":
-		# Spiked hazard patch along the floor.
-		draw_rect(Rect2(Vector2(-radius, -4.0), Vector2(radius * 2.0, 5.0)), Color(tint_color.r, tint_color.g, tint_color.b, alpha * 0.45), true)
-		var count: int = maxi(5, int(radius / 10.0))
-		for i: int in range(count):
-			var frac: float = float(i) / float(maxi(1, count - 1))
-			var sx: float = lerpf(-radius + 6.0, radius - 6.0, frac)
-			var pts: PackedVector2Array = PackedVector2Array([
-				Vector2(sx - 4.0, 0.0),
-				Vector2(sx, -8.5 - (1.5 if (i % 2 == 0) else 0.0)),
-				Vector2(sx + 4.0, 0.0),
-			])
-			draw_colored_polygon(pts, Color(tint_color.r, tint_color.g, tint_color.b, alpha))
+	var fade: float = clampf(lifetime_remaining / 1.5, 0.28, 1.0)
+	var base_alpha: float = (1.0 if is_armed else 0.52) * fade
+	_sprite.modulate = Color(1.0, 1.0, 1.0, base_alpha)
+	if _armed_glint != null:
+		_armed_glint.visible = is_armed
 		if is_armed:
-			draw_line(Vector2(-radius, -1.0), Vector2(radius, -1.0), Color(1.0, 0.92, 0.65, alpha * (0.4 + 0.35 * pulse)), 1.4)
-	else:
-		# Bear Trap metallic jaws + armed pulse indicator.
-		var w: float = maxf(24.0, radius * 1.15)
-		draw_rect(Rect2(Vector2(-w * 0.5, -5.0), Vector2(w, 6.0)), Color(0.32, 0.35, 0.40, alpha), true)
-		draw_rect(Rect2(Vector2(-w * 0.5, -5.0), Vector2(w, 6.0)), Color(tint_color.r, tint_color.g, tint_color.b, alpha), false, 1.6)
-		# Jagged teeth
-		for tooth_i: int in range(4):
-			var tx: float = lerpf(-w * 0.38, w * 0.38, float(tooth_i) / 3.0)
-			var tooth_pts: PackedVector2Array = PackedVector2Array([
-				Vector2(tx - 2.5, -5.0),
-				Vector2(tx, -10.5),
-				Vector2(tx + 2.5, -5.0),
-			])
-			draw_colored_polygon(tooth_pts, Color(0.86, 0.90, 0.96, alpha))
-		if is_armed:
-			draw_circle(Vector2(0.0, -3.0), 3.0 + 1.2 * pulse, Color(1.0, 0.45, 0.22, 0.7 + 0.3 * pulse))
-		else:
-			draw_arc(Vector2(0.0, -6.0), 8.0, 0.0, TAU, 16, Color(0.85, 0.88, 0.95, 0.45), 1.4)
+			var pulse: float = 0.5 + 0.5 * sin(_phase)
+			_armed_glint.color = Color(tint_color.r, tint_color.g, tint_color.b, (0.35 + 0.55 * pulse) * fade)

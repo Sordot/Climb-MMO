@@ -120,9 +120,11 @@ func _ready() -> void:
 		_inventory_panel.equip_requested.connect(_session.request_equip_item)
 		_inventory_panel.unequip_requested.connect(_session.request_unequip_slot)
 		_inventory_panel.use_potion_requested.connect(_session.request_use_potion)
+		_inventory_panel.sell_item_requested.connect(_session.request_vendor_sell)
 		_vendor_panel.repair_all_requested.connect(_session.request_vendor_repair)
 		_vendor_panel.buy_item_requested.connect(_session.request_vendor_buy)
 		_vendor_panel.sell_item_requested.connect(_session.request_vendor_sell)
+		_vendor_panel.closed.connect(_on_vendor_panel_ui_closed)
 		_crafting_panel.craft_requested.connect(_session.request_craft_recipe)
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
@@ -241,6 +243,7 @@ func _close_competing_center_panels(keep_panel: CanvasLayer = null, keep_invento
 			else:
 				p.visible = false
 	if not keep_inventory and is_instance_valid(_inventory_panel) and _inventory_panel != keep_panel:
+		_inventory_panel.set_vendor_sell_mode(false)
 		_inventory_panel.visible = false
 
 
@@ -305,6 +308,7 @@ func _close_gameplay_panels() -> void:
 	if is_instance_valid(_peer_context_menu):
 		_peer_context_menu.visible = false
 	if is_instance_valid(_inventory_panel):
+		_inventory_panel.set_vendor_sell_mode(false)
 		_inventory_panel.visible = false
 	if is_instance_valid(_map_overlay):
 		_map_overlay.visible = false
@@ -339,10 +343,14 @@ func _toggle_inventory_panel() -> void:
 			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
 		return
 	if is_instance_valid(_inventory_panel):
-		var next_open: bool = not _inventory_panel.visible
-		if next_open and is_instance_valid(_system_menu):
-			_system_menu.visible = false
-		_inventory_panel.visible = next_open
+		if _inventory_panel.visible and not _inventory_panel.is_vendor_sell_mode():
+			_inventory_panel.visible = false
+		else:
+			if is_instance_valid(_vendor_panel) and _vendor_panel.visible:
+				_vendor_panel.close_panel()
+			if is_instance_valid(_system_menu):
+				_system_menu.visible = false
+			_inventory_panel.open_standalone()
 
 
 func _toggle_map_overlay() -> void:
@@ -575,8 +583,12 @@ func _on_local_class_updated(class_id: String) -> void:
 
 
 func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
-	if not _is_headless and is_instance_valid(_combat_hud):
+	if _is_headless:
+		return
+	if is_instance_valid(_combat_hud):
 		_combat_hud.apply_snapshot(snap)
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.update_combat_stats(snap, _session.get_class_config(snap.class_id))
 
 
 func _on_local_boss_snapshot_updated(boss_snap: EnemySnapshot) -> void:
@@ -665,11 +677,20 @@ func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_c
 	if not _is_headless and is_instance_valid(_vendor_panel):
 		_close_competing_center_panels(_vendor_panel, true)
 		_vendor_panel.open_vendor(vendor_name, catalog_ids, repair_cost)
+		if is_instance_valid(_inventory_panel):
+			_inventory_panel.open_vendor_sell_dock()
 
 
 func _on_vendor_closed() -> void:
 	if not _is_headless and is_instance_valid(_vendor_panel):
 		_vendor_panel.close_panel()
+	if not _is_headless and is_instance_valid(_inventory_panel):
+		_inventory_panel.close_vendor_sell_dock()
+
+
+func _on_vendor_panel_ui_closed() -> void:
+	if not _is_headless and is_instance_valid(_inventory_panel):
+		_inventory_panel.close_vendor_sell_dock()
 
 
 func _on_bank_opened(bank_name: String, bank_payload: Dictionary) -> void:

@@ -1,23 +1,44 @@
 class_name InventoryPanel
 extends CanvasLayer
-## Client-only Bag & Modular Equipment UI panel (Slice 0.6d polished layout).
-## Zero horizontal scroll; full stat breakdowns & durability numbers live cleanly in TooltipOverlay.
+## WoW-style Character Sheet (Left Wing) + 4x4 Grid Backpack UI (Right Wing) (Slice 0.8b).
+## Supports compact Backpack-Only mode when auto-docked beside VendorPanel for right-click selling.
+## All slots are pre-pooled and dirty-checked in place (zero per-update node churn).
 
 signal equip_requested(instance_uid: int)
 signal unequip_requested(slot_key: String)
 signal use_potion_requested(instance_uid: int)
+signal sell_item_requested(instance_uid: int)
 signal closed()
 
-var _last_payload: Dictionary = {}
+const BAG_GRID_SLOTS: int = 16
 
-@onready var _gold_label: Label = $Panel/VBox/Header/GoldLabel
+var _last_payload: Dictionary = {}
+var _vendor_sell_mode: bool = false
+var _paper_doll: CharacterPaperDollWidget = null
+var _bag_slots: Array[ItemSlotWidget] = []
+
+# Live combat stats for the Character Sheet summary (fed from local PlayerSnapshot)
+var _cls_display_name: String = "Knight"
+var _char_level: int = 1
+var _char_xp: int = 0
+var _char_xp_to_next: int = 100
+var _char_max_hp: int = 140
+var _char_uses_mana: bool = false
+var _char_max_mana: int = 0
+var _char_is_ghost: bool = false
+var _last_gold: int = -1
+var _last_bag_header: String = ""
+
+@onready var _panel: PanelContainer = $Panel
+@onready var _title_label: Label = $Panel/VBox/Header/TitleLabel
 @onready var _close_button: Button = $Panel/VBox/Header/CloseButton
-@onready var _equip_card: PanelContainer = $Panel/VBox/EquipCard
-@onready var _equip_box: VBoxContainer = $Panel/VBox/EquipCard/EquipVBox/EquipBox
-@onready var _bag_card: PanelContainer = $Panel/VBox/BagCard
-@onready var _bag_header: Label = $Panel/VBox/BagCard/BagVBox/BagHeader
-@onready var _bag_scroll: ScrollContainer = $Panel/VBox/BagCard/BagVBox/BagScroll
-@onready var _bag_box: VBoxContainer = $Panel/VBox/BagCard/BagVBox/BagScroll/BagBox
+@onready var _left_wing: VBoxContainer = $Panel/VBox/Wings/LeftWing
+@onready var _right_wing: PanelContainer = $Panel/VBox/Wings/RightWing
+@onready var _bag_header: Label = $Panel/VBox/Wings/RightWing/BagVBox/BagHeader
+@onready var _bag_grid: GridContainer = $Panel/VBox/Wings/RightWing/BagVBox/BagGrid
+@onready var _gold_icon: TextureRect = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/GoldIcon
+@onready var _gold_label: Label = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/GoldLabel
+@onready var _hint_label: Label = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/HintLabel
 
 
 func _ready() -> void:
@@ -26,79 +47,235 @@ func _ready() -> void:
 		return
 	visible = false
 	UiThemeFactory.apply_theme(self)
-	UiThemeFactory.style_section_card(_equip_card)
-	UiThemeFactory.style_section_card(_bag_card)
-	if _bag_scroll != null:
-		_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	visibility_changed.connect(func() -> void:
-		if not visible:
-			TooltipOverlay.hide_now()
+	UiThemeFactory.style_section_card(_right_wing)
+	UiThemeFactory.apply_bold_font(_title_label, 14)
+	UiThemeFactory.apply_bold_font(_gold_label, 13)
+
+	if _gold_icon != null:
+		_gold_icon.texture = UiThemeFactory.get_gold_coin_texture()
+		_gold_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	# Build reusable Character Sheet + live 3x Paper-Doll widget in left wing.
+	_paper_doll = CharacterPaperDollWidget.new(false)
+	_paper_doll.unequip_requested.connect(func(slot_key: String) -> void:
+		unequip_requested.emit(slot_key)
 	)
+	_left_wing.add_child(_paper_doll)
+
+	# Pre-allocate pooled 4x4 Backpack Grid slots (zero queue_free churn on updates).
+	for i: int in range(BAG_GRID_SLOTS):
+		var slot: ItemSlotWidget = ItemSlotWidget.new("", i)
+		slot.right_clicked.connect(_on_bag_slot_right_clicked)
+		_bag_grid.add_child(slot)
+		_bag_slots.append(slot)
+
+	visibility_changed.connect(_on_visibility_changed)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(_on_close_pressed)
+	_apply_layout_mode()
+
+
+func _on_visibility_changed() -> void:
+	if _paper_doll != null:
+		_paper_doll.set_preview_active(visible and not _vendor_sell_mode)
+	if not visible:
+		TooltipOverlay.hide_now()
+		if _vendor_sell_mode:
+			set_vendor_sell_mode(false)
+
+
+func set_vendor_sell_mode(enabled: bool) -> void:
+	if _vendor_sell_mode == enabled and _panel != null:
+		return
+	_vendor_sell_mode = enabled
+	_apply_layout_mode()
+	if not _last_payload.is_empty():
+		_refresh_bag_grid()
+
+
+func is_vendor_sell_mode() -> bool:
+	return _vendor_sell_mode
+
+
+func open_standalone() -> void:
+	set_vendor_sell_mode(false)
+	visible = true
+
+
+func open_vendor_sell_dock() -> void:
+	set_vendor_sell_mode(true)
+	visible = true
+
+
+func close_vendor_sell_dock() -> void:
+	if _vendor_sell_mode:
+		visible = false
+		set_vendor_sell_mode(false)
+
+
+func _apply_layout_mode() -> void:
+	if _panel == null:
+		return
+	if _left_wing != null:
+		_left_wing.visible = not _vendor_sell_mode
+	if _paper_doll != null:
+		_paper_doll.set_preview_active(visible and not _vendor_sell_mode)
+
+	if _vendor_sell_mode:
+		if _title_label != null:
+			_title_label.text = "Backpack  ·  Sell Mode"
+		if _hint_label != null:
+			_hint_label.text = "R-Click: Sell 1"
+			_hint_label.modulate = UiThemeFactory.COL_GOLD
+		# Dock cleanly right beside VendorPanel (center-right, clear of CombatHud).
+		_panel.anchor_left = 0.5
+		_panel.anchor_right = 0.5
+		_panel.anchor_top = 0.5
+		_panel.anchor_bottom = 0.5
+		_panel.offset_left = 78.0
+		_panel.offset_right = 330.0
+		_panel.offset_top = -245.0
+		_panel.offset_bottom = 105.0
+	else:
+		if _title_label != null:
+			_title_label.text = "Character & Backpack [I]"
+		if _hint_label != null:
+			_hint_label.text = "R-Click: Equip / Use"
+			_hint_label.modulate = UiThemeFactory.COL_TEXT_MUTED
+		# Classic two-wing Character Sheet + 4x4 Backpack anchored top-right (above CombatHud).
+		_panel.anchor_left = 1.0
+		_panel.anchor_right = 1.0
+		_panel.anchor_top = 0.0
+		_panel.anchor_bottom = 0.0
+		_panel.offset_left = -560.0
+		_panel.offset_right = -14.0
+		_panel.offset_top = 34.0
+		_panel.offset_bottom = 424.0
+	_panel.reset_size()
+
+
+func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
+	if snap == null:
+		return
+	var next_cls: String = cls_cfg.display_name if cls_cfg != null else snap.class_id.capitalize()
+	var next_uses_mp: bool = cls_cfg != null and cls_cfg.uses_mana
+	var next_max_hp: int = int(roundf(snap.max_hp))
+	var next_max_mp: int = int(roundf(snap.max_mana))
+	if (
+		next_cls == _cls_display_name
+		and snap.level == _char_level
+		and snap.xp == _char_xp
+		and snap.xp_to_next == _char_xp_to_next
+		and next_max_hp == _char_max_hp
+		and next_uses_mp == _char_uses_mana
+		and next_max_mp == _char_max_mana
+		and snap.is_ghost == _char_is_ghost
+	):
+		return
+	_cls_display_name = next_cls
+	_char_level = snap.level
+	_char_xp = snap.xp
+	_char_xp_to_next = snap.xp_to_next
+	_char_max_hp = next_max_hp
+	_char_uses_mana = next_uses_mp
+	_char_max_mana = next_max_mp
+	_char_is_ghost = snap.is_ghost
+	if not _last_payload.is_empty():
+		_refresh_paper_doll()
 
 
 func update_inventory(payload: Dictionary) -> void:
 	_last_payload = payload
-	TooltipOverlay.hide_now()
 	if _gold_label == null:
 		return
 
 	var gold: int = int(payload.get("gold", 0))
-	var bag_cap: int = int(payload.get("bag_capacity", 16))
-	var bag_arr: Array = payload.get("bag", []) as Array
-	var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
+	if gold != _last_gold:
+		_last_gold = gold
+		_gold_label.text = "%dg" % gold
 
-	_gold_label.text = "%dg" % gold
-	_bag_header.text = "Bag (%d / %d)  ·  Hover for stats" % [bag_arr.size(), bag_cap]
+	_refresh_paper_doll()
+	_refresh_bag_grid()
 
-	for child: Node in _equip_box.get_children():
-		child.queue_free()
 
-	for slot_key: String in InventoryService.EQUIP_SLOT_ORDER:
-		if eq_dict.has(slot_key):
-			var inst: ItemInstance = ItemInstance.from_dict(eq_dict[slot_key] as Dictionary)
-			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-			var cap_slot: String = slot_key
-			var row: PanelContainer = UiThemeFactory.create_item_row(
-				cfg,
-				inst,
-				slot_key.capitalize(),
-				"Unequip",
-				false,
-				func() -> void: unequip_requested.emit(cap_slot)
-			)
-			_equip_box.add_child(row)
-		else:
-			var empty_row: PanelContainer = UiThemeFactory.create_item_row(null, null, slot_key.capitalize(), "", false, Callable(), "", UiThemeFactory.COL_GOLD, true)
-			_equip_box.add_child(empty_row)
-
-	for child: Node in _bag_box.get_children():
-		child.queue_free()
-
-	if bag_arr.is_empty():
-		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "(Bag is empty)"
-		empty_lbl.modulate = UiThemeFactory.COL_TEXT_MUTED
-		empty_lbl.add_theme_font_size_override(&"font_size", 11)
-		_bag_box.add_child(empty_lbl)
+func _refresh_paper_doll() -> void:
+	if _paper_doll == null:
 		return
-
-	for item_val: Variant in bag_arr:
-		var inst: ItemInstance = ItemInstance.from_dict(item_val as Dictionary)
+	var eq_dict: Dictionary = _last_payload.get("equipped", {}) as Dictionary
+	var bonus_dmg: float = 0.0
+	var bonus_def: float = 0.0
+	var bonus_hp: float = 0.0
+	for slot_val: Variant in eq_dict.values():
+		if not (slot_val is Dictionary):
+			continue
+		var inst: ItemInstance = ItemInstance.from_dict(slot_val as Dictionary)
 		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-		var action_txt: String = ""
-		var action_cb: Callable = Callable()
-		var uid_cap: int = inst.instance_uid
-		if cfg != null and cfg.is_equippable():
-			action_txt = "Equip"
-			action_cb = func() -> void: equip_requested.emit(uid_cap)
-		elif cfg != null and cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
-			action_txt = "Use"
-			action_cb = func() -> void: use_potion_requested.emit(uid_cap)
+		if cfg != null and (cfg.max_durability <= 0 or inst.durability > 0):
+			bonus_dmg += cfg.bonus_damage
+			bonus_def += cfg.bonus_defense
+			bonus_hp += cfg.bonus_hp
 
-		var row: PanelContainer = UiThemeFactory.create_item_row(cfg, inst, "", action_txt, false, action_cb)
-		_bag_box.add_child(row)
+	var ghost_tag: String = "  [GHOST]" if _char_is_ghost else ""
+	var xp_str: String = "  ·  XP %d/%d" % [_char_xp, _char_xp_to_next] if _char_xp_to_next > 0 else "  ·  MAX"
+	var id_txt: String = "Lv %d %s%s%s" % [_char_level, _cls_display_name, xp_str, ghost_tag]
+	_paper_doll.update_sheet(
+		id_txt,
+		eq_dict,
+		_char_max_hp,
+		_char_uses_mana,
+		_char_max_mana,
+		int(roundf(bonus_dmg)),
+		int(roundf(bonus_def)),
+		int(roundf(bonus_hp))
+	)
+
+
+func _refresh_bag_grid() -> void:
+	var bag_cap: int = int(_last_payload.get("bag_capacity", BAG_GRID_SLOTS))
+	var bag_arr: Array = _last_payload.get("bag", []) as Array
+	var next_header: String = "Backpack (%d / %d)" % [bag_arr.size(), bag_cap]
+	if next_header != _last_bag_header:
+		_last_bag_header = next_header
+		_bag_header.text = next_header
+
+	for i: int in range(_bag_slots.size()):
+		var slot: ItemSlotWidget = _bag_slots[i]
+		if i < bag_arr.size():
+			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
+			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+			var hint: String = _get_bag_action_hint(cfg)
+			slot.set_slot_data(cfg, inst, hint, false)
+		else:
+			slot.clear_slot()
+
+
+func _get_bag_action_hint(cfg: ItemConfig) -> String:
+	if cfg == null:
+		return ""
+	if _vendor_sell_mode:
+		return "Right-click to sell for %dg" % cfg.sell_value
+	if cfg.is_equippable():
+		return "Right-click to equip"
+	if cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
+		return "Right-click to use"
+	return ""
+
+
+func _on_bag_slot_right_clicked(slot: ItemSlotWidget) -> void:
+	if not slot.has_item():
+		return
+	var cfg: ItemConfig = slot.get_item_config()
+	var inst: ItemInstance = slot.get_item_instance()
+	if cfg == null or inst == null:
+		return
+	if _vendor_sell_mode:
+		sell_item_requested.emit(inst.instance_uid)
+		return
+	# Guardrail: Right-clicking non-usable materials in standalone mode is a clean no-op (zero invalid RPCs).
+	if cfg.is_equippable():
+		equip_requested.emit(inst.instance_uid)
+	elif cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
+		use_potion_requested.emit(inst.instance_uid)
 
 
 func _on_close_pressed() -> void:

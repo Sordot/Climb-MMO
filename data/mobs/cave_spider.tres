@@ -65,3 +65,6 @@ gold_max = 8
 loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_hood"), SubResource("LootDropEntry_potion")])
 body_color = Color(0.48, 0.28, 0.58, 1)
 telegraph_color = Color(0.98, 0.62, 0.16, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/cave_spider.png"
+emissive_sheet_path = "res://assets/sprites/enemies/cave_spider_emissive.png"
+sprite_offset = Vector2(0, -16)

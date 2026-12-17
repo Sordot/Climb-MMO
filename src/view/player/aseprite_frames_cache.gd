@@ -4,6 +4,9 @@ extends RefCounted
 ## metadata pair into a cached Godot SpriteFrames resource with exact millisecond frame timings.
 
 const BASE_FPS: float = 10.0
+## Tags that loop continuously (character locomotion, enemy idle/move, ambient props).
+## One-shot combat/telegraph tags (windup, attack, roar, hit, dodge, jump, fall) intentionally
+## stay non-looping so they hold cleanly on their final pose during long telegraphs.
 const LOOPING_TAGS: Dictionary = {
 	"idle": true,
 	"walk": true,
@@ -12,6 +15,8 @@ const LOOPING_TAGS: Dictionary = {
 	"cast": true,
 	"ready": true,
 	"move": true,
+	"flicker": true,
+	"ambient": true,
 }
 
 ## png_path -> SpriteFrames

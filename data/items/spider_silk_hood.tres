@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/spider_silk_hood.png" id="icon_tex"]
 
 [resource]
 script = ExtResource("1_item")
@@ -23,3 +24,4 @@ equip_sheet_path = "res://assets/sprites/characters/sheets/helm_spider_silk_hood
 visual_color = Color(0.68, 0.36, 0.88, 1)
 visual_size = Vector2(26, 12)
 visual_offset = Vector2(0, -45)
+icon = ExtResource("icon_tex")

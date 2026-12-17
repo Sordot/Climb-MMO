@@ -10,10 +10,10 @@ script = ExtResource("1_inv")
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -336.0
+offset_left = -560.0
 offset_top = 34.0
-offset_right = -12.0
-offset_bottom = 448.0
+offset_right = -14.0
+offset_bottom = 424.0
 grow_horizontal = 0
 
 [node name="VBox" type="VBoxContainer" parent="Panel"]
@@ -28,13 +28,7 @@ theme_override_constants/separation = 8
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Inventory [I]"
-
-[node name="GoldLabel" type="Label" parent="Panel/VBox/Header"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-modulate = Color(1, 0.86, 0.34, 1)
-text = "25g"
+text = "Character & Backpack [I]"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
 custom_minimum_size = Vector2(26, 24)
@@ -43,43 +37,65 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 11
 text = "X"
 
-[node name="EquipCard" type="PanelContainer" parent="Panel/VBox"]
+[node name="Wings" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
 
-[node name="EquipVBox" type="VBoxContainer" parent="Panel/VBox/EquipCard"]
+[node name="LeftWing" type="VBoxContainer" parent="Panel/VBox/Wings"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="EquipHeader" type="Label" parent="Panel/VBox/EquipCard/EquipVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-modulate = Color(0.74, 0.84, 0.96, 1)
-text = "Equipped Gear (6 Slots)"
-
-[node name="EquipBox" type="VBoxContainer" parent="Panel/VBox/EquipCard/EquipVBox"]
-layout_mode = 2
-theme_override_constants/separation = 3
-
-[node name="BagCard" type="PanelContainer" parent="Panel/VBox"]
+[node name="RightWing" type="PanelContainer" parent="Panel/VBox/Wings"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="BagVBox" type="VBoxContainer" parent="Panel/VBox/BagCard"]
+[node name="BagVBox" type="VBoxContainer" parent="Panel/VBox/Wings/RightWing"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 
-[node name="BagHeader" type="Label" parent="Panel/VBox/BagCard/BagVBox"]
+[node name="BagHeader" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 modulate = Color(0.74, 0.84, 0.96, 1)
-text = "Bag (0 / 16)"
+text = "Backpack (0 / 16)"
 
-[node name="BagScroll" type="ScrollContainer" parent="Panel/VBox/BagCard/BagVBox"]
+[node name="BagGrid" type="GridContainer" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 4
+
+[node name="Spacer" type="Control" parent="Panel/VBox/Wings/RightWing/BagVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-horizontal_scroll_mode = 0
+mouse_filter = 2
 
-[node name="BagBox" type="VBoxContainer" parent="Panel/VBox/BagCard/BagVBox/BagScroll"]
+[node name="FooterSep" type="HSeparator" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+layout_mode = 2
+
+[node name="FooterRow" type="HBoxContainer" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GoldIcon" type="TextureRect" parent="Panel/VBox/Wings/RightWing/BagVBox/FooterRow"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 3
+
+[node name="GoldLabel" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox/FooterRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+modulate = Color(1, 0.86, 0.34, 1)
+text = "25g"
+
+[node name="HintLabel" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox/FooterRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.68, 0.74, 0.84, 1)
+text = "R-Click: Equip / Use"
+horizontal_alignment = 2

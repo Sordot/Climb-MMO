@@ -64,3 +64,12 @@ enum MobAttackType {
 @export_group("Greybox Visuals")
 @export var body_color: Color = Color(0.45, 0.28, 0.54, 1.0)
 @export var telegraph_color: Color = Color(0.98, 0.58, 0.16, 1.0)
+
+@export_group("Pixel-Art Visuals")
+## Exported Aseprite horizontal PNG sheet (sibling .json resolved via AsepriteFramesCache).
+## Leave empty for greybox fallback.
+@export var sprite_sheet_path: String = ""
+## Optional frame-synced unshaded emissive overlay sheet (glowing eyes / boss obsidian veins).
+@export var emissive_sheet_path: String = ""
+## Offset from feet (0, 0) so bottom of sprite frame sits flush on floor y = 0.
+@export var sprite_offset: Vector2 = Vector2(0.0, -16.0)

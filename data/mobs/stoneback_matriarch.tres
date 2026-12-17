@@ -65,3 +65,6 @@ gold_max = 45
 loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_relic"), SubResource("LootDropEntry_potions")])
 body_color = Color(0.36, 0.16, 0.48, 1)
 telegraph_color = Color(0.98, 0.22, 0.42, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch.png"
+emissive_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch_emissive.png"
+sprite_offset = Vector2(0, -32)

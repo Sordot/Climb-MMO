@@ -24,6 +24,28 @@ static var _cached_theme: Theme = null
 static var _cached_bold_font: FontVariation = null
 static var _cached_prompt_style: StyleBoxFlat = null
 static var _cached_peer_prompt_style: StyleBoxFlat = null
+static var _cached_gold_coin_tex: Texture2D = null
+
+
+## Returns the cached 16x16 pixel-art gold coin Texture2D (headless-safe).
+static func get_gold_coin_texture() -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	if _cached_gold_coin_tex != null:
+		return _cached_gold_coin_tex
+	const COIN_PATH: String = "res://assets/icons/items/gold_coin.png"
+	if ResourceLoader.exists(COIN_PATH):
+		var res: Resource = load(COIN_PATH)
+		if res is Texture2D:
+			_cached_gold_coin_tex = res as Texture2D
+			return _cached_gold_coin_tex
+	var abs_path: String = ProjectSettings.globalize_path(COIN_PATH)
+	if FileAccess.file_exists(abs_path):
+		var img: Image = Image.new()
+		if img.load(abs_path) == OK:
+			_cached_gold_coin_tex = ImageTexture.create_from_image(img)
+			return _cached_gold_coin_tex
+	return null
 
 
 ## Returns a cached emboldened FontVariation tuned for crisp legibility at 11–16 px (headless-safe).
@@ -227,12 +249,28 @@ static func create_item_row(
 
 	# 3px rarity accent bar on left edge
 	var bar: ColorRect = ColorRect.new()
-	bar.custom_minimum_size = Vector2(3.0, 18.0)
+	bar.custom_minimum_size = Vector2(3.0, 22.0)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rarity_col: Color = ItemConfig.get_rarity_color(cfg.rarity) if cfg != null else COL_TEXT_MUTED
 	bar.color = Color(rarity_col.r, rarity_col.g, rarity_col.b, 0.45 if dimmed else 0.95)
 	hbox.add_child(bar)
+
+	# Crisp 24x24 pixel-art item icon (Slice 0.8b)
+	if cfg != null and cfg.icon != null:
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.texture = cfg.icon
+		icon_rect.custom_minimum_size = Vector2(24.0, 24.0)
+		icon_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if dimmed:
+			icon_rect.modulate = Color(0.60, 0.60, 0.65, 0.72)
+		elif inst != null and cfg.max_durability > 0 and inst.durability <= 0:
+			icon_rect.modulate = Color(0.95, 0.45, 0.45, 0.88)
+		hbox.add_child(icon_rect)
 
 	# Optional compact slot label (Equipped / Inspect)
 	if not slot_prefix.is_empty():

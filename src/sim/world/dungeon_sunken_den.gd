@@ -7,6 +7,7 @@ extends FloorBase
 const SOURCE_ID: int = 0
 const TILE_SOLID: Vector2i = Vector2i(0, 0)
 const TILE_ONE_WAY: Vector2i = Vector2i(1, 0)
+const ARENA_BARRIER_TEX_PATH: String = "res://assets/sprites/props/arena_barrier_tile.png"
 
 @export var rebuild_default_layout: bool = false:
 	set(value):
@@ -19,20 +20,60 @@ const TILE_ONE_WAY: Vector2i = Vector2i(1, 0)
 @onready var _arena_barrier_col: CollisionShape2D = get_node_or_null("ArenaBarrier/CollisionShape2D") as CollisionShape2D
 @onready var _arena_barrier_visual: ColorRect = get_node_or_null("ArenaBarrier/BarrierVisual") as ColorRect
 @onready var _post_boss_portal: ZonePortal = get_node_or_null("Portals/PostBossReturnPortal") as ZonePortal
+var _arena_barrier_sprite: Sprite2D = null
 
 
 func _ready() -> void:
 	super()
 	_populate_layout(false)
+	_setup_arena_barrier_visual()
 	set_arena_sealed(false)
 	set_boss_defeated(false)
+
+
+func _setup_arena_barrier_visual() -> void:
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless" or _arena_barrier_body == null:
+		return
+	var tex: Texture2D = null
+	if ResourceLoader.exists(ARENA_BARRIER_TEX_PATH):
+		var res: Resource = ResourceLoader.load(ARENA_BARRIER_TEX_PATH)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(ARENA_BARRIER_TEX_PATH)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	if tex == null:
+		return
+	_arena_barrier_sprite = Sprite2D.new()
+	_arena_barrier_sprite.name = "BarrierRunicSprite"
+	_arena_barrier_sprite.texture = tex
+	_arena_barrier_sprite.centered = true
+	_arena_barrier_sprite.position = Vector2(0.0, -192.0)
+	_arena_barrier_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_arena_barrier_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_arena_barrier_sprite.region_enabled = true
+	_arena_barrier_sprite.region_rect = Rect2(0.0, 0.0, 24.0, 384.0)
+	# Guardrail: ArenaBarrier runic seal stays unshaded (light_mask = 0) so boss lock is unmistakable.
+	_arena_barrier_sprite.light_mask = 0
+	_arena_barrier_sprite.material = LightTextureCache.get_unshaded_material()
+	_arena_barrier_body.add_child(_arena_barrier_sprite)
+	if _arena_barrier_visual != null:
+		_arena_barrier_visual.visible = false
 
 
 func set_arena_sealed(sealed: bool) -> void:
 	if _arena_barrier_col != null:
 		_arena_barrier_col.set_deferred(&"disabled", not sealed)
-	if _arena_barrier_visual != null and DisplayServer.get_name() != "headless":
-		_arena_barrier_visual.visible = sealed
+	if DisplayServer.get_name() != "headless":
+		if _arena_barrier_sprite != null:
+			_arena_barrier_sprite.visible = sealed
+			if _arena_barrier_visual != null:
+				_arena_barrier_visual.visible = false
+		elif _arena_barrier_visual != null:
+			_arena_barrier_visual.visible = sealed
 	if _arena_barrier_body != null:
 		_arena_barrier_body.visible = sealed
 

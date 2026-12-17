@@ -162,7 +162,7 @@ static func show_rich(
 	_instance.call_deferred(&"_reposition_to_mouse", true)
 
 
-static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
+static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: String = "") -> void:
 	if cfg == null:
 		hide_now()
 		return
@@ -206,6 +206,9 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null) -> void:
 		lines.append("Stack: [b]%d / %d[/b]" % [inst.quantity, cfg.max_stack])
 	if not cfg.description.is_empty():
 		lines.append("[color=%s]\"%s\"[/color]" % [HEX_MUTED, _escape_bb(cfg.description)])
+	if not action_hint.is_empty():
+		var hint_hex: String = HEX_GOLD if action_hint.to_lower().contains("sell") else HEX_CYAN
+		lines.append("[color=%s][b]%s[/b][/color]" % [hint_hex, _escape_bb(action_hint)])
 
 	var footer_parts: Array[String] = ["Sell: %dg" % cfg.sell_value]
 	if cfg.buy_price > 0:

@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/boar_tusk_cleaver.png" id="icon_tex"]
 
 [resource]
 script = ExtResource("1_item")
@@ -22,3 +23,4 @@ max_stack = 1
 visual_color = Color(0.96, 0.78, 0.34, 1)
 visual_size = Vector2(22, 8)
 visual_offset = Vector2(21, -24)
+icon = ExtResource("icon_tex")

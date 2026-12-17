@@ -73,3 +73,6 @@ gold_max = 12
 loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_cleaver"), SubResource("LootDropEntry_cuirass"), SubResource("LootDropEntry_buckler"), SubResource("LootDropEntry_potion")])
 body_color = Color(0.58, 0.34, 0.24, 1)
 telegraph_color = Color(0.98, 0.24, 0.24, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/tunnel_boar.png"
+emissive_sheet_path = ""
+sprite_offset = Vector2(0, -18)

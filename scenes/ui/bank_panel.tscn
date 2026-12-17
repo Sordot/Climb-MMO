@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -340.0
-offset_top = -255.0
-offset_right = 340.0
-offset_bottom = 120.0
+offset_left = -312.0
+offset_top = -245.0
+offset_right = 312.0
+offset_bottom = 122.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -48,6 +48,14 @@ layout_mode = 2
 layout_mode = 2
 theme_override_constants/separation = 8
 
+[node name="GoldIcon" type="TextureRect" parent="Panel/VBox/GoldCard/GoldRow"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 3
+
 [node name="GoldSummaryLabel" type="Label" parent="Panel/VBox/GoldCard/GoldRow"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -56,7 +64,7 @@ modulate = Color(1, 0.86, 0.34, 1)
 text = "Bag: 0g   |   Vault: 0g"
 
 [node name="GoldInput" type="LineEdit" parent="Panel/VBox/GoldCard/GoldRow"]
-custom_minimum_size = Vector2(96, 0)
+custom_minimum_size = Vector2(92, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 placeholder_text = "Gold"
@@ -80,27 +88,22 @@ theme_override_constants/separation = 10
 
 [node name="BagCard" type="PanelContainer" parent="Panel/VBox/Columns"]
 layout_mode = 2
-size_flags_horizontal = 3
 
 [node name="BagCol" type="VBoxContainer" parent="Panel/VBox/Columns/BagCard"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 
 [node name="BagHeader" type="Label" parent="Panel/VBox/Columns/BagCard/BagCol"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 modulate = Color(0.74, 0.84, 0.96, 1)
-text = "Your Bag (0 / 16)"
+text = "Your Bag (0 / 16)  ·  R-Click: Deposit"
 
-[node name="BagScroll" type="ScrollContainer" parent="Panel/VBox/Columns/BagCard/BagCol"]
+[node name="BagGrid" type="GridContainer" parent="Panel/VBox/Columns/BagCard/BagCol"]
 layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="BagBox" type="VBoxContainer" parent="Panel/VBox/Columns/BagCard/BagCol/BagScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 4
 
 [node name="BankCard" type="PanelContainer" parent="Panel/VBox/Columns"]
 layout_mode = 2
@@ -108,20 +111,16 @@ size_flags_horizontal = 3
 
 [node name="BankCol" type="VBoxContainer" parent="Panel/VBox/Columns/BankCard"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 6
 
 [node name="BankHeader" type="Label" parent="Panel/VBox/Columns/BankCard/BankCol"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 modulate = Color(1, 0.86, 0.36, 1)
-text = "Sanctuary Vault (0 / 24)"
+text = "Sanctuary Vault (0 / 24)  ·  R-Click: Withdraw"
 
-[node name="BankScroll" type="ScrollContainer" parent="Panel/VBox/Columns/BankCard/BankCol"]
+[node name="BankGrid" type="GridContainer" parent="Panel/VBox/Columns/BankCard/BankCol"]
 layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="BankBox" type="VBoxContainer" parent="Panel/VBox/Columns/BankCard/BankCol/BankScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 6

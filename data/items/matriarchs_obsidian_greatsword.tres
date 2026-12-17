@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ItemConfig" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/matriarchs_obsidian_greatsword.png" id="icon_tex"]
 
 [resource]
 script = ExtResource("1_item")
@@ -24,3 +25,4 @@ equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_matriarchs_obs
 visual_color = Color(0.82, 0.36, 1.0, 1)
 visual_size = Vector2(30, 10)
 visual_offset = Vector2(24, -26)
+icon = ExtResource("icon_tex")

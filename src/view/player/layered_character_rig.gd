@@ -27,6 +27,10 @@ var _hit_flash_active: bool = false
 var _last_synced_anim: StringName = &""
 var _last_synced_frame: int = -1
 var _last_synced_flip: bool = false
+var _ui_preview_mode: bool = false
+var _preview_paused: bool = false
+var _pending_equipped_ids: Dictionary = {}
+var _has_pending_equipped: bool = false
 
 
 func _ready() -> void:
@@ -42,7 +46,56 @@ func _ready() -> void:
 		_body_sprite.frame_changed.connect(_on_body_frame_changed)
 		_body_sprite.animation_changed.connect(_on_body_frame_changed)
 		_body_sprite.play(&"idle")
-	_sync_all_gear_layers(true)
+	if _ui_preview_mode:
+		_apply_ui_preview_material()
+	if _has_pending_equipped:
+		_has_pending_equipped = false
+		apply_equipped_items(_pending_equipped_ids)
+	else:
+		_sync_all_gear_layers(true)
+	if _preview_paused:
+		set_preview_paused(true)
+
+
+## Configures this rig for crisp unshaded UI paper-doll previews (zero lighting or physics-interp overhead).
+func set_ui_preview_mode(enabled: bool) -> void:
+	_ui_preview_mode = enabled
+	if enabled:
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	if is_node_ready():
+		_apply_ui_preview_material()
+
+
+func _apply_ui_preview_material() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var mat: CanvasItemMaterial = LightTextureCache.get_unshaded_material() if _ui_preview_mode else null
+	var lmask: int = 0 if _ui_preview_mode else 1
+	if _body_sprite != null:
+		_body_sprite.material = mat
+		_body_sprite.light_mask = lmask
+	for spr_val: Variant in _slot_sprites.values():
+		var spr: AnimatedSprite2D = spr_val as AnimatedSprite2D
+		if spr != null:
+			spr.material = mat
+			spr.light_mask = lmask
+
+
+## Pauses/resumes animation & processing when a paper-doll panel is hidden (zero background cost).
+func set_preview_paused(paused: bool) -> void:
+	_preview_paused = paused
+	if DisplayServer.get_name() == "headless":
+		return
+	set_process(not paused)
+	if _body_sprite == null or _body_sprite.sprite_frames == null:
+		return
+	if paused:
+		if _body_sprite.is_playing():
+			_body_sprite.pause()
+	else:
+		if not _body_sprite.is_playing() and _body_sprite.sprite_frames.has_animation(&"idle"):
+			_body_sprite.play(&"idle")
+		_sync_all_gear_layers(true)
 
 
 func _build_layer_stack() -> void:
@@ -67,7 +120,11 @@ func _build_layer_stack() -> void:
 ## Updates all 6 equipment layers from equipped_item_ids.
 ## Un-arted items (equip_sheet_path == "") cleanly hide their gear layer (base rig only, zero greybox).
 func apply_equipped_items(equipped_ids: Dictionary) -> void:
-	if DisplayServer.get_name() == "headless" or _body_sprite == null:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _body_sprite == null:
+		_pending_equipped_ids = equipped_ids.duplicate()
+		_has_pending_equipped = true
 		return
 
 	var any_changed: bool = false

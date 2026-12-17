@@ -1,7 +1,8 @@
 class_name BankPanel
 extends CanvasLayer
-## Client-only Sanctuary Vault / Personal Stash UI (Slice 0.6d polished).
-## 24-slot personal bank + Gold storage; explicitly allows depositing [Bind on Pickup] gear.
+## Client-only Sanctuary Vault / Personal Stash Grid UI (Slice 0.8b).
+## Pooled zero-scroll 4x4 Bag Grid + 6x4 Vault Grid; right-click deposits/withdraws seamlessly
+## (explicitly allowing [Bind on Pickup] personal storage).
 
 signal deposit_item_requested(instance_uid: int)
 signal withdraw_item_requested(instance_uid: int)
@@ -9,24 +10,31 @@ signal deposit_gold_requested(amount: int)
 signal withdraw_gold_requested(amount: int)
 signal closed()
 
+const BAG_GRID_SLOTS: int = 16
+const BANK_GRID_SLOTS: int = 24
+
 var _inventory_payload: Dictionary = {}
 var _bank_payload: Dictionary = {}
+var _bag_slots: Array[ItemSlotWidget] = []
+var _bank_slots: Array[ItemSlotWidget] = []
+var _last_gold_text: String = ""
+var _last_bag_header: String = ""
+var _last_bank_header: String = ""
 
 @onready var _title_label: Label = $Panel/VBox/Header/TitleLabel
 @onready var _close_btn: Button = $Panel/VBox/Header/CloseButton
 @onready var _gold_card: PanelContainer = $Panel/VBox/GoldCard
+@onready var _gold_icon: TextureRect = $Panel/VBox/GoldCard/GoldRow/GoldIcon
 @onready var _gold_summary_label: Label = $Panel/VBox/GoldCard/GoldRow/GoldSummaryLabel
 @onready var _gold_input: LineEdit = $Panel/VBox/GoldCard/GoldRow/GoldInput
 @onready var _dep_gold_btn: Button = $Panel/VBox/GoldCard/GoldRow/DepositGoldButton
 @onready var _wd_gold_btn: Button = $Panel/VBox/GoldCard/GoldRow/WithdrawGoldButton
 @onready var _bag_card: PanelContainer = $Panel/VBox/Columns/BagCard
 @onready var _bag_header: Label = $Panel/VBox/Columns/BagCard/BagCol/BagHeader
-@onready var _bag_scroll: ScrollContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll
-@onready var _bag_box: VBoxContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll/BagBox
+@onready var _bag_grid: GridContainer = $Panel/VBox/Columns/BagCard/BagCol/BagGrid
 @onready var _bank_card: PanelContainer = $Panel/VBox/Columns/BankCard
 @onready var _bank_header: Label = $Panel/VBox/Columns/BankCard/BankCol/BankHeader
-@onready var _bank_scroll: ScrollContainer = $Panel/VBox/Columns/BankCard/BankCol/BankScroll
-@onready var _bank_box: VBoxContainer = $Panel/VBox/Columns/BankCard/BankCol/BankScroll/BankBox
+@onready var _bank_grid: GridContainer = $Panel/VBox/Columns/BankCard/BankCol/BankGrid
 
 
 func _ready() -> void:
@@ -35,13 +43,28 @@ func _ready() -> void:
 		return
 	visible = false
 	UiThemeFactory.apply_theme(self)
+	UiThemeFactory.apply_bold_font(_title_label, 14)
+	UiThemeFactory.apply_bold_font(_gold_summary_label, 12)
 	UiThemeFactory.style_section_card(_gold_card)
 	UiThemeFactory.style_section_card(_bag_card)
 	UiThemeFactory.style_section_card(_bank_card, Color(0.56, 0.48, 0.24, 0.92), 1)
-	if _bag_scroll != null:
-		_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	if _bank_scroll != null:
-		_bank_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	if _gold_icon != null:
+		_gold_icon.texture = UiThemeFactory.get_gold_coin_texture()
+		_gold_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+	for i: int in range(BAG_GRID_SLOTS):
+		var bslot: ItemSlotWidget = ItemSlotWidget.new("", i)
+		bslot.right_clicked.connect(_on_bag_slot_right_clicked)
+		_bag_grid.add_child(bslot)
+		_bag_slots.append(bslot)
+
+	for j: int in range(BANK_GRID_SLOTS):
+		var vslot: ItemSlotWidget = ItemSlotWidget.new("", j)
+		vslot.right_clicked.connect(_on_bank_slot_right_clicked)
+		_bank_grid.add_child(vslot)
+		_bank_slots.append(vslot)
+
 	visibility_changed.connect(func() -> void:
 		if not visible:
 			TooltipOverlay.hide_now()
@@ -97,44 +120,61 @@ func close_panel() -> void:
 
 
 func _refresh() -> void:
-	TooltipOverlay.hide_now()
 	if _gold_summary_label == null:
 		return
 
 	var bag_gold: int = int(_inventory_payload.get("gold", 0))
 	var bank_gold: int = int(_bank_payload.get("bank_gold", 0))
-	_gold_summary_label.text = "Bag: %dg   |   Vault: %dg" % [bag_gold, bank_gold]
+	var next_gold: String = "Bag: %dg   |   Vault: %dg" % [bag_gold, bank_gold]
+	if next_gold != _last_gold_text:
+		_last_gold_text = next_gold
+		_gold_summary_label.text = next_gold
 
 	var bag_arr: Array = _inventory_payload.get("bag", []) as Array
-	var bag_cap: int = int(_inventory_payload.get("bag_capacity", 16))
-	_bag_header.text = "Your Bag (%d / %d)" % [bag_arr.size(), bag_cap]
+	var bag_cap: int = int(_inventory_payload.get("bag_capacity", BAG_GRID_SLOTS))
+	var next_bh: String = "Your Bag (%d / %d)  ·  R-Click: Deposit" % [bag_arr.size(), bag_cap]
+	if next_bh != _last_bag_header:
+		_last_bag_header = next_bh
+		_bag_header.text = next_bh
 
 	var bank_arr: Array = _bank_payload.get("bank_items", []) as Array
-	var bank_cap: int = int(_bank_payload.get("bank_capacity", 24))
-	_bank_header.text = "Sanctuary Vault (%d / %d)" % [bank_arr.size(), bank_cap]
+	var bank_cap: int = int(_bank_payload.get("bank_capacity", BANK_GRID_SLOTS))
+	var next_vh: String = "Sanctuary Vault (%d / %d)  ·  R-Click: Withdraw" % [bank_arr.size(), bank_cap]
+	if next_vh != _last_bank_header:
+		_last_bank_header = next_vh
+		_bank_header.text = next_vh
 
-	_populate_list(_bag_box, bag_arr, "Deposit", true)
-	_populate_list(_bank_box, bank_arr, "Withdraw", false)
+	for i: int in range(_bag_slots.size()):
+		if i < bag_arr.size():
+			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
+			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+			_bag_slots[i].set_slot_data(cfg, inst, "Right-click to deposit", false)
+		else:
+			_bag_slots[i].clear_slot()
+
+	for j: int in range(_bank_slots.size()):
+		if j < bank_arr.size():
+			var vinst: ItemInstance = ItemInstance.from_dict(bank_arr[j] as Dictionary)
+			var vcfg: ItemConfig = ItemRegistry.get_item(vinst.item_id)
+			_bank_slots[j].set_slot_data(vcfg, vinst, "Right-click to withdraw", false)
+		else:
+			_bank_slots[j].clear_slot()
 
 
-func _populate_list(container: VBoxContainer, items: Array, btn_text: String, is_deposit: bool) -> void:
-	for child: Node in container.get_children():
-		child.queue_free()
-	if items.is_empty():
-		var empty_lbl: Label = Label.new()
-		empty_lbl.text = "(Empty)"
-		empty_lbl.modulate = UiThemeFactory.COL_TEXT_MUTED
-		empty_lbl.add_theme_font_size_override(&"font_size", 11)
-		container.add_child(empty_lbl)
+func _on_bag_slot_right_clicked(slot: ItemSlotWidget) -> void:
+	if not slot.has_item():
 		return
+	var inst: ItemInstance = slot.get_item_instance()
+	if inst != null:
+		deposit_item_requested.emit(inst.instance_uid)
 
-	for item_val: Variant in items:
-		var inst: ItemInstance = ItemInstance.from_dict(item_val as Dictionary)
-		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-		var uid_cap: int = inst.instance_uid
-		var cb: Callable = (func() -> void: deposit_item_requested.emit(uid_cap)) if is_deposit else (func() -> void: withdraw_item_requested.emit(uid_cap))
-		var row: PanelContainer = UiThemeFactory.create_item_row(cfg, inst, "", btn_text, false, cb)
-		container.add_child(row)
+
+func _on_bank_slot_right_clicked(slot: ItemSlotWidget) -> void:
+	if not slot.has_item():
+		return
+	var inst: ItemInstance = slot.get_item_instance()
+	if inst != null:
+		withdraw_item_requested.emit(inst.instance_uid)
 
 
 func _on_close_pressed() -> void:
