@@ -35,9 +35,13 @@ const ITEM_PATHS: Array[String] = [
 	# Consumables & Materials
 	"res://data/items/health_potion.tres",
 	"res://data/items/reinforced_bandage.tres",
+	"res://data/items/sporecap_tonic.tres",
+	"res://data/items/cobalt_salve.tres",
 	"res://data/items/spider_fang.tres",
 	"res://data/items/cave_moss.tres",
 	"res://data/items/iron_ore.tres",
+	"res://data/items/luminous_sporecap.tres",
+	"res://data/items/cobalt_ore.tres",
 ]
 
 static var _cache: Dictionary = {}

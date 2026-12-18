@@ -1,0 +1,34 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/explorer_cache.gd" id="1_cache"]
+
+[node name="ExplorerCache" type="Node2D"]
+script = ExtResource("1_cache")
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="FallbackRect" type="ColorRect" parent="Visuals"]
+offset_left = -14.0
+offset_top = -22.0
+offset_right = 14.0
+offset_bottom = 0.0
+mouse_filter = 2
+color = Color(0.76, 0.56, 0.24, 1)
+
+[node name="NameLabel" type="Label" parent="Visuals"]
+offset_left = -88.0
+offset_top = -46.0
+offset_right = 88.0
+offset_bottom = -30.0
+theme_override_font_sizes/font_size = 10
+text = "Explorer Cache"
+horizontal_alignment = 1
+
+[node name="PromptLabel" type="Label" parent="Visuals"]
+offset_left = -96.0
+offset_top = -66.0
+offset_right = 96.0
+offset_bottom = -46.0
+theme_override_font_sizes/font_size = 12
+text = "[E] Open Cache"
+horizontal_alignment = 1

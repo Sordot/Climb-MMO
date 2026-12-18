@@ -1,9 +1,7 @@
 class_name Floor01SetDressing
 extends Node2D
-## Client-only decorative environmental set dressing & animated wall torches for Floor 1 (Slice 0.8d).
-## Strictly zero collision shapes, strictly Z-ordered behind players/enemies/NPCs, and completely
-## skipped on --headless servers. Decorative wall torches pair an unshaded flickering flame with
-## a shared additive radial halo Sprite2D (zero extra PointLight2Ds -> locked frame pacing).
+## Client-only decorative environmental set dressing & animated wall torches for Floor 1 (Slice 0.14).
+## Covers expanded -576..3200 span with zero collision shapes and zero extra PointLight2Ds.
 
 const TORCH_BASE_PATH: String = "res://assets/sprites/props/wall_torch_base.png"
 const TORCH_FLAME_PATH: String = "res://assets/sprites/props/wall_torch_flame.png"
@@ -11,7 +9,6 @@ const BANNER_PATH: String = "res://assets/sprites/props/prop_banner.png"
 const CRATES_PATH: String = "res://assets/sprites/props/prop_crates.png"
 const WEAPON_RACK_PATH: String = "res://assets/sprites/props/prop_weapon_rack.png"
 const VAULT_CHAINS_PATH: String = "res://assets/sprites/props/prop_vault_chains.png"
-const STALACTITES_PATH: String = "res://assets/sprites/props/prop_stalactites.png"
 const SPIDER_WEB_PATH: String = "res://assets/sprites/props/prop_spider_web.png"
 const BOAR_DEBRIS_PATH: String = "res://assets/sprites/props/prop_boar_debris.png"
 const PLATFORM_BRACE_PATH: String = "res://assets/sprites/props/prop_platform_brace.png"
@@ -49,47 +46,58 @@ func _ready() -> void:
 
 
 func _populate_sanctuary_hub() -> void:
-	# Tattered expedition banners hung on the recessed Sanctuary stone wall (behind NPCs & players).
-	for bx: float in [-432.0, -256.0, -68.0]:
+	for bx: float in [-496.0, -310.0, -168.0, -52.0]:
 		_add_static_prop(BANNER_PATH, Vector2(bx, -122.0), Vector2.ZERO, -2, false, Color(0.92, 0.92, 0.96, 1.0))
 
-	# Camp crates, barrel, and weapon rack around Quartermaster (-384, 0).
-	_add_static_prop(CRATES_PATH, Vector2(-444.0, 0.0), Vector2(0.0, -14.0), 0, false)
-	_add_static_prop(CRATES_PATH, Vector2(-334.0, 0.0), Vector2(0.0, -14.0), 0, true)
-	_add_static_prop(WEAPON_RACK_PATH, Vector2(-304.0, 0.0), Vector2(0.0, -16.0), 0, false)
-
-	# Chained iron strongbox beside Vault Keeper (-128, 0).
-	_add_static_prop(VAULT_CHAINS_PATH, Vector2(-86.0, 0.0), Vector2(0.0, -18.0), 0, false)
+	_add_static_prop(CRATES_PATH, Vector2(-502.0, 0.0), Vector2(0.0, -14.0), 0, false)
+	_add_static_prop(CRATES_PATH, Vector2(-414.0, 0.0), Vector2(0.0, -14.0), 0, true)
+	_add_static_prop(WEAPON_RACK_PATH, Vector2(-268.0, 0.0), Vector2(0.0, -16.0), 0, false)
+	_add_static_prop(VAULT_CHAINS_PATH, Vector2(-72.0, 0.0), Vector2(0.0, -18.0), 0, false)
 
 
 func _populate_combat_wing() -> void:
-	# Translucent cave-spider webbing & hanging silk cocoons tucked into corners near Spider camps.
-	_add_static_prop(SPIDER_WEB_PATH, Vector2(118.0, -32.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.78))
-	_add_static_prop(SPIDER_WEB_PATH, Vector2(402.0, -96.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.72))
-	_add_static_prop(SPIDER_WEB_PATH, Vector2(1174.0, -86.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.78))
-	_add_static_prop(SPIDER_WEB_PATH, Vector2(1386.0, -86.0), Vector2(0.0, 16.0), -1, true, Color(0.88, 0.90, 0.96, 0.78))
+	# Spider webbing near Cave Spider Camp 1 (368) and Camp 2 (1856).
+	_add_static_prop(SPIDER_WEB_PATH, Vector2(268.0, -48.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.78))
+	_add_static_prop(SPIDER_WEB_PATH, Vector2(528.0, -118.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.72))
+	_add_static_prop(SPIDER_WEB_PATH, Vector2(1748.0, -118.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.78))
+	_add_static_prop(SPIDER_WEB_PATH, Vector2(1960.0, -214.0), Vector2(0.0, 16.0), -1, true, Color(0.88, 0.90, 0.96, 0.74))
 
-	# Scratched cavern boulders & bone shards near Tunnel Boar camp (752, 0).
-	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(688.0, 0.0), Vector2(0.0, -8.0), 0, false)
-	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(838.0, 0.0), Vector2(0.0, -8.0), 0, true)
+	# Boar bone shards & scratched boulders near Tunnel Boar Camps (1248 & 2464).
+	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(1184.0, 0.0), Vector2(0.0, -8.0), 0, false)
+	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(1332.0, 0.0), Vector2(0.0, -8.0), 0, true)
+	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(2396.0, 0.0), Vector2(0.0, -8.0), 0, false)
+	_add_static_prop(BOAR_DEBRIS_PATH, Vector2(2544.0, 0.0), Vector2(0.0, -8.0), 0, true)
 
-	# Timber support brackets tucked neatly underneath one-way platform ends.
+	# Field Scout & Relic Seeker outpost crates.
+	_add_static_prop(CRATES_PATH, Vector2(822.0, 0.0), Vector2(0.0, -14.0), 0, false)
+	_add_static_prop(CRATES_PATH, Vector2(2868.0, 0.0), Vector2(0.0, -14.0), 0, true)
+	_add_static_prop(BANNER_PATH, Vector2(2984.0, -116.0), Vector2.ZERO, -2, false, Color(0.88, 0.92, 0.98, 0.92))
+
+	# Timber support brackets tucked neatly underneath key one-way platform ends.
 	var brace_specs: Array = [
-		[Vector2(586.0, -86.0), false],
-		[Vector2(1014.0, -86.0), true],
-		[Vector2(1162.0, -86.0), false],
-		[Vector2(1398.0, -86.0), true],
-		[Vector2(650.0, -182.0), false],
-		[Vector2(950.0, -182.0), true],
-		[Vector2(682.0, -278.0), false],
-		[Vector2(1014.0, -278.0), true],
+		[Vector2(522.0, -118.0), false],
+		[Vector2(950.0, -118.0), true],
+		[Vector2(1098.0, -118.0), false],
+		[Vector2(1398.0, -118.0), true],
+		[Vector2(1578.0, -118.0), false],
+		[Vector2(1846.0, -118.0), true],
+		[Vector2(1002.0, -214.0), false],
+		[Vector2(1462.0, -214.0), true],
+		[Vector2(1578.0, -214.0), false],
+		[Vector2(2166.0, -214.0), true],
+		[Vector2(2250.0, -182.0), false],
+		[Vector2(2486.0, -182.0), true],
+		[Vector2(2762.0, -150.0), false],
+		[Vector2(2902.0, -150.0), true],
+		[Vector2(3018.0, -150.0), false],
+		[Vector2(3190.0, -150.0), true],
 	]
 	for b_entry: Variant in brace_specs:
 		var bpair: Array = b_entry as Array
 		_add_static_prop(PLATFORM_BRACE_PATH, bpair[0] as Vector2, Vector2(0.0, 12.0), -1, bool(bpair[1]))
 
-	# Subtle floor pebbles & moss tufts breaking up long flat stone runs.
-	var rubble_xs: Array[float] = [-496.0, -26.0, 180.0, 520.0, 912.0, 1110.0, 1420.0]
+	# Subtle floor pebbles & moss tufts spanning the entire -576..3200 corridor.
+	var rubble_xs: Array[float] = [-540.0, -28.0, 128.0, 480.0, 956.0, 1440.0, 1696.0, 2040.0, 2320.0, 2640.0, 2972.0]
 	for idx: int in range(rubble_xs.size()):
 		_add_static_prop(FLOOR_RUBBLE_PATH, Vector2(rubble_xs[idx], 0.0), Vector2(0.0, -5.0), 0, idx % 2 == 1)
 
@@ -101,15 +109,18 @@ func _populate_wall_torches() -> void:
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
 	var add_halo_mat: CanvasItemMaterial = LightTextureCache.get_unshaded_additive_material()
 
-	# Mounted on Sanctuary back wall, flanking the x=0 archway, on the solid mantle pillar, and near Floor 2 portal.
 	var torch_positions: Array[Vector2] = [
-		Vector2(-476.0, -78.0),
-		Vector2(-296.0, -86.0),
-		Vector2(-176.0, -86.0),
+		Vector2(-520.0, -78.0),
+		Vector2(-320.0, -86.0),
+		Vector2(-168.0, -86.0),
 		Vector2(-16.0, -96.0),
 		Vector2(34.0, -96.0),
-		Vector2(352.0, -76.0),
-		Vector2(1504.0, -76.0),
+		Vector2(820.0, -76.0),
+		Vector2(1018.0, -260.0),
+		Vector2(1510.0, -76.0),
+		Vector2(2118.0, -260.0),
+		Vector2(2880.0, -76.0),
+		Vector2(3024.0, -76.0),
 	]
 
 	for i: int in range(torch_positions.size()):
@@ -119,7 +130,6 @@ func _populate_wall_torches() -> void:
 		holder.position = pos
 		holder.z_index = -1
 
-		# 1. Shared additive radial halo Sprite2D (zero extra PointLight2Ds -> locked light budget!)
 		if halo_tex != null:
 			var halo: Sprite2D = Sprite2D.new()
 			halo.name = "AdditiveHalo"
@@ -131,7 +141,6 @@ func _populate_wall_torches() -> void:
 			halo.material = add_halo_mat
 			holder.add_child(halo)
 
-		# 2. Shaded wrought-iron bracket (light_mask = 1)
 		if base_tex != null:
 			var base_spr: Sprite2D = Sprite2D.new()
 			base_spr.name = "TorchBracket"
@@ -142,7 +151,6 @@ func _populate_wall_torches() -> void:
 			base_spr.material = null
 			holder.add_child(base_spr)
 
-		# 3. Unshaded 4-frame looping flame core (light_mask = 0, AsepriteFramesCache)
 		if flame_frames != null:
 			var fl_spr: AnimatedSprite2D = AnimatedSprite2D.new()
 			fl_spr.name = "TorchFlame"

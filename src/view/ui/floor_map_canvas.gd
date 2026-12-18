@@ -18,6 +18,8 @@ const MAP_ICON_PATHS: Dictionary = {
 	"bank": "res://assets/icons/map/map_bank.png",
 	"portal": "res://assets/icons/map/map_portal.png",
 	"node": "res://assets/icons/map/map_node.png",
+	"cache": "res://assets/icons/map/map_cache.png",
+	"landmark": "res://assets/icons/map/map_landmark.png",
 	"corpse": "res://assets/icons/map/map_corpse.png",
 	"boss": "res://assets/icons/map/map_boss.png",
 	"quest_available": "res://assets/icons/ui/quest_available.png",
@@ -82,12 +84,14 @@ func _draw() -> void:
 
 	var draw_w: float = maxf(16.0, size.x - PAD * 2.0)
 	var draw_h: float = maxf(16.0, size.y - PAD * 2.0)
-	var scale_x: float = draw_w / world_w
-	var scale_y: float = draw_h / world_h
-	var scale_uniform: float = minf(scale_x, scale_y)
+	var raw_sx: float = draw_w / world_w
+	var raw_sy: float = draw_h / world_h
+	# Bounded vertical readability boost keeps wide ~3,700 px floors crisp & multi-tiered on the map.
+	var scale_x: float = minf(raw_sx, raw_sy)
+	var scale_y: float = minf(raw_sy, scale_x * 1.65)
 
-	var offset_x: float = PAD + (draw_w - world_w * scale_uniform) * 0.5
-	var offset_y: float = PAD + (draw_h - world_h * scale_uniform) * 0.5
+	var offset_x: float = PAD + (draw_w - world_w * scale_x) * 0.5
+	var offset_y: float = PAD + (draw_h - world_h * scale_y) * 0.5
 
 	# 1. Draw explored chunk backdrops (unexplored areas stay dark fog of war).
 	for key_val: Variant in explored_chunks.keys():
@@ -98,39 +102,40 @@ func _draw() -> void:
 		var cy: int = int(parts[1])
 		var wx0: float = float(cx) * NetworkSession.FOG_CHUNK_WIDTH
 		var wy0: float = float(cy) * NetworkSession.FOG_CHUNK_HEIGHT
-		var p0: Vector2 = Vector2(offset_x + (wx0 - min_x) * scale_uniform, offset_y + (wy0 - WORLD_MIN_Y) * scale_uniform)
+		var p0: Vector2 = Vector2(offset_x + (wx0 - min_x) * scale_x, offset_y + (wy0 - WORLD_MIN_Y) * scale_y)
 		var p1: Vector2 = Vector2(
-			offset_x + (wx0 + NetworkSession.FOG_CHUNK_WIDTH - min_x) * scale_uniform,
-			offset_y + (wy0 + NetworkSession.FOG_CHUNK_HEIGHT - WORLD_MIN_Y) * scale_uniform
+			offset_x + (wx0 + NetworkSession.FOG_CHUNK_WIDTH - min_x) * scale_x,
+			offset_y + (wy0 + NetworkSession.FOG_CHUNK_HEIGHT - WORLD_MIN_Y) * scale_y
 		)
 		draw_rect(Rect2(p0, p1 - p0), Color(0.14, 0.17, 0.22, 1.0), true)
 
 	# 2. Draw SolidTerrainLayer cells inside explored chunks.
 	var solid_layer: TileMapLayer = floor_node.get_solid_tilemap()
 	if solid_layer != null:
-		var tile_px: float = maxf(2.0, 32.0 * scale_uniform)
+		var tile_px_x: float = maxf(2.0, 32.0 * scale_x)
+		var tile_px_y: float = maxf(2.0, 32.0 * scale_y)
 		for cell: Vector2i in solid_layer.get_used_cells():
 			var wp: Vector2 = Vector2(float(cell.x) * 32.0 + 16.0, float(cell.y) * 32.0 + 16.0)
 			if not _is_explored(wp):
 				continue
 			var mp: Vector2 = Vector2(
-				offset_x + (float(cell.x) * 32.0 - min_x) * scale_uniform,
-				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_uniform
+				offset_x + (float(cell.x) * 32.0 - min_x) * scale_x,
+				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_y
 			)
-			draw_rect(Rect2(mp, Vector2(tile_px + 0.5, tile_px + 0.5)), Color(0.42, 0.48, 0.56, 1.0), true)
+			draw_rect(Rect2(mp, Vector2(tile_px_x + 0.5, tile_px_y + 0.5)), Color(0.42, 0.48, 0.56, 1.0), true)
 
 	# 3. Draw OneWayPlatformsLayer ledges inside explored chunks.
 	var one_way_layer: TileMapLayer = floor_node.get_one_way_tilemap()
 	if one_way_layer != null:
-		var tile_w: float = maxf(2.0, 32.0 * scale_uniform)
-		var ledge_h: float = maxf(2.0, 8.0 * scale_uniform)
+		var tile_w: float = maxf(2.0, 32.0 * scale_x)
+		var ledge_h: float = maxf(2.0, 8.0 * scale_y)
 		for cell: Vector2i in one_way_layer.get_used_cells():
 			var wp: Vector2 = Vector2(float(cell.x) * 32.0 + 16.0, float(cell.y) * 32.0 + 6.0)
 			if not _is_explored(wp):
 				continue
 			var mp: Vector2 = Vector2(
-				offset_x + (float(cell.x) * 32.0 - min_x) * scale_uniform,
-				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_uniform
+				offset_x + (float(cell.x) * 32.0 - min_x) * scale_x,
+				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_y
 			)
 			draw_rect(Rect2(mp, Vector2(tile_w + 0.5, ledge_h)), Color(0.48, 0.72, 0.94, 1.0), true)
 
@@ -140,11 +145,11 @@ func _draw() -> void:
 		var bot_wp: Vector2 = Vector2(ladder.global_position.x, ladder.get_bottom_y())
 		if not _is_explored((top_wp + bot_wp) * 0.5) and not _is_explored(bot_wp):
 			continue
-		var p_top: Vector2 = Vector2(offset_x + (top_wp.x - min_x) * scale_uniform, offset_y + (top_wp.y - WORLD_MIN_Y) * scale_uniform)
-		var p_bot: Vector2 = Vector2(offset_x + (bot_wp.x - min_x) * scale_uniform, offset_y + (bot_wp.y - WORLD_MIN_Y) * scale_uniform)
+		var p_top: Vector2 = Vector2(offset_x + (top_wp.x - min_x) * scale_x, offset_y + (top_wp.y - WORLD_MIN_Y) * scale_y)
+		var p_bot: Vector2 = Vector2(offset_x + (bot_wp.x - min_x) * scale_x, offset_y + (bot_wp.y - WORLD_MIN_Y) * scale_y)
 		draw_line(p_top, p_bot, Color(0.84, 0.62, 0.34, 1.0), 3.0)
 
-	# 5. Draw Explored Landmarks (Portals, Vendors, Banks, Gathering Nodes, Boss Spawns) with pixel icons.
+	# 5. Draw Explored Landmarks (Portals, Vendors, Banks, NPCs, Gathering Nodes, Caches, Lore, Boss) with pixel icons.
 	var portal_tex: Texture2D = get_map_icon("portal")
 	for portal: ZonePortal in floor_node.get_portals():
 		if not portal.visible:
@@ -152,8 +157,8 @@ func _draw() -> void:
 		if not _is_explored(portal.global_position + Vector2(0.0, -24.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (portal.global_position.x - min_x) * scale_uniform,
-			offset_y + (portal.global_position.y - 32.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (portal.global_position.x - min_x) * scale_x,
+			offset_y + (portal.global_position.y - 32.0 - WORLD_MIN_Y) * scale_y
 		)
 		var tint: Color = Color(
 			clampf(portal.arch_color.r + 0.16, 0.0, 1.0),
@@ -168,8 +173,8 @@ func _draw() -> void:
 		if not _is_explored(vendor.global_position + Vector2(0.0, -24.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (vendor.global_position.x - min_x) * scale_uniform,
-			offset_y + (vendor.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (vendor.global_position.x - min_x) * scale_x,
+			offset_y + (vendor.global_position.y - 24.0 - WORLD_MIN_Y) * scale_y
 		)
 		_draw_marker(vendor_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.98, 0.82, 0.28, 1.0))
 		_draw_npc_quest_pin(vendor.get_npc_id(), mp + Vector2(0.0, -14.0))
@@ -179,8 +184,8 @@ func _draw() -> void:
 		if not _is_explored(bank.global_position + Vector2(0.0, -24.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (bank.global_position.x - min_x) * scale_uniform,
-			offset_y + (bank.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (bank.global_position.x - min_x) * scale_x,
+			offset_y + (bank.global_position.y - 24.0 - WORLD_MIN_Y) * scale_y
 		)
 		_draw_marker(bank_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.54, 0.72, 0.98, 1.0))
 		_draw_npc_quest_pin(bank.get_npc_id(), mp + Vector2(0.0, -14.0))
@@ -189,22 +194,22 @@ func _draw() -> void:
 		if not _is_explored(qnpc.global_position + Vector2(0.0, -24.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (qnpc.global_position.x - min_x) * scale_uniform,
-			offset_y + (qnpc.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (qnpc.global_position.x - min_x) * scale_x,
+			offset_y + (qnpc.global_position.y - 24.0 - WORLD_MIN_Y) * scale_y
 		)
 		var q_state: String = str(npc_quest_markers.get(qnpc.get_npc_id(), ""))
 		if not q_state.is_empty():
 			_draw_npc_quest_pin(qnpc.get_npc_id(), mp + Vector2(0.0, -6.0))
 		else:
-			draw_rect(Rect2(Vector2(floorf(mp.x) - 4.0, floorf(mp.y) - 4.0), Vector2(8.0, 8.0)), Color(0.86, 0.34, 0.38, 1.0), true)
+			draw_rect(Rect2(Vector2(floorf(mp.x) - 4.0, floorf(mp.y) - 4.0), Vector2(8.0, 8.0)), Color(0.86, 0.68, 0.36, 1.0), true)
 
 	var node_tex: Texture2D = get_map_icon("node")
 	for gnode: GatheringNode in floor_node.get_gathering_nodes():
 		if not _is_explored(gnode.global_position + Vector2(0.0, -16.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (gnode.global_position.x - min_x) * scale_uniform,
-			offset_y + (gnode.global_position.y - 16.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (gnode.global_position.x - min_x) * scale_x,
+			offset_y + (gnode.global_position.y - 16.0 - WORLD_MIN_Y) * scale_y
 		)
 		var col: Color = gnode.config.node_color if gnode.config != null else Color(0.35, 0.9, 0.55, 1.0)
 		var tint: Color = Color(
@@ -215,6 +220,26 @@ func _draw() -> void:
 		)
 		_draw_marker(node_tex, mp, tint, Vector2(8.0, 8.0), col)
 
+	var cache_tex: Texture2D = get_map_icon("cache")
+	for cache: ExplorerCache in floor_node.get_explorer_caches():
+		if not _is_explored(cache.global_position + Vector2(0.0, -16.0)):
+			continue
+		var mp: Vector2 = Vector2(
+			offset_x + (cache.global_position.x - min_x) * scale_x,
+			offset_y + (cache.global_position.y - 16.0 - WORLD_MIN_Y) * scale_y
+		)
+		_draw_marker(cache_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(1.0, 0.86, 0.32, 1.0))
+
+	var lm_tex: Texture2D = get_map_icon("landmark")
+	for lm: LoreLandmark in floor_node.get_lore_landmarks():
+		if not _is_explored(lm.global_position + Vector2(0.0, -24.0)):
+			continue
+		var mp: Vector2 = Vector2(
+			offset_x + (lm.global_position.x - min_x) * scale_x,
+			offset_y + (lm.global_position.y - 24.0 - WORLD_MIN_Y) * scale_y
+		)
+		_draw_marker(lm_tex, mp, Color.WHITE, Vector2(8.0, 10.0), Color(0.54, 0.88, 1.0, 1.0))
+
 	var boss_tex: Texture2D = get_map_icon("boss")
 	for spawn: MobSpawnMarker in floor_node.get_mob_spawn_markers():
 		if spawn.mob_config == null or not spawn.mob_config.is_boss:
@@ -222,8 +247,8 @@ func _draw() -> void:
 		if not _is_explored(spawn.global_position + Vector2(0.0, -24.0)):
 			continue
 		var mp: Vector2 = Vector2(
-			offset_x + (spawn.global_position.x - min_x) * scale_uniform,
-			offset_y + (spawn.global_position.y - 32.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (spawn.global_position.x - min_x) * scale_x,
+			offset_y + (spawn.global_position.y - 32.0 - WORLD_MIN_Y) * scale_y
 		)
 		_draw_marker(boss_tex, mp, Color.WHITE, Vector2(12.0, 12.0), Color(0.95, 0.25, 0.45, 1.0))
 
@@ -231,8 +256,8 @@ func _draw() -> void:
 	if bool(corpse_info.get("is_ghost", false)) and str(corpse_info.get("floor_id", "")) == floor_id:
 		var cpos: Vector2 = corpse_info.get("position", Vector2.ZERO) as Vector2
 		var cmp: Vector2 = Vector2(
-			offset_x + (cpos.x - min_x) * scale_uniform,
-			offset_y + (cpos.y - 18.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (cpos.x - min_x) * scale_x,
+			offset_y + (cpos.y - 18.0 - WORLD_MIN_Y) * scale_y
 		)
 		var corpse_tex: Texture2D = get_map_icon("corpse")
 		_draw_marker(corpse_tex, cmp, Color.WHITE, Vector2(10.0, 10.0), Color(0.48, 0.95, 1.0, 1.0))
@@ -244,15 +269,15 @@ func _draw() -> void:
 		if pin.size() < 4:
 			continue
 		var p_mp: Vector2 = Vector2(
-			offset_x + (float(pin[1]) - min_x) * scale_uniform,
-			offset_y + (float(pin[2]) - 24.0 - WORLD_MIN_Y) * scale_uniform
+			offset_x + (float(pin[1]) - min_x) * scale_x,
+			offset_y + (float(pin[2]) - 24.0 - WORLD_MIN_Y) * scale_y
 		)
 		_draw_marker(party_tex, p_mp, Color.WHITE, Vector2(10.0, 10.0), Color(0.32, 0.96, 0.52, 1.0))
 
 	# 8. Draw Local Player Pin on top.
 	var lmp: Vector2 = Vector2(
-		offset_x + (local_player_pos.x - min_x) * scale_uniform,
-		offset_y + (local_player_pos.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+		offset_x + (local_player_pos.x - min_x) * scale_x,
+		offset_y + (local_player_pos.y - 24.0 - WORLD_MIN_Y) * scale_y
 	)
 	var player_tex: Texture2D = get_map_icon("player")
 	_draw_marker(player_tex, lmp, Color.WHITE, Vector2(10.0, 10.0), Color(1.0, 0.95, 0.42, 1.0))

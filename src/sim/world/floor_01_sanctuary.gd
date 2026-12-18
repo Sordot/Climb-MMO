@@ -1,11 +1,11 @@
 @tool
 class_name Floor01Sanctuary
 extends FloorBase
-## Floor 1: Sanctuary Slice (Lv 1-3) — Pixel-Art Vertical Slice (Slice 0.8a).
-## Left side (x < 0): Central Safe Zone (shared Hub layer with recessed Sanctuary stonework).
-## Right side (x > 0): Combat Wing (player-capped wing layer with 3 platform tiers, ladder,
-## crouch tunnel, solid & one-way mantle ledges, and Ascend Portal to Floor 2).
-## Exact tile collision geometry is identical to Slice 0.1-0.7 with zero physics drift.
+## Floor 1: Sanctuary (Lv 1-3) — Expanded Exploration Layout (Slice 0.14).
+## x = -576..0: Central Safe Zone Hub (shared hub layer).
+## x = 0..3200: Expanded Combat Wing divided into Threshold Overlook, Tusk Hollow &
+## Upper Timber Galleries, and Ascent Terrace with multi-tier ledges, twin ladders,
+## anti-mob-soup spacing (>= 600 px between camps), 12 gathering nodes, 3 caches, and 3 landmarks.
 
 const SOURCE_ID: int = 0
 
@@ -62,8 +62,8 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Ground floor spanning Central Safe Zone (x = -18..-1) and Combat Wing (x = 0..52).
-	for x: int in range(-18, 53):
+	# Ground floor spanning Sanctuary Hub (x = -19..-1) and Expanded Wing (x = 0..101).
+	for x: int in range(-19, 102):
 		var top_tile: Vector2i
 		if x < 0:
 			top_tile = TILE_HUB_TOP_B if (posmod(x, 4) == 1) else TILE_HUB_TOP_A
@@ -73,43 +73,55 @@ func _populate_layout(force: bool) -> void:
 		var deep_tile: Vector2i = TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A
 		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, deep_tile)
 
-	# Hard left and right boundary walls.
-	for y: int in range(-13, 2):
+	# Hard left and right boundary walls (-608 and +3232).
+	for y: int in range(-14, 2):
 		var wall_tile: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-18, y), SOURCE_ID, wall_tile)
-		_solid_layer.set_cell(Vector2i(52, y), SOURCE_ID, wall_tile)
+		_solid_layer.set_cell(Vector2i(-19, y), SOURCE_ID, wall_tile)
+		_solid_layer.set_cell(Vector2i(101, y), SOURCE_ID, wall_tile)
 
-	# Combat Wing features (right of phase_threshold_x = 0):
-	# Low-ceiling crouch tunnel (32px opening above ground).
-	for x: int in range(3, 8):
+	# --- Beat 2: Threshold Overlook (x = 0..960, tiles 0..30) ---
+	# Low-ceiling crouch-under stone step (x = 160..256, top at y = -64 -> moss balcony step).
+	for x: int in range(5, 8):
 		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_TUNNEL_SLAB)
+	# Stepping one-way ledge (x = 352..448, top at y = -64) bridging up to Moss Balcony.
+	_fill_one_way_span(11, 15, -2)
+	# Elevated Moss Balcony (x = 512..960, top at y = -128 -> safe gathering & Miner's Journal).
+	_fill_one_way_span(16, 30, -4)
+	# Solid stone windbreak shielding Field Scout Mira's alcove from Cave Spider #1 (x = 704..768, top y = -64).
+	for x: int in range(22, 24):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_WALL_PILLAR)
+		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_WING_TOP_A if x == 22 else TILE_WING_TOP_B)
 
-	# Solid 4-tile ledge-mantle pillar (top at y = -128).
-	for x: int in range(10, 12):
-		for y: int in range(-4, 0):
-			var pillar_tile: Vector2i = (TILE_WING_TOP_B if x == 11 else TILE_WING_TOP_A) if y == -4 else TILE_WALL_PILLAR
-			_solid_layer.set_cell(Vector2i(x, y), SOURCE_ID, pillar_tile)
+	# --- Beat 3: Tusk Hollow & Upper Timber Galleries (x = 960..2240, tiles 30..70) ---
+	# Mid timber catwalks (y = -128) flanking Ladder #1 (x = 1040) and Ladder #2 (x = 2096).
+	_fill_one_way_span(34, 44, -4)
+	_fill_one_way_span(49, 58, -4)
+	# High continuous timber bypass gallery (y = -224; 96px jumpable center gap 1472..1568).
+	_fill_one_way_span(31, 46, -7)
+	_fill_one_way_span(49, 68, -7)
+	# High Timber Loft (y = -288; 64px step up from gallery -> Explorer Cache #1).
+	_fill_one_way_span(41, 46, -9)
 
-	# Tier 1 one-way platforms (y = -3 -> top at y = -96).
-	_fill_one_way_span(18, 32, -3)
-	_fill_one_way_span(36, 44, -3)
+	# --- Beat 4: Ascent Terrace & Approaches (x = 2240..3200, tiles 70..100) ---
+	# Upper Rocky Overlook extending from Ladder #2 (y = -192 & y = -256 -> Explorer Cache #2).
+	_fill_one_way_span(70, 78, -6)
+	_fill_one_way_span(78, 84, -8)
+	# Stepped stone bluff rising toward Ascent Terrace (x = 2688..2784, top at y = -64).
+	for x: int in range(84, 87):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_WING_TOP_B if x == 85 else TILE_WING_TOP_A)
+	# Upper Ascent Monolith Ledge (x = 2752..2912, top at y = -160).
+	_fill_one_way_span(86, 91, -5)
+	# High Masonry Shelf above Ascent Portal (x = 3008..3200, top at y = -160 -> Explorer Cache #3).
+	_fill_one_way_span(94, 100, -5)
 
-	# Tier 2 one-way platform (y = -6 -> top at y = -192; ladder at x = 24 tops out here).
-	_fill_one_way_span(20, 30, -6)
-
-	# One-way ledge-mantle test (y = -7 -> top at y = -224; 4 tiles above Tier 1 Right).
-	_fill_one_way_span(39, 46, -7)
-
-	# Tier 3 one-way platform (y = -9 -> top at y = -288; stacked for S drop-through chains).
-	_fill_one_way_span(21, 32, -9)
-
-	# Decorative recessed Sanctuary stonework & carved Hub <-> Wing threshold archway (client-only visuals).
+	# Decorative recessed Sanctuary stonework & carved Hub <-> Wing threshold archway (client-only).
 	if _backdrop_layer != null:
 		if DisplayServer.get_name() == "headless":
 			_backdrop_layer.visible = false
 		else:
 			_backdrop_layer.visible = true
-			for x: int in range(-17, 0):
+			for x: int in range(-18, 0):
 				for y: int in range(-7, 0):
 					var is_moss_brick: bool = (posmod(x * 3 + y * 5, 7) == 0)
 					_backdrop_layer.set_cell(Vector2i(x, y), SOURCE_ID, TILE_BACKWALL_B if is_moss_brick else TILE_BACKWALL_A)

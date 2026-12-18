@@ -1125,12 +1125,14 @@ func _on_npc_dialogue_closed() -> void:
 func _on_quest_event_received(event_type: String, _quest_title: String, _xp_gained: int, gold_gained: int) -> void:
 	if _is_headless or _audio_manager == null:
 		return
-	if event_type == "accepted":
+	if event_type == "accepted" or event_type == "discovery":
 		_audio_manager.play_ui_sfx("ui_quest_accept", -1.0, 0.02)
 	elif event_type == "completed":
 		_audio_manager.play_ui_sfx("ui_quest_complete", -0.5, 0.02)
 		if gold_gained > 0:
 			_audio_manager.play_ui_sfx("ui_coin", -2.5, 0.04)
+	elif event_type == "cache":
+		_audio_manager.play_ui_sfx("ui_coin", -1.2, 0.04)
 
 
 func _on_chat_message_received(channel: String, sender_peer_id: int, text: String) -> void:

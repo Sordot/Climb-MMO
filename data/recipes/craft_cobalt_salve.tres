@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/cobalt_salve.tres" id="2_salve"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "craft_cobalt_salve"
+display_name = "Cobalt-Infused Salve"
+profession_id = "first_aid"
+required_prof_level = 2
+requires_station = false
+ingredient_1_item_id = "luminous_sporecap"
+ingredient_1_qty = 1
+ingredient_2_item_id = "cobalt_ore"
+ingredient_2_qty = 1
+output_item = ExtResource("2_salve")
+output_qty = 1
+profession_xp_reward = 50
+first_craft_char_xp = 95

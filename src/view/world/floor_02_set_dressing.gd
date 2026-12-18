@@ -1,7 +1,7 @@
 class_name Floor02SetDressing
 extends Node2D
-## Client-only overgrown fungal cavern set dressing for Floor 2 Wilds (Slice 0.9 M5a).
-## Zero collision, zero extra PointLight2Ds (shared additive wall-torch halos only), --headless skipped.
+## Client-only overgrown fungal cavern set dressing for Expanded Floor 2 Wilds (Slice 0.14).
+## Covers -448..3264 with zero collision shapes and zero extra PointLight2Ds.
 
 const TORCH_BASE_PATH: String = "res://assets/sprites/props/wall_torch_base.png"
 const TORCH_FLAME_PATH: String = "res://assets/sprites/props/wall_torch_flame.png"
@@ -9,9 +9,9 @@ const SHROOM_BASE_PATH: String = "res://assets/sprites/props/prop_giant_mushroom
 const SHROOM_GLOW_PATH: String = "res://assets/sprites/props/prop_giant_mushroom_glow.png"
 const VINES_PATH: String = "res://assets/sprites/props/prop_hanging_vines.png"
 const MOSS_CLUMP_PATH: String = "res://assets/sprites/props/prop_moss_clump.png"
-const STALACTITES_PATH: String = "res://assets/sprites/props/prop_stalactites.png"
 const SPIDER_WEB_PATH: String = "res://assets/sprites/props/prop_spider_web.png"
 const BOAR_DEBRIS_PATH: String = "res://assets/sprites/props/prop_boar_debris.png"
+const CRATES_PATH: String = "res://assets/sprites/props/prop_crates.png"
 
 static var _tex_cache: Dictionary = {}
 
@@ -53,16 +53,19 @@ func _populate_mushrooms() -> void:
 	var add_mat: CanvasItemMaterial = LightTextureCache.get_unshaded_additive_material()
 	var halo_tex: Texture2D = LightTextureCache.get_radial_light()
 
-	# Foot-anchored giant bioluminescent mushrooms along Hub edge, outcrop, wild floor & ledges.
 	var placements: Array = [
-		[Vector2(-384.0, 0.0), false],
-		[Vector2(-92.0, 0.0), true],
-		[Vector2(214.0, -64.0), false],   # Atop the raised wild stone outcrop (x=5..8 -> 160..288, top y=-64)
-		[Vector2(560.0, 0.0), true],
-		[Vector2(768.0, 0.0), false],
-		[Vector2(432.0, -192.0), false],  # Tier 2 platform (y=-6 -> top -192)
-		[Vector2(672.0, -288.0), true],   # Tier 3 canopy platform (y=-9 -> top -288)
-		[Vector2(1148.0, 0.0), true],     # Framing the approach to Sunken Den
+		[Vector2(-408.0, 0.0), false],
+		[Vector2(-60.0, 0.0), true],
+		[Vector2(240.0, -64.0), false],
+		[Vector2(612.0, 0.0), true],
+		[Vector2(384.0, -192.0), false],
+		[Vector2(768.0, -288.0), true],
+		[Vector2(1196.0, 0.0), false],
+		[Vector2(1624.0, 0.0), true],
+		[Vector2(1800.0, -224.0), false],
+		[Vector2(2288.0, 0.0), true],
+		[Vector2(2760.0, -192.0), false],
+		[Vector2(2908.0, 0.0), true],
 	]
 	for p_val: Variant in placements:
 		var p: Array = p_val as Array
@@ -106,38 +109,50 @@ func _populate_mushrooms() -> void:
 
 
 func _populate_flora_and_debris() -> void:
-	# Floor moss clumps & tiny caps flush along y = 0 and outcrop top.
 	var moss_spots: Array[Vector2] = [
-		Vector2(-276.0, 0.0),
-		Vector2(-148.0, 0.0),
-		Vector2(64.0, 0.0),
-		Vector2(256.0, -64.0),
-		Vector2(344.0, 0.0),
-		Vector2(620.0, 0.0),
+		Vector2(-310.0, 0.0),
+		Vector2(-160.0, 0.0),
+		Vector2(88.0, 0.0),
+		Vector2(264.0, -64.0),
+		Vector2(544.0, 0.0),
 		Vector2(896.0, 0.0),
-		Vector2(1196.0, 0.0),
+		Vector2(1260.0, 0.0),
+		Vector2(1696.0, 0.0),
+		Vector2(2040.0, 0.0),
+		Vector2(2368.0, 0.0),
+		Vector2(2720.0, 0.0),
+		Vector2(3072.0, 0.0),
 	]
 	for i: int in range(moss_spots.size()):
 		_add_prop(MOSS_CLUMP_PATH, moss_spots[i], Vector2(0.0, -6.0), 1, i % 2 == 1)
 
-	# Hanging vines draped from underside of one-way platforms & cavern ceiling.
+	# Hanging vines draped from underside of one-way canopy & causeway platforms.
 	var vine_spots: Array[Vector2] = [
-		Vector2(384.0, -86.0),   # Under Tier 1 left
-		Vector2(576.0, -86.0),   # Under Tier 1 left
-		Vector2(960.0, -86.0),   # Under Tier 1 right
-		Vector2(1136.0, -86.0),  # Under Tier 1 right
-		Vector2(336.0, -182.0),  # Under Tier 2 bridge
-		Vector2(688.0, -182.0),  # Under Tier 2 bridge
-		Vector2(512.0, -278.0),  # Under Tier 3 canopy
-		Vector2(800.0, -278.0),  # Under Tier 3 canopy
+		Vector2(368.0, -86.0),
+		Vector2(504.0, -86.0),
+		Vector2(304.0, -182.0),
+		Vector2(672.0, -182.0),
+		Vector2(864.0, -182.0),
+		Vector2(744.0, -278.0),
+		Vector2(1624.0, -214.0),
+		Vector2(1904.0, -214.0),
+		Vector2(2144.0, -214.0),
+		Vector2(1824.0, -310.0),
+		Vector2(2656.0, -182.0),
+		Vector2(2984.0, -150.0),
 	]
 	for i: int in range(vine_spots.size()):
 		_add_prop(VINES_PATH, vine_spots[i], Vector2(0.0, 20.0), -1, i % 2 == 0)
 
-	# Storytelling camp debris near WildBoarCamp (416, 0) & WildSpiderCamp (1056, 0).
-	_add_prop(BOAR_DEBRIS_PATH, Vector2(456.0, 0.0), Vector2(0.0, -8.0), 0, false)
-	_add_prop(SPIDER_WEB_PATH, Vector2(1012.0, -86.0), Vector2(0.0, 12.0), -1, false, Color(0.82, 0.94, 0.90, 0.72))
-	_add_prop(SPIDER_WEB_PATH, Vector2(1124.0, -86.0), Vector2(0.0, 12.0), -1, true, Color(0.82, 0.94, 0.90, 0.72))
+	# Prospector's camp crates on the raised stone refuge (1344..1536, y = -96).
+	_add_prop(CRATES_PATH, Vector2(1388.0, -96.0), Vector2(0.0, -14.0), 0, false)
+	_add_prop(CRATES_PATH, Vector2(1496.0, -96.0), Vector2(0.0, -14.0), 0, true)
+
+	# Storytelling camp debris near Boars (1024, 2528) & Spiders (416, 1856).
+	_add_prop(SPIDER_WEB_PATH, Vector2(360.0, -86.0), Vector2(0.0, 12.0), -1, false, Color(0.82, 0.94, 0.90, 0.72))
+	_add_prop(BOAR_DEBRIS_PATH, Vector2(972.0, 0.0), Vector2(0.0, -8.0), 0, false)
+	_add_prop(SPIDER_WEB_PATH, Vector2(1808.0, -214.0), Vector2(0.0, 12.0), -1, true, Color(0.82, 0.94, 0.90, 0.72))
+	_add_prop(BOAR_DEBRIS_PATH, Vector2(2480.0, 0.0), Vector2(0.0, -8.0), 0, true)
 
 
 func _populate_wall_torches() -> void:
@@ -147,16 +162,18 @@ func _populate_wall_torches() -> void:
 	var unshaded: CanvasItemMaterial = LightTextureCache.get_unshaded_material()
 	var add_mat: CanvasItemMaterial = LightTextureCache.get_unshaded_additive_material()
 
-	# Warm amber in Hub safe zone; eerie arcane-violet near the Sunken Den dungeon entrance!
 	var torch_positions: Array[Vector2] = [
-		Vector2(-364.0, -84.0),
+		Vector2(-388.0, -84.0),
 		Vector2(-192.0, -84.0),
 		Vector2(-16.0, -96.0),
-		Vector2(1184.0, -88.0),
+		Vector2(1408.0, -168.0),
+		Vector2(1476.0, -168.0),
+		Vector2(2912.0, -88.0),
+		Vector2(3096.0, -88.0),
 	]
 	for i: int in range(torch_positions.size()):
 		var pos: Vector2 = torch_positions[i]
-		var is_dungeon_gate: bool = pos.x > 1000.0
+		var is_dungeon_gate: bool = pos.x > 2800.0
 		var holder: Node2D = Node2D.new()
 		holder.position = pos
 		holder.z_index = -1

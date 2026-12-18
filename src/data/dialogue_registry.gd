@@ -6,6 +6,11 @@ const DIALOGUE_PATHS: Array[String] = [
 	"res://data/dialogue/expedition_commander.tres",
 	"res://data/dialogue/sanctuary_quartermaster.tres",
 	"res://data/dialogue/sanctuary_vault.tres",
+	"res://data/dialogue/lore_archivist.tres",
+	"res://data/dialogue/field_scout.tres",
+	"res://data/dialogue/relic_seeker.tres",
+	"res://data/dialogue/field_mycologist.tres",
+	"res://data/dialogue/stranded_prospector.tres",
 ]
 
 static var _cache: Dictionary = {}
@@ -38,3 +43,11 @@ static func get_npc_display_name(npc_id: String) -> String:
 	if cfg != null and not cfg.display_name.is_empty():
 		return cfg.display_name
 	return npc_id.replace("_", " ").capitalize()
+
+
+static func get_all_npc_ids() -> PackedStringArray:
+	_ensure_loaded()
+	var ids: PackedStringArray = PackedStringArray()
+	for k: Variant in _cache.keys():
+		ids.append(str(k))
+	return ids

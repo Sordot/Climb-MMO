@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_fungal_monolith"
+title = "Glowing Fungal Monolith"
+subtitle = "Ancient Relic · Ruin Causeway"
+lore_body = "Teal mycelium threads through pre-Expedition glyphs carved long before humans entered the cavern.\n\nWhere the glowing hyphae touch the stone, the rock hums faintly in harmony with the cobalt veins below. Field Mycologists believe the fungal canopy acts as the Tower's living lung, circulating clean air down to Sanctuary."
+discovery_xp = 70
+base_texture_path = "res://assets/sprites/props/landmark_fungal_monolith.png"
+glow_texture_path = "res://assets/sprites/props/landmark_fungal_monolith_glow.png"
+halo_color = Color(0.32, 0.96, 0.78, 1)
+sprite_offset = Vector2(0, -28)
+interact_radius = 58.0

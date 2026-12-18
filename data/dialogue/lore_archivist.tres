@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_tower"]
+script = ExtResource("3_opt")
+label = "What do the archives say about the Climb?"
+next_node_id = "lore_tower"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_caches"]
+script = ExtResource("3_opt")
+label = "Where do climbers hide supply caches?"
+next_node_id = "lore_caches"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_professions"]
+script = ExtResource("3_opt")
+label = "Any notes on Botany, Mining, and Alchemy?"
+next_node_id = "lore_professions"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Ask about something else."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Quiet footsteps, climber — my ink is still drying. I chronicle every gallery, waystone, and lost expedition between Sanctuary and the upper vaults. If you inspect ancient tablets in the field, your discoveries teach you as surely as steel."
+options = Array[ExtResource("3_opt")]([SubResource("opt_tower"), SubResource("opt_caches"), SubResource("opt_professions")])
+
+[sub_resource type="Resource" id="node_tower"]
+script = ExtResource("2_node")
+node_id = "lore_tower"
+body_text = "The earliest stone markers speak of thirty-three rising chambers carved from living bedrock. Floor 1 is only the sunlit threshold — Floor 2 opens into the Fungal Wilds, where the Sealed Floor 3 Gate still waits for the Matriarch's downfall."
+options = Array[ExtResource("3_opt")]([SubResource("opt_caches"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_caches"]
+script = ExtResource("2_node")
+node_id = "lore_caches"
+body_text = "Our survey teams bolted timber lofts high above Tusk Hollow and along Floor 2's ruined arches. Climb the ladders, check high rock shelves, and you'll find ironbound Explorer Caches stocked with coin, tonics, and raw salvage."
+options = Array[ExtResource("3_opt")]([SubResource("opt_professions"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_professions"]
+script = ExtResource("2_node")
+node_id = "lore_professions"
+body_text = "Glowing Cave Moss and Iron Seams line Floor 1's balconies. Once you reach Level 4 and ascend to Floor 2, keep an eye out for Luminous Sporecaps and Deep Cobalt Veins — Alchemy and First Aid can brew them into far stronger field remedies."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "lore_archivist"
+display_name = "Lore Archivist Vael"
+subtitle = "Sanctuary Chronicler"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_tower"), SubResource("node_caches"), SubResource("node_professions")])

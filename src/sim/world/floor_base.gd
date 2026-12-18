@@ -16,6 +16,8 @@ extends Node2D
 @onready var _mob_spawns_container: Node2D = get_node_or_null("MobSpawns") as Node2D
 @onready var _npcs_container: Node2D = get_node_or_null("Npcs") as Node2D
 @onready var _nodes_container: Node2D = get_node_or_null("GatheringNodes") as Node2D
+@onready var _caches_container: Node2D = get_node_or_null("Caches") as Node2D
+@onready var _landmarks_container: Node2D = get_node_or_null("Landmarks") as Node2D
 @onready var _visual_markers: Node2D = get_node_or_null("VisualMarkers") as Node2D
 @onready var _solid_tilemap: TileMapLayer = get_node_or_null("SolidTerrainLayer") as TileMapLayer
 @onready var _one_way_tilemap: TileMapLayer = get_node_or_null("OneWayPlatformsLayer") as TileMapLayer
@@ -28,6 +30,8 @@ var _vendors_cache: Array[VendorNpc] = []
 var _banks_cache: Array[BankNpc] = []
 var _quest_npcs_cache: Array[QuestNpc] = []
 var _gathering_nodes_cache: Array[GatheringNode] = []
+var _explorer_caches_cache: Array[ExplorerCache] = []
+var _lore_landmarks_cache: Array[LoreLandmark] = []
 var _caches_built: bool = false
 
 
@@ -73,6 +77,18 @@ func rebuild_static_caches() -> void:
 		for child: Node in _nodes_container.get_children():
 			if child is GatheringNode:
 				_gathering_nodes_cache.append(child as GatheringNode)
+
+	_explorer_caches_cache.clear()
+	if _caches_container != null:
+		for child: Node in _caches_container.get_children():
+			if child is ExplorerCache:
+				_explorer_caches_cache.append(child as ExplorerCache)
+
+	_lore_landmarks_cache.clear()
+	if _landmarks_container != null:
+		for child: Node in _landmarks_container.get_children():
+			if child is LoreLandmark:
+				_lore_landmarks_cache.append(child as LoreLandmark)
 
 	_caches_built = true
 
@@ -223,6 +239,125 @@ func find_gathering_node_at(feet_pos: Vector2) -> GatheringNode:
 		if node.is_position_in_range(feet_pos):
 			return node
 	return null
+
+
+func get_explorer_caches() -> Array[ExplorerCache]:
+	if not _caches_built:
+		rebuild_static_caches()
+	return _explorer_caches_cache
+
+
+func find_explorer_cache_at(feet_pos: Vector2) -> ExplorerCache:
+	var best: ExplorerCache = null
+	var best_d: float = INF
+	for cache: ExplorerCache in get_explorer_caches():
+		if cache.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(cache.global_position)
+			if d < best_d:
+				best_d = d
+				best = cache
+	return best
+
+
+func get_lore_landmarks() -> Array[LoreLandmark]:
+	if not _caches_built:
+		rebuild_static_caches()
+	return _lore_landmarks_cache
+
+
+func find_lore_landmark_at(feet_pos: Vector2) -> LoreLandmark:
+	var best: LoreLandmark = null
+	var best_d: float = INF
+	for lm: LoreLandmark in get_lore_landmarks():
+		if lm.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(lm.global_position)
+			if d < best_d:
+				best_d = d
+				best = lm
+	return best
+
+
+## Guardrail: Resolves [E] cleanly to the single closest valid interactable in range
+## so nearby NPCs, caches, landmarks, gathering nodes, and portals never conflict.
+func find_closest_interactable(feet_pos: Vector2, current_layer: String) -> Dictionary:
+	var best_kind: String = ""
+	var best_node: Node = null
+	var best_extra: String = ""
+	var best_dist: float = INF
+
+	var in_hub: bool = (current_layer == "hub")
+
+	# QuestNpc works in both Hub and Wing (Field NPCs).
+	for qnpc: QuestNpc in get_quest_npcs():
+		if qnpc.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(qnpc.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_kind = "npc"
+				best_node = qnpc
+				best_extra = qnpc.get_npc_id()
+
+	# VendorNpc & BankNpc are Hub-only.
+	if in_hub:
+		for vendor: VendorNpc in get_vendors():
+			if vendor.is_position_in_range(feet_pos):
+				var d: float = feet_pos.distance_to(vendor.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_kind = "npc"
+					best_node = vendor
+					best_extra = vendor.get_npc_id()
+		for bank: BankNpc in get_banks():
+			if bank.is_position_in_range(feet_pos):
+				var d: float = feet_pos.distance_to(bank.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_kind = "npc"
+					best_node = bank
+					best_extra = bank.get_npc_id()
+
+	# Lore Landmarks work in both Hub and Wing.
+	for lm: LoreLandmark in get_lore_landmarks():
+		if lm.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(lm.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_kind = "landmark"
+				best_node = lm
+				best_extra = lm.get_landmark_id()
+
+	# Explorer Caches & Gathering Nodes live in Wings (non-hub).
+	if not in_hub:
+		for cache: ExplorerCache in get_explorer_caches():
+			if cache.is_position_in_range(feet_pos):
+				var d: float = feet_pos.distance_to(cache.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_kind = "cache"
+					best_node = cache
+					best_extra = cache.cache_uid
+		for gnode: GatheringNode in get_gathering_nodes():
+			if gnode.is_position_in_range(feet_pos):
+				var d: float = feet_pos.distance_to(gnode.global_position)
+				if d < best_dist:
+					best_dist = d
+					best_kind = "gather"
+					best_node = gnode
+					best_extra = gnode.node_uid
+
+	# Portals work in their valid layer.
+	for portal: ZonePortal in get_portals():
+		if portal.visible and portal.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(portal.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_kind = "portal"
+				best_node = portal
+				best_extra = portal.target_floor_id
+
+	if best_node == null:
+		return {}
+	return {"kind": best_kind, "node": best_node, "id": best_extra, "dist": best_dist}
 
 
 func get_solid_tilemap() -> TileMapLayer:

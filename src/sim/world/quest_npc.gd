@@ -10,6 +10,7 @@ extends Node2D
 @export var prompt_text: String = "[E] Talk"
 @export var interact_radius: float = 52.0
 @export var sprite_sheet_path: String = "res://assets/sprites/npcs/commander_npc.png"
+@export var chatter_lines: PackedStringArray = PackedStringArray()
 
 const CHATTER_LINES: Array[String] = [
 	"Keep your lanterns bright — the Cavern does not forgive carelessness.",
@@ -43,7 +44,8 @@ func _ready() -> void:
 		_setup_pixel_sprite()
 		_setup_quest_marker()
 		_chatter_cooldown = randf_range(16.0, 28.0)
-		_chatter_idx = randi() % CHATTER_LINES.size()
+		var lines_src: PackedStringArray = _get_active_chatter_lines()
+		_chatter_idx = randi() % maxi(1, lines_src.size())
 
 	if _name_label != null:
 		_name_label.text = display_name
@@ -127,9 +129,20 @@ func tick_ambient_chatter(delta: float, player_near: bool, panel_open: bool) -> 
 	_chatter_cooldown -= delta
 	if _chatter_cooldown <= 0.0:
 		_chatter_cooldown = randf_range(28.0, 42.0)
-		var line: String = CHATTER_LINES[_chatter_idx % CHATTER_LINES.size()]
-		_chatter_idx += 1
-		_show_ambient_bubble(line)
+		var lines_src: PackedStringArray = _get_active_chatter_lines()
+		if not lines_src.is_empty():
+			var line: String = lines_src[_chatter_idx % lines_src.size()]
+			_chatter_idx += 1
+			_show_ambient_bubble(line)
+
+
+func _get_active_chatter_lines() -> PackedStringArray:
+	if not chatter_lines.is_empty():
+		return chatter_lines
+	var defaults: PackedStringArray = PackedStringArray()
+	for s: String in CHATTER_LINES:
+		defaults.append(s)
+	return defaults
 
 
 func _show_ambient_bubble(text: String) -> void:

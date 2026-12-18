@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_gate"]
+script = ExtResource("3_opt")
+label = "What is the Sealed Floor 3 Gate?"
+next_node_id = "lore_gate"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_cobalt"]
+script = ExtResource("3_opt")
+label = "Where are the best Deep Cobalt Veins?"
+next_node_id = "lore_cobalt"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to camp talk."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Ho there, climber! Glad to see another lantern out on the Ruin Causeway. This raised stonework keeps the Ironback Boars off my boots while I assay the Deep Cobalt Veins."
+options = Array[ExtResource("3_opt")]([SubResource("opt_gate"), SubResource("opt_cobalt")])
+
+[sub_resource type="Resource" id="node_gate"]
+script = ExtResource("2_node")
+node_id = "lore_gate"
+body_text = "Keep heading east past the causeway and you'll hit the Deep Overlook. The monumental Sealed Floor 3 Gate stands locked by dormant violet runes — right beside the fissure leading into the Stoneback Matriarch's Sunken Den."
+options = Array[ExtResource("3_opt")]([SubResource("opt_cobalt"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_cobalt"]
+script = ExtResource("2_node")
+node_id = "lore_cobalt"
+body_text = "Deep Cobalt Veins sprout right along the broken causeway pillars above us and out on the Deep Overlook ledges. Climb the ladders on either side of the ruins, and watch the crown arch overhead — there's a delver's stash hidden up there."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "stranded_prospector"
+display_name = "Stranded Prospector Bram"
+subtitle = "Ruin Causeway Miner"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_gate"), SubResource("node_cobalt")])

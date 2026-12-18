@@ -24,6 +24,7 @@ class OptionRowSlot extends RefCounted:
 
 var _payload: Dictionary = {}
 var _npc_id: String = ""
+var _is_lore_mode: bool = false
 var _viewer_class_id: String = "knight"
 var _current_node_id: String = "root"
 var _selected_quest_id: String = ""
@@ -191,9 +192,16 @@ func open_dialogue(payload: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	TooltipOverlay.hide_now()
+	# Guardrail: Reset read-only lore mode completely before opening regular NPC dialogue.
+	_is_lore_mode = (str(payload.get("mode", "")) == "lore")
+	if _is_lore_mode:
+		_open_lore_mode(payload)
+		return
 	_payload = payload
 	_npc_id = str(payload.get("npc_id", ""))
 	_viewer_class_id = str(payload.get("player_class_id", _viewer_class_id))
+	_header_icon.texture = UiThemeFactory.get_ui_icon("icon_scroll")
+	_title_label.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
 	_title_label.text = str(payload.get("display_name", "NPC"))
 	var sub: String = str(payload.get("subtitle", ""))
 	_subtitle_label.text = sub
@@ -202,8 +210,44 @@ func open_dialogue(payload: Dictionary) -> void:
 	_selected_quest_id = ""
 	_selected_quest_state = ""
 	_selected_choice_idx = -1
+	_footer_close_btn.text = "Close [Esc]"
 	_render_dialogue_node(_current_node_id)
 	visible = true
+
+
+func _open_lore_mode(payload: Dictionary) -> void:
+	_payload = payload
+	_npc_id = ""
+	_current_node_id = ""
+	_selected_quest_id = ""
+	_selected_quest_state = ""
+	_selected_choice_idx = -1
+	_header_icon.texture = UiThemeFactory.get_ui_icon("icon_scroll")
+	_title_label.add_theme_color_override(&"font_color", Color(0.62, 0.92, 1.0, 1.0))
+	_title_label.text = str(payload.get("title", "Ancient Landmark"))
+	var sub: String = str(payload.get("subtitle", ""))
+	var xp_gained: int = int(payload.get("discovery_xp_awarded", 0))
+	if xp_gained > 0:
+		sub = "%s  ·  NEW DISCOVERY (+%d XP)" % [sub, xp_gained] if not sub.is_empty() else "NEW DISCOVERY (+%d XP)" % xp_gained
+	elif bool(payload.get("already_discovered", false)):
+		sub = "%s  ·  Discovered" % sub if not sub.is_empty() else "Discovered"
+	_subtitle_label.text = sub
+	_subtitle_label.visible = not sub.is_empty()
+
+	_dialogue_body_label.visible = true
+	_dialogue_body_label.text = str(payload.get("lore_body", ""))
+	_options_box.visible = false
+	for slot: OptionRowSlot in _option_pool:
+		slot.btn.visible = false
+	_quest_detail_box.visible = false
+	_back_button.visible = false
+	_primary_btn.visible = false
+	_footer_close_btn.text = "Close [Esc]"
+	visible = true
+
+
+func is_lore_mode() -> bool:
+	return _is_lore_mode
 
 
 func set_viewer_class_id(class_id: String) -> void:
@@ -212,6 +256,7 @@ func set_viewer_class_id(class_id: String) -> void:
 
 func close_panel() -> void:
 	TooltipOverlay.hide_now()
+	_is_lore_mode = false
 	_selected_quest_id = ""
 	_selected_choice_idx = -1
 	visible = false

@@ -96,6 +96,10 @@ static func compute_all_npc_markers(record: CharacterRecord) -> Dictionary:
 	for nid: String in KNOWN_NPC_IDS:
 		seen[nid] = true
 		markers[nid] = get_npc_marker_state(record, nid)
+	for nid: String in DialogueRegistry.get_all_npc_ids():
+		if not nid.is_empty() and not seen.has(nid):
+			seen[nid] = true
+			markers[nid] = get_npc_marker_state(record, nid)
 	for cfg: QuestConfig in QuestRegistry.get_all_quests():
 		if cfg == null:
 			continue

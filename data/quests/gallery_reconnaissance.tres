@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_spiders"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "cave_spider"
+description = "Cave Spiders cleared in the Overlook"
+required_count = 2
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="obj_moss"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cave_moss"
+description = "Glowing Cave Moss gathered"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_potions"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "gallery_reconnaissance"
+title = "Gallery Reconnaissance"
+level = 1
+min_level = 1
+giver_npc_id = "field_scout"
+turn_in_npc_id = "field_scout"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Thin out the Cave Spiders near Threshold Overlook and bring 2 Glowing Cave Moss to Field Scout Mira."
+offer_text = "I've been charting the balconies above Threshold Overlook, but the Cave Spiders keep creeping toward my ladder posts. Clear out two of the spiders and snip two bunches of Glowing Cave Moss from the upper ledges so I can mix fresh lantern salve."
+progress_text = "Check the Moss Balcony just west of me for Glowing Cave Moss — it's elevated safely above the spiders."
+completion_text = "Clean work, climber! The trail up to the Upper Timber Galleries is clear again. Take these potions and coin for the road east."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_spiders"), SubResource("obj_moss")])
+reward_xp = 85
+reward_gold = 25
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_potions")])
+choice_items = Array[ExtResource("3_rew")]([])

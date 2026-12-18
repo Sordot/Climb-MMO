@@ -83,6 +83,8 @@ var _peer_last_processed_seq: Dictionary = {}
 var _peer_last_frame: Dictionary = {}
 ## peer_id -> Dictionary{ node_uid: remaining_sec }
 var _peer_node_cooldowns: Dictionary = {}
+## peer_id -> Dictionary{ cache_uid: remaining_sec }
+var _peer_cache_cooldowns: Dictionary = {}
 ## peer_id -> last chat timestamp msec
 var _peer_last_chat_msec: Dictionary = {}
 var _snapshot_tick_counter: int = 0
@@ -425,7 +427,7 @@ func _server_physics_tick(delta: float) -> void:
 		_party_frame_timer = 0.0
 		_broadcast_party_frames()
 
-	# 6. Periodically sync personal gathering node cooldowns (~2 Hz) for countdown labels.
+	# 6. Periodically sync personal gathering node & explorer cache cooldowns (~2 Hz) for countdown labels.
 	_node_cd_sync_timer += delta
 	if _node_cd_sync_timer >= 0.5:
 		_node_cd_sync_timer = 0.0
@@ -434,6 +436,11 @@ func _server_physics_tick(delta: float) -> void:
 			var cds: Dictionary = _peer_node_cooldowns[pid] as Dictionary
 			if not cds.is_empty():
 				_rpc_sync_node_cooldowns.rpc_id(pid, cds.duplicate())
+		for c_peer_val: Variant in _peer_cache_cooldowns.keys():
+			var cpid: int = int(c_peer_val)
+			var ccds: Dictionary = _peer_cache_cooldowns[cpid] as Dictionary
+			if not ccds.is_empty():
+				_rpc_sync_cache_cooldowns.rpc_id(cpid, ccds.duplicate())
 
 	_telemetry_timer += delta
 	if _telemetry_timer >= 1.0:
@@ -459,6 +466,24 @@ func _tick_personal_node_cooldowns(delta: float) -> void:
 			for uid: String in expired:
 				cds.erase(uid)
 			_rpc_sync_node_cooldowns.rpc_id(pid, cds.duplicate())
+
+	for c_peer_val: Variant in _peer_cache_cooldowns.keys():
+		var cpid: int = int(c_peer_val)
+		var ccds: Dictionary = _peer_cache_cooldowns[cpid] as Dictionary
+		if ccds.is_empty():
+			continue
+		var c_expired: Array[String] = []
+		for cuid_val: Variant in ccds.keys():
+			var cuid: String = str(cuid_val)
+			var rem: float = float(ccds[cuid]) - delta
+			if rem <= 0.0:
+				c_expired.append(cuid)
+			else:
+				ccds[cuid] = rem
+		if not c_expired.is_empty():
+			for cuid: String in c_expired:
+				ccds.erase(cuid)
+			_rpc_sync_cache_cooldowns.rpc_id(cpid, ccds.duplicate())
 
 
 func _update_peer_fog_of_war(peer_id: int, floor_id: String, feet_pos: Vector2) -> void:
@@ -1124,6 +1149,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	_peer_highest_queued_seq[peer_id] = 0
 	_peer_last_processed_seq[peer_id] = 0
 	_peer_node_cooldowns[peer_id] = {}
+	_peer_cache_cooldowns[peer_id] = {}
 
 	var class_cfg: ClassConfig = get_class_config(record.class_id)
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
@@ -1150,6 +1176,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	_push_talents_state(peer_id)
 	_push_quests_state(peer_id)
 	_push_corpse_state(peer_id)
+	_rpc_sync_discovered_landmarks.rpc_id(peer_id, record.discovered_landmarks)
 	_emit_server_telemetry()
 
 
@@ -1168,6 +1195,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 	_peer_last_processed_seq.erase(peer_id)
 	_peer_last_frame.erase(peer_id)
 	_peer_node_cooldowns.erase(peer_id)
+	_peer_cache_cooldowns.erase(peer_id)
 	_peer_last_chat_msec.erase(peer_id)
 
 	for member_id: int in affected_party_peers:
@@ -1278,18 +1306,33 @@ func _rpc_request_interact() -> void:
 			_rpc_server_notice.rpc_id(sender_id, "You are a Ghost! Reclaim your corpse before interacting.", true)
 		return
 
-	# 2. Unified Sanctuary Hub NPC interaction (Expedition Commander, Quartermaster, Vault Keeper).
+	# 2. Guardrail: Resolve [E] to the single closest valid interactable in range
+	# (Hub & Field NPCs, Lore Landmarks, Explorer Caches, Gathering Nodes, and Zone Portals).
 	var current_layer: String = _zone_manager.get_peer_layer_id(sender_id)
-	if current_layer == "hub":
-		var npc_hit: Dictionary = floor_node.find_nearest_npc_at(player.global_position)
-		if not npc_hit.is_empty():
-			var npc_id: String = str(npc_hit["npc_id"])
-			_open_npc_dialogue_for_peer(sender_id, record, npc_id)
-			return
+	var hit: Dictionary = floor_node.find_closest_interactable(player.global_position, current_layer)
+	if hit.is_empty():
+		return
 
-	# 3. Shared Personal Gathering Nodes (Wing-only).
-	if current_layer != "hub":
-		var gather_node: GatheringNode = floor_node.find_gathering_node_at(player.global_position)
+	var hit_kind: String = str(hit["kind"])
+	if hit_kind == "npc":
+		var npc_id: String = str(hit["id"])
+		_open_npc_dialogue_for_peer(sender_id, record, npc_id)
+		return
+
+	if hit_kind == "landmark":
+		var lm: LoreLandmark = hit["node"] as LoreLandmark
+		if lm != null:
+			_handle_landmark_inspect(sender_id, player, cstate, record, lm)
+		return
+
+	if hit_kind == "cache":
+		var cache: ExplorerCache = hit["node"] as ExplorerCache
+		if cache != null:
+			_handle_explorer_cache_open(sender_id, player, cstate, record, cache)
+		return
+
+	if hit_kind == "gather":
+		var gather_node: GatheringNode = hit["node"] as GatheringNode
 		if gather_node != null and gather_node.config != null:
 			var cds: Dictionary = _peer_node_cooldowns.get(sender_id, {}) as Dictionary
 			var rem_cd: float = float(cds.get(gather_node.node_uid, 0.0))
@@ -1302,10 +1345,13 @@ func _rpc_request_interact() -> void:
 				_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to gather.", true)
 				return
 			cstate.start_gather_channel(gather_node.node_uid, gather_node.config, player.global_position)
-			return
+		return
+
+	if hit_kind != "portal":
+		return
 
 	# 4. ZonePortal transition (Level 4 hard gate enforced server-side).
-	var portal: ZonePortal = floor_node.find_portal_at(player.global_position)
+	var portal: ZonePortal = hit["node"] as ZonePortal
 	if portal == null:
 		return
 
@@ -2125,6 +2171,20 @@ func _rpc_sync_node_cooldowns(cooldowns_by_uid: Dictionary) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
+func _rpc_sync_cache_cooldowns(cooldowns_by_uid: Dictionary) -> void:
+	if not is_client_mode or _client_world == null:
+		return
+	_client_world.set_personal_cache_cooldowns(cooldowns_by_uid)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_discovered_landmarks(discovered: PackedStringArray) -> void:
+	if not is_client_mode or _client_world == null:
+		return
+	_client_world.set_discovered_landmarks(discovered)
+
+
+@rpc("authority", "call_remote", "reliable")
 func _rpc_sync_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2) -> void:
 	if not is_client_mode:
 		return
@@ -2860,6 +2920,80 @@ func _open_npc_dialogue_for_peer(peer_id: int, record: CharacterRecord, npc_id: 
 			_rpc_server_notice.rpc_id(peer_id, "%s: %d/%d%s" % [str(tu["obj_label"]), int(tu["count"]), int(tu["required"]), suffix], false)
 	var dlg_payload: Dictionary = QuestService.build_npc_dialogue_payload(record, npc_id)
 	_rpc_open_npc_dialogue.rpc_id(peer_id, dlg_payload)
+
+
+func _handle_landmark_inspect(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	record: CharacterRecord,
+	landmark: LoreLandmark
+) -> void:
+	var cfg: LoreLandmarkConfig = landmark.config if landmark.config != null else LandmarkRegistry.get_landmark(landmark.get_landmark_id())
+	var res: Dictionary = PoiService.inspect_landmark(record, cfg)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(peer_id, str(res.get("reason", "Cannot inspect landmark.")), true)
+		return
+
+	var xp_gained: int = int(res.get("discovery_xp_awarded", 0))
+	var leveled_up: bool = bool(res.get("leveled_up", false))
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(peer_id)
+
+	if xp_gained > 0 or not bool(res.get("already_discovered", true)):
+		_repository.save(record)
+		_rpc_sync_discovered_landmarks.rpc_id(peer_id, record.discovered_landmarks)
+		if leveled_up and cstate != null:
+			cstate.update_level(record.level, true)
+			_rpc_sync_player_meta.rpc_id(peer_id, record.level, record.class_id)
+			_push_talents_state(peer_id)
+			if inst != null and inst.combat_runtime != null:
+				inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % record.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+		if xp_gained > 0 and inst != null and inst.combat_runtime != null:
+			inst.combat_runtime.queue_floating_text("DISCOVERED! +%d XP" % xp_gained, player.global_position + Vector2(0.0, -58.0), Color(0.56, 0.92, 1.0, 1.0))
+		_rpc_quest_event.rpc_id(peer_id, "discovery", str(res.get("title", "")), xp_gained, 0)
+		_rpc_server_notice.rpc_id(peer_id, "Discovered: %s (+%d XP)" % [str(res.get("title", "")), xp_gained], false)
+
+	_rpc_open_npc_dialogue.rpc_id(peer_id, res)
+
+
+func _handle_explorer_cache_open(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	record: CharacterRecord,
+	cache: ExplorerCache
+) -> void:
+	if _reject_if_in_trade(peer_id):
+		return
+	var cds: Dictionary = _peer_cache_cooldowns.get(peer_id, {}) as Dictionary
+	var rem_cd: float = float(cds.get(cache.cache_uid, 0.0))
+	var res: Dictionary = PoiService.open_explorer_cache(record, cache.config, cstate.is_in_combat(), rem_cd)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(peer_id, str(res.get("reason", "Cannot open cache.")), true)
+		return
+
+	if not _peer_cache_cooldowns.has(peer_id):
+		_peer_cache_cooldowns[peer_id] = {}
+	(_peer_cache_cooldowns[peer_id] as Dictionary)[cache.cache_uid] = float(res["cooldown_sec"])
+
+	_repository.save(record)
+	_push_inventory_state(peer_id, true)
+	_rpc_sync_cache_cooldowns.rpc_id(peer_id, (_peer_cache_cooldowns[peer_id] as Dictionary).duplicate())
+
+	var gold_gained: int = int(res.get("gold_gained", 0))
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(peer_id)
+	if inst != null and inst.combat_runtime != null and gold_gained > 0:
+		inst.combat_runtime.queue_floating_text("+%dg" % gold_gained, player.global_position + Vector2(0.0, -56.0), Color(1.0, 0.88, 0.30, 1.0))
+
+	_rpc_quest_event.rpc_id(peer_id, "cache", str(res.get("cache_name", "Cache")), 0, gold_gained)
+
+	var loot_parts: Array[String] = ["Opened %s:" % str(res.get("cache_name", "Explorer Cache"))]
+	if gold_gained > 0:
+		loot_parts.append("+%dg" % gold_gained)
+	for it_val: Variant in (res.get("items", []) as Array):
+		var it: Dictionary = it_val as Dictionary
+		loot_parts.append("%s x%d" % [str(it["name"]), int(it["qty"])])
+	_rpc_server_notice.rpc_id(peer_id, " | ".join(loot_parts), false)
 
 
 func _validate_npc_proximity(peer_id: int, record: CharacterRecord, npc_id: String) -> bool:

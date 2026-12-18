@@ -53,6 +53,9 @@ var dungeon_lockouts: Dictionary = {}
 var active_quests: Dictionary = {}
 var completed_quests: PackedStringArray = PackedStringArray()
 
+# One-time World Landmark Discovery tracking (Slice 0.14):
+var discovered_landmarks: PackedStringArray = PackedStringArray()
+
 
 static func get_xp_for_next_level(current_level: int) -> int:
 	if current_level >= MAX_PHASE_0_LEVEL:
@@ -141,6 +144,7 @@ func duplicate_record() -> CharacterRecord:
 			prog_copy.append(int(pv))
 		copy.active_quests[qid] = {"progress": prog_copy}
 	copy.completed_quests = completed_quests.duplicate()
+	copy.discovered_landmarks = discovered_landmarks.duplicate()
 	return copy
 
 

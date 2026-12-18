@@ -61,6 +61,8 @@ func _setup_legend() -> void:
 		["bank", "Bank", Color.WHITE, Color(0.68, 0.82, 1.0, 1.0)],
 		["portal", "Portal", Color(0.64, 0.88, 1.0, 1.0), Color(0.76, 0.86, 0.98, 1.0)],
 		["node", "Node", Color(0.45, 0.96, 0.68, 1.0), Color(0.70, 0.92, 0.80, 1.0)],
+		["cache", "Cache", Color.WHITE, Color(1.0, 0.88, 0.44, 1.0)],
+		["landmark", "Lore", Color.WHITE, Color(0.62, 0.90, 1.0, 1.0)],
 		["corpse", "Corpse", Color.WHITE, Color(0.56, 0.94, 1.0, 1.0)],
 		["boss", "Boss", Color.WHITE, Color(0.98, 0.56, 0.68, 1.0)],
 		["quest_available", "Quest", Color.WHITE, Color(1.0, 0.88, 0.38, 1.0)],

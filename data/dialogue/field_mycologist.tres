@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_spores"]
+script = ExtResource("3_opt")
+label = "Tell me about Luminous Sporecaps."
+next_node_id = "lore_spores"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_canopy"]
+script = ExtResource("3_opt")
+label = "How should I navigate the Fungal Canopy?"
+next_node_id = "lore_canopy"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Return to other topics."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Welcome to Floor 2 — mind the spore drift! The Arrival Camp here is safe, and just east of the threshold the Fungal Canopy stretches for miles. If you gather Botany or Mining nodes, you're in paradise."
+options = Array[ExtResource("3_opt")]([SubResource("opt_spores"), SubResource("opt_canopy")])
+
+[sub_resource type="Resource" id="node_spores"]
+script = ExtResource("2_node")
+node_id = "lore_spores"
+body_text = "Luminous Sporecaps only bloom above Floor 1. Two caps brew into a potent Sporecap Tonic via Alchemy, and blending one with Deep Cobalt Ore lets First Aid craft Cobalt-Infused Salves — a lifesaver inside the Sunken Den."
+options = Array[ExtResource("3_opt")]([SubResource("opt_canopy"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_canopy"]
+script = ExtResource("2_node")
+node_id = "lore_canopy"
+body_text = "Climb the first ladder east of camp to ride the upper fungal shelves safely above the Deep Venom Spiders. Farther east on the ruined stone refuge, Prospector Bram has been holding out near the Cobalt Veins."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "field_mycologist"
+display_name = "Field Mycologist Lyra"
+subtitle = "Fungal Wilds Botanist"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_spores"), SubResource("node_canopy")])

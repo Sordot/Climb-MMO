@@ -5,6 +5,8 @@ extends RefCounted
 const RECIPE_PATHS: Array[String] = [
 	"res://data/recipes/brew_health_potion.tres",
 	"res://data/recipes/craft_reinforced_bandage.tres",
+	"res://data/recipes/brew_sporecap_tonic.tres",
+	"res://data/recipes/craft_cobalt_salve.tres",
 ]
 
 static var _cache: Dictionary = {}

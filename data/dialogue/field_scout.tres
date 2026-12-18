@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_galleries"]
+script = ExtResource("3_opt")
+label = "How safe are the Upper Galleries ahead?"
+next_node_id = "lore_galleries"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_hazards"]
+script = ExtResource("3_opt")
+label = "What should I watch out for in Tusk Hollow?"
+next_node_id = "lore_hazards"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to field report."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Keep your head low, climber — this stone windbreak is the last quiet pocket before Tusk Hollow. Take the ladder just east of here if you want to scout the upper timber galleries or harvest veins without waking the boars."
+options = Array[ExtResource("3_opt")]([SubResource("opt_galleries"), SubResource("opt_hazards")])
+
+[sub_resource type="Resource" id="node_galleries"]
+script = ExtResource("2_node")
+node_id = "lore_galleries"
+body_text = "The miners bolted twin ladders up to the timber catwalks so scouts could cross Tusk Hollow safely. There's even an old supply cache tucked on the loft above the middle gap, and a field journal up on the balcony behind me."
+options = Array[ExtResource("3_opt")]([SubResource("opt_hazards"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_hazards"]
+script = ExtResource("2_node")
+node_id = "lore_hazards"
+body_text = "Tunnel Boars telegraph their charge with a crimson hoof-scrape — dodge through them or jump onto a low ledge before impact. Cave Spiders spit upward if you perch in their sightline, so use solid stonework to break line of sight."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "field_scout"
+display_name = "Field Scout Mira"
+subtitle = "Threshold Outrider"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_galleries"), SubResource("node_hazards")])

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f1_sanctuary_waystone"
+title = "Sanctuary Expedition Waystone"
+subtitle = "Carved Marker · Floor 1 Sanctuary"
+lore_body = "Carved by the First Survey when Sanctuary's braziers were first kindled.\n\n\"Thirty-three vaults lie between the Dark Root and the open sky. Keep lantern oil close, chart every upper gallery, and trust the climbs that bypass the beasts below.\"\n\nFresh chalk tallies along the plinth mark climbers who ascended through the eastern archway this season."
+discovery_xp = 35
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.45, 0.86, 1, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

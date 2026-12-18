@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_iron"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "iron_ore"
+description = "Iron Ore mined from Floor 1 seams"
+required_count = 3
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_fangs"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "spider_fang"
+description = "Spider Fangs collected"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_potions"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "relics_of_the_lower_gallery"
+title = "Relics of the Lower Gallery"
+level = 2
+min_level = 1
+giver_npc_id = "relic_seeker"
+turn_in_npc_id = "relic_seeker"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Mine 3 Iron Ore from the Upper Galleries and collect 2 Spider Fangs for Relic Seeker Orin."
+offer_text = "Before you ascend to Floor 2, I need raw iron to brace my survey rig and two intact Spider Fangs to etch a resonance needle. Iron Seams line the Upper Timber Galleries and the shelf above the Ascent Portal — bring me both and I'll pay handsomely."
+progress_text = "Plenty of Iron Seams sit on the upper catwalks behind Tusk Hollow and right above this terrace."
+completion_text = "Prime ore and sharp fangs — my rig will hold steady even against Floor 2's tremors. Take your share of the expedition purse!"
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_iron"), SubResource("obj_fangs")])
+reward_xp = 115
+reward_gold = 40
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_potions")])
+choice_items = Array[ExtResource("3_rew")]([])

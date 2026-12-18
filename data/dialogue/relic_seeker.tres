@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_matriarch"]
+script = ExtResource("3_opt")
+label = "What is that obsidian shard you're holding?"
+next_node_id = "lore_matriarch"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_terrace"]
+script = ExtResource("3_opt")
+label = "Is Floor 2 ready for climbers?"
+next_node_id = "lore_terrace"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Other questions."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "You made it past Tusk Hollow in one piece — good. The air right here on the Ascent Terrace hums with resonance from Floor 2's portal. Catch your breath before stepping through."
+options = Array[ExtResource("3_opt")]([SubResource("opt_matriarch"), SubResource("opt_terrace")])
+
+[sub_resource type="Resource" id="node_matriarch"]
+script = ExtResource("2_node")
+node_id = "lore_matriarch"
+body_text = "A shed scale from the Stoneback Matriarch herself, found near the eastern cliff of Floor 2. Her hide turns aside glancing blows, and once she drops below half health she slams tremors across the entire Sunken Den floor. Jump cleanly when the purple seal flashes!"
+options = Array[ExtResource("3_opt")]([SubResource("opt_terrace"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_terrace"]
+script = ExtResource("2_node")
+node_id = "lore_terrace"
+body_text = "The Ascent Portal unlocks once you reach Level 4. Before you go, climb the ledge behind me to inspect the Carved Ascent Monolith — and check the high masonry shelf above the portal if you're keen on extra coin."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "relic_seeker"
+display_name = "Relic Seeker Orin"
+subtitle = "Obsidian Delver"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_matriarch"), SubResource("node_terrace")])

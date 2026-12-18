@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f1_miners_journal"
+title = "Old Miner's Journal Camp"
+subtitle = "Abandoned Outpost · Threshold Overlook"
+lore_body = "A weathered ledger rests open beside a guttering oil lantern, its ink still legible:\n\n\"Day 14 — The Cave Spiders nest along the floor, but their venom spits only reach where they hold clear sightlines. Build the timber galleries high across Tusk Hollow and bolt the ladder rungs tight.\n\nWe stashed spare potions and ore crates in the upper lofts for anyone bold enough to climb.\""
+discovery_xp = 40
+base_texture_path = "res://assets/sprites/props/landmark_journal_camp.png"
+glow_texture_path = "res://assets/sprites/props/landmark_journal_camp_glow.png"
+halo_color = Color(1, 0.78, 0.36, 1)
+sprite_offset = Vector2(0, -16)
+interact_radius = 56.0

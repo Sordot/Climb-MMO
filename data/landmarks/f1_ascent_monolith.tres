@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f1_ascent_monolith"
+title = "Carved Ascent Monolith"
+subtitle = "Survey Tablet · Ascent Terrace"
+lore_body = "Runes chiseled deep into dark granite face the eastern portal toward Floor 2:\n\n\"Beyond this threshold the air turns damp with glowing spores. Only climbers tempered to the fourth circle should step into the Fungal Wilds — for Ironback Boars charge harder than any beast of Floor 1, and farther east sleeps the Stoneback Matriarch.\""
+discovery_xp = 45
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.55, 0.92, 0.84, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

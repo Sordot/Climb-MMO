@@ -204,7 +204,7 @@ class MicroLifeLayer extends Node2D:
 				_respawn_ember(i, true)
 
 		if enable_droplets and drop_x_max > drop_x_min + 64.0:
-			_drop_count = 7
+			_drop_count = clampi(int(roundf((drop_x_max - drop_x_min) / 260.0)), 7, 15)
 			_drop_min_x = drop_x_min
 			_drop_max_x = drop_x_max
 			_drop_color = drop_tint
@@ -382,13 +382,37 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 		_spawn_static_glow(bank.global_position + Vector2(0.0, -24.0), Color(1.0, 0.84, 0.38, 1.0), 0.45, 1.8)
 		_mark_prompt_unshaded(bank)
 
+	for qnpc: QuestNpc in floor_node.get_quest_npcs():
+		_mark_prompt_unshaded(qnpc)
+
+	# Guardrail: Gathering nodes use lightweight shared additive halos (light_mask = 0, 0 PointLight2Ds)
+	# so 12 nodes per floor never inflate active PointLight2D counts.
+	var halo_tex: Texture2D = LightTextureCache.get_radial_light()
+	var add_mat: CanvasItemMaterial = LightTextureCache.get_unshaded_additive_material()
 	for gnode: GatheringNode in floor_node.get_gathering_nodes():
-		var is_moss: bool = gnode.config != null and gnode.config.profession_id == "botany"
+		var is_botany: bool = gnode.config != null and gnode.config.profession_id == "botany"
 		var ncol: Color = gnode.config.node_color if gnode.config != null else Color(0.32, 0.96, 0.78, 1.0)
-		_spawn_static_glow(gnode.global_position + Vector2(0.0, -14.0), ncol, 0.55 if is_moss else 0.30, 1.8 if is_moss else 1.2)
+		if halo_tex != null:
+			var halo: Sprite2D = Sprite2D.new()
+			halo.name = "NodeHalo"
+			halo.texture = halo_tex
+			halo.position = gnode.global_position + Vector2(0.0, -14.0)
+			var hscale: float = 0.72 if is_botany else 0.56
+			halo.scale = Vector2(hscale, hscale)
+			halo.modulate = Color(ncol.r, ncol.g, ncol.b, 0.24 if is_botany else 0.16)
+			halo.light_mask = 0
+			halo.material = add_mat
+			halo.z_index = -2
+			add_child(halo)
 		_mark_prompt_unshaded(gnode)
 
-	# 5. Drifting ambient cave dust / spore motes (unshaded, light_mask = 0, subtle low alpha, hidden on --bot clients).
+	for cache: ExplorerCache in floor_node.get_explorer_caches():
+		_mark_prompt_unshaded(cache)
+
+	for lm: LoreLandmark in floor_node.get_lore_landmarks():
+		_mark_prompt_unshaded(lm)
+
+	# 5. Drifting ambient cave dust / spore motes (unshaded, light_mask = 0, frustum-culled, hidden on --bot clients).
 	_mote_layer = AmbientMoteLayer.new()
 	_mote_layer.name = "AmbientMotes"
 	_mote_layer.z_index = 6
@@ -397,7 +421,8 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	_mote_layer.max_x = bounds.y + 100.0
 	_mote_layer.mote_color = cfg.mote_color
 	_mote_layer.material = LightTextureCache.get_unshaded_material()
-	_mote_layer.init_motes(cfg.cavern_seed, 28)
+	var mote_count: int = clampi(int(roundf((bounds.y - bounds.x) / 80.0)), 28, 56)
+	_mote_layer.init_motes(cfg.cavern_seed, mote_count)
 	_mote_layer.visible = not _bot_lightweight
 	add_child(_mote_layer)
 

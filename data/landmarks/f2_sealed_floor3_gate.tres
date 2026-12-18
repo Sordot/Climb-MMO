@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_sealed_floor3_gate"
+title = "Sealed Floor 3 Gate"
+subtitle = "Monumental Archway · Deep Overlook"
+lore_body = "Twin slabs of fitted slate and obsidian bar the ascent beyond Floor 2. A dormant violet-gold runic seal pulses quietly at the lock's heart.\n\nAn etched warning spans the keystone:\n\"THE THIRD ASCENT REMAINS BOUND UNTIL THE CAVERN'S GUARDIANS FALL.\"\n\nFor now, only the Sunken Den beside this overlook offers passage deeper into the Stoneback Matriarch's domain."
+discovery_xp = 85
+base_texture_path = "res://assets/sprites/props/landmark_sealed_gate.png"
+glow_texture_path = "res://assets/sprites/props/landmark_sealed_gate_glow.png"
+halo_color = Color(0.76, 0.46, 0.98, 1)
+sprite_offset = Vector2(0, -46)
+interact_radius = 68.0

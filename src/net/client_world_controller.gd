@@ -61,6 +61,8 @@ var _was_near_bank: bool = false
 var _was_near_any_npc: bool = false
 var _cached_npc_markers: Dictionary = {}
 var _personal_node_cooldowns: Dictionary = {}
+var _personal_cache_cooldowns: Dictionary = {}
+var _discovered_landmarks: Dictionary = {}
 var _ui_panel_blocks_skills: bool = false
 var _text_input_focused: bool = false
 var _bot_enabled: bool = false
@@ -193,6 +195,8 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 
 	_sync_corpse_marker()
 	_refresh_gathering_node_visuals()
+	_refresh_explorer_cache_visuals()
+	_refresh_lore_landmark_visuals()
 	_update_zone_ambience()
 	if is_transition and _audio_manager != null:
 		_audio_manager.play_sfx("portal_chime", spawn_pos, spawn_pos, true, -1.5, true)
@@ -457,6 +461,33 @@ func _refresh_gathering_node_visuals() -> void:
 		node.set_personal_cooldown(rem)
 
 
+func set_personal_cache_cooldowns(cooldowns_by_uid: Dictionary) -> void:
+	_personal_cache_cooldowns = cooldowns_by_uid.duplicate()
+	_refresh_explorer_cache_visuals()
+
+
+func _refresh_explorer_cache_visuals() -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	for cache: ExplorerCache in _current_floor.get_explorer_caches():
+		var rem: float = float(_personal_cache_cooldowns.get(cache.cache_uid, 0.0))
+		cache.set_personal_cooldown(rem)
+
+
+func set_discovered_landmarks(discovered: PackedStringArray) -> void:
+	_discovered_landmarks.clear()
+	for lid: String in discovered:
+		_discovered_landmarks[lid] = true
+	_refresh_lore_landmark_visuals()
+
+
+func _refresh_lore_landmark_visuals() -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	for lm: LoreLandmark in _current_floor.get_lore_landmarks():
+		lm.set_discovered(_discovered_landmarks.has(lm.get_landmark_id()))
+
+
 func sample_and_predict(delta: float) -> Array:
 	if not is_instance_valid(_local_player):
 		return []
@@ -647,7 +678,7 @@ func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_
 	)
 	if is_gathering_now:
 		var lower_lbl: String = _last_local_snap.channel_label.to_lower()
-		var is_mining: bool = lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam")
+		var is_mining: bool = lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam") or lower_lbl.contains("cobalt") or lower_lbl.contains("vein")
 		if not _was_local_gathering:
 			_local_gather_timer = 0.0
 		_local_gather_timer -= delta
@@ -1159,16 +1190,30 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 	if is_instance_valid(_corpse_marker):
 		_corpse_marker.update_proximity(feet_pos)
 
+	# Resolve single closest valid [E] interactable so overlapping prompts never compete.
+	var closest_e: Dictionary = {}
+	if not _is_ghost:
+		closest_e = _current_floor.find_closest_interactable(feet_pos, _current_layer_id)
+	var closest_e_node: Node = closest_e.get("node", null) as Node
+
 	for portal: ZonePortal in _current_floor.get_portals():
-		portal.set_prompt_visible(portal.visible and not _is_ghost and portal.is_position_in_range(feet_pos))
+		portal.set_prompt_visible(not _is_ghost and portal == closest_e_node)
 
 	for gnode: GatheringNode in _current_floor.get_gathering_nodes():
-		gnode.set_prompt_visible(not _is_ghost and gnode.is_position_in_range(feet_pos))
+		gnode.set_prompt_visible(not _is_ghost and gnode == closest_e_node)
+
+	for cache: ExplorerCache in _current_floor.get_explorer_caches():
+		cache.set_prompt_visible(not _is_ghost and cache == closest_e_node)
+
+	var near_any_landmark: bool = false
+	for lm: LoreLandmark in _current_floor.get_lore_landmarks():
+		lm.set_prompt_visible(not _is_ghost and lm == closest_e_node)
+		if not _is_ghost and feet_pos.distance_to(lm.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
+			near_any_landmark = true
 
 	var near_any_vendor: bool = false
 	for vendor: VendorNpc in _current_floor.get_vendors():
-		var in_prompt_range: bool = not _is_ghost and vendor.is_position_in_range(feet_pos)
-		vendor.set_prompt_visible(in_prompt_range)
+		vendor.set_prompt_visible(not _is_ghost and vendor == closest_e_node)
 		var v_dist: float = feet_pos.distance_to(vendor.global_position)
 		if not _is_ghost and v_dist <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_vendor = true
@@ -1180,8 +1225,7 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 
 	var near_any_bank: bool = false
 	for bank: BankNpc in _current_floor.get_banks():
-		var in_bank_prompt: bool = not _is_ghost and bank.is_position_in_range(feet_pos)
-		bank.set_prompt_visible(in_bank_prompt)
+		bank.set_prompt_visible(not _is_ghost and bank == closest_e_node)
 		var b_dist: float = feet_pos.distance_to(bank.global_position)
 		if not _is_ghost and b_dist <= BANK_AUTO_CLOSE_RADIUS:
 			near_any_bank = true
@@ -1193,14 +1237,13 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 
 	var near_any_quest_npc: bool = false
 	for qnpc: QuestNpc in _current_floor.get_quest_npcs():
-		var in_q_prompt: bool = not _is_ghost and qnpc.is_position_in_range(feet_pos)
-		qnpc.set_prompt_visible(in_q_prompt)
+		qnpc.set_prompt_visible(not _is_ghost and qnpc == closest_e_node)
 		var q_dist: float = feet_pos.distance_to(qnpc.global_position)
 		if not _is_ghost and q_dist <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_quest_npc = true
 		qnpc.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and q_dist <= 220.0, _ui_panel_blocks_skills)
 
-	var near_any_npc: bool = near_any_vendor or near_any_bank or near_any_quest_npc
+	var near_any_npc: bool = near_any_vendor or near_any_bank or near_any_quest_npc or near_any_landmark
 	if _was_near_any_npc and not near_any_npc:
 		npc_dialogue_range_exited.emit()
 	_was_near_any_npc = near_any_npc

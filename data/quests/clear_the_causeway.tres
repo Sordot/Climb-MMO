@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_boars"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "ironback_boar"
+description = "Ironback Boars cleared along the Wilds"
+required_count = 3
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="obj_cobalt"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cobalt_ore"
+description = "Deep Cobalt Ore mined"
+required_count = 3
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_salves"]
+script = ExtResource("3_rew")
+item_id = "cobalt_salve"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "clear_the_causeway"
+title = "Clear the Causeway"
+level = 5
+min_level = 4
+giver_npc_id = "stranded_prospector"
+turn_in_npc_id = "stranded_prospector"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Slay 3 Ironback Boars and mine 3 Deep Cobalt Ore for Stranded Prospector Bram on the Ruin Causeway."
+offer_text = "Those Ironback Boars have been charging right across my haul route between the Fungal Canopy and the Deep Overlook. Knock down three of those armored brutes and chip 3 Deep Cobalt Ore from the causeway veins so I can pack my assay back to camp!"
+progress_text = "Use the ladders flanking the Ruin Causeway to mine the high Deep Cobalt Veins safely."
+completion_text = "Now that's proper Delver work! Pure cobalt crystal and a quiet causeway at last. Take these Cobalt-Infused Salves and coin — you'll want them if you brave the Sunken Den eastward."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_boars"), SubResource("obj_cobalt")])
+reward_xp = 285
+reward_gold = 95
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_salves")])
+choice_items = Array[ExtResource("3_rew")]([])

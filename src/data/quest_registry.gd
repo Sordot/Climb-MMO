@@ -7,6 +7,10 @@ const QUEST_PATHS: Array[String] = [
 	"res://data/quests/expedition_supplies.tres",
 	"res://data/quests/tusk_and_hide.tres",
 	"res://data/quests/lair_of_the_matriarch.tres",
+	"res://data/quests/gallery_reconnaissance.tres",
+	"res://data/quests/relics_of_the_lower_gallery.tres",
+	"res://data/quests/canopy_spores.tres",
+	"res://data/quests/clear_the_causeway.tres",
 ]
 
 static var _cache: Dictionary = {}

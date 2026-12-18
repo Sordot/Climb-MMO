@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/sporecap_tonic.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "sporecap_tonic"
+display_name = "Sporecap Tonic"
+description = "Distilled Floor 2 fungal elixir. Restores 85 HP instantly (3s cooldown)."
+rarity = 1
+item_type = 2
+equip_slot = 0
+bind_type = 0
+bonus_hp = 0.0
+bonus_damage = 0.0
+bonus_defense = 0.0
+heal_amount = 85.0
+max_durability = 0
+buy_price = 28
+sell_value = 14
+max_stack = 20
+visual_color = Color(0.34, 0.94, 0.80, 1)
+visual_size = Vector2(8, 8)
+visual_offset = Vector2(0, 0)
+icon = ExtResource("2_icon")

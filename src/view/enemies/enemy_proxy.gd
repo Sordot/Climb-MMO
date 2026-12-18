@@ -121,52 +121,51 @@ class TelegraphGroundOverlay extends Node2D:
 			return
 
 		if kind == 5:
-			# Co-op-accurate Cave Spider upward-angled anti-perch venom cone in facing direction (light_mask=0, unshaded).
-			var v_col: Color = Color(0.46, 0.94, 0.22, 1.0).lerp(Color(0.88, 1.0, 0.28, 1.0), prog)
-			var v_border: Color = Color(1.0, 1.0, 0.90, 0.96) if flash_hot else Color(v_col.r, v_col.g, v_col.b, 0.90)
-			var origin: Vector2 = Vector2(facing_f * 12.0, -14.0)
-			var cone_len: float = 126.0 * (0.45 + 0.55 * prog)
-			var ang_low: float = deg_to_rad(-16.0) if facing_f > 0.0 else deg_to_rad(-164.0)
-			var ang_high: float = deg_to_rad(-72.0) if facing_f > 0.0 else deg_to_rad(-108.0)
-			var ang_mid: float = (ang_low + ang_high) * 0.5
-			var p_low: Vector2 = origin + Vector2.RIGHT.rotated(ang_low) * cone_len
-			var p_high: Vector2 = origin + Vector2.RIGHT.rotated(ang_high) * cone_len
-			var p_mid: Vector2 = origin + Vector2.RIGHT.rotated(ang_mid) * (cone_len * 1.08)
+			# Co-op-accurate live-tracking Cave Spider upward venom aim cone (follows target until 0.15s lock-in).
+			var v_col: Color = Color(0.46, 0.94, 0.22, 1.0).lerp(Color(0.92, 1.0, 0.30, 1.0), prog)
+			var v_border: Color = Color(1.0, 1.0, 0.90, 0.96) if flash_hot else Color(v_col.r, v_col.g, v_col.b, 0.92)
+			var origin: Vector2 = Vector2(facing_f * 14.0, -14.0)
+			var aim_ang: float = proxy_ref.get_visual_aim_angle()
+			var dir_mid: Vector2 = Vector2.RIGHT.rotated(aim_ang)
+			var max_len: float = 165.0 * (0.50 + 0.50 * prog)
+			var cone_len: float = proxy_ref.raycast_solid_distance(origin, dir_mid, max_len)
+			var half_spread: float = deg_to_rad(lerpf(14.0, 7.5, prog))
+			var p_low: Vector2 = origin + Vector2.RIGHT.rotated(aim_ang + half_spread) * cone_len
+			var p_high: Vector2 = origin + Vector2.RIGHT.rotated(aim_ang - half_spread) * cone_len
+			var p_mid: Vector2 = origin + dir_mid * (cone_len * 1.04)
 			var poly: PackedVector2Array = PackedVector2Array([origin, p_low, p_mid, p_high])
 			draw_colored_polygon(poly, Color(v_col.r, v_col.g, v_col.b, fill_alpha * 0.72))
 			draw_line(origin, p_low, v_border, 1.5)
 			draw_line(origin, p_high, v_border, 1.5)
 			draw_line(p_low, p_mid, v_border, 1.4)
 			draw_line(p_mid, p_high, v_border, 1.4)
-			# Animated rising venom trajectory dashes along cone centerline
-			var dir_mid: Vector2 = Vector2.RIGHT.rotated(ang_mid)
-			var scroll_v: float = fmod(anim_t * 88.0, 22.0)
+			# Animated rising venom trajectory dashes down the exact locked firing centerline
+			var scroll_v: float = fmod(anim_t * 96.0, 22.0)
 			var dv: float = scroll_v
-			while dv < cone_len - 10.0:
+			while dv < cone_len - 8.0:
 				draw_line(origin + dir_mid * dv, origin + dir_mid * minf(cone_len, dv + 9.0), v_border, 2.0)
 				dv += 22.0
 			return
 
 		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
 		if is_charge:
-			# Exact 1-for-1 Tunnel Boar / Stoneback Matriarch Charge lane (height = attack_hitbox_size.y, length = travel + half width)
+			# Exact 1-for-1 Tunnel Boar / Stoneback Matriarch Charge lane (clamped cleanly at solid walls/pillars)
 			var lane_h: float = cfg.attack_hitbox_size.y if cfg != null else 30.0
 			var lane_len: float = (cfg.attack_speed * cfg.attack_active_sec + cfg.attack_hitbox_size.x * 0.5) if cfg != null else 218.0
 			var start_x: float = facing_f * (sz.x * 0.25)
-			var end_x: float = start_x + facing_f * lane_len
-			# Clamp cleanly to floor/arena boundaries so lane never pokes through solid walls
+			var wall_dist: float = proxy_ref.raycast_solid_distance(Vector2(0.0, -12.0), Vector2(facing_f, 0.0), absf(start_x) + lane_len)
+			var clamped_len: float = maxf(0.0, wall_dist - absf(start_x))
+			var end_x: float = start_x + facing_f * clamped_len
 			var w_end: float = clampf(proxy_ref.global_position.x + end_x, bounds_x.x, bounds_x.y)
 			end_x = w_end - proxy_ref.global_position.x
 			var lx: float = minf(start_x, end_x)
 			var rx: float = maxf(start_x, end_x)
-			var w: float = maxf(16.0, rx - lx)
+			var w: float = maxf(10.0, rx - lx)
 			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.65), true)
-			# Converging progress sweep from origin toward charge endpoint
 			var sw_w: float = w * prog
 			var sw_x: float = start_x if facing_f > 0.0 else (start_x - sw_w)
 			draw_rect(Rect2(Vector2(sw_x, -lane_h), Vector2(sw_w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha), true)
 			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), border_col, false, 1.5)
-			# Scrolling directional pixel chevrons (>>>) inside the charge lane
 			var spacing: float = 26.0
 			var scroll: float = fmod(anim_t * 95.0, spacing)
 			var mid_y: float = -lane_h * 0.5
@@ -179,17 +178,21 @@ class TelegraphGroundOverlay extends Node2D:
 				draw_line(Vector2(tip_x, mid_y), Vector2(cx, mid_y + chev_h), border_col, 1.8)
 				dist += spacing
 		else:
-			# Exact 1-for-1 Cave Spider / Stoneback Matriarch Ground Shockwave floor lane (14px exact jump height!)
+			# Exact 1-for-1 Cave Spider / Stoneback Matriarch Ground Shockwave floor lane (14px height, stops flush at solid walls)
 			var lane_h: float = 14.0
 			var origin_off: float = 28.0 if proxy_ref.is_boss else 18.0
 			var lane_len: float = cfg.attack_range_travel if cfg != null else 270.0
 			var start_x: float = facing_f * origin_off
-			var end_x: float = start_x + facing_f * lane_len
+			var wall_dist: float = proxy_ref.raycast_solid_distance(Vector2(0.0, -10.0), Vector2(facing_f, 0.0), origin_off + lane_len)
+			if wall_dist <= origin_off + 2.0:
+				return
+			var clamped_len: float = maxf(0.0, wall_dist - origin_off)
+			var end_x: float = start_x + facing_f * clamped_len
 			var w_end: float = clampf(proxy_ref.global_position.x + end_x, bounds_x.x, bounds_x.y)
 			end_x = w_end - proxy_ref.global_position.x
 			var lx: float = minf(start_x, end_x)
 			var rx: float = maxf(start_x, end_x)
-			var w: float = maxf(16.0, rx - lx)
+			var w: float = maxf(10.0, rx - lx)
 			draw_rect(Rect2(Vector2(lx, -lane_h), Vector2(w, lane_h)), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.60), true)
 			var sw_w: float = w * prog
 			var sw_x: float = start_x if facing_f > 0.0 else (start_x - sw_w)
@@ -293,6 +296,8 @@ var _move_hold_timer: float = 0.0
 var _hit_anim_timer: float = 0.0
 var _facing: int = -1
 var _telegraph_progress: float = 0.0
+var _target_aim_angle: float = 0.0
+var _visual_aim_angle: float = 0.0
 var _windup_anim_time: float = 0.0
 var _windup_redraw_accum: float = 0.0
 var _is_slowed: bool = false
@@ -565,6 +570,24 @@ func get_world_position() -> Vector2:
 	return _target_pos
 
 
+func get_visual_aim_angle() -> float:
+	return _visual_aim_angle
+
+
+func raycast_solid_distance(local_origin: Vector2, dir: Vector2, max_dist: float) -> float:
+	var w2d: World2D = get_world_2d()
+	if w2d == null or max_dist <= 1.0:
+		return max_dist
+	var from_pt: Vector2 = global_position + local_origin
+	var to_pt: Vector2 = from_pt + dir.normalized() * max_dist
+	var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(from_pt, to_pt, 1)
+	ray.hit_from_inside = true
+	var hit: Dictionary = w2d.direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		return max_dist
+	return clampf(from_pt.distance_to(hit["position"] as Vector2), 0.0, max_dist)
+
+
 func has_status(effect_id: String) -> bool:
 	for s_val: Variant in statuses:
 		var arr: Array = s_val as Array
@@ -598,10 +621,12 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	taunt_remaining = snap.taunt_remaining
 	statuses = snap.statuses
 	_telegraph_progress = snap.telegraph_progress
+	_target_aim_angle = snap.telegraph_aim_angle
 	_is_slowed = snap.is_slowed
 
 	if prev_state != EnemyController.AIState.WINDUP and ai_state == EnemyController.AIState.WINDUP:
 		windup_started.emit(snap.position, is_boss, telegraph_kind)
+		_visual_aim_angle = _target_aim_angle
 		_hit_anim_timer = 0.0
 		_windup_anim_time = 0.0
 		_windup_redraw_accum = 0.0
@@ -875,11 +900,13 @@ func _process(delta: float) -> void:
 		if _hit_anim_timer <= 0.0 and _uses_sprite:
 			_update_sprite_animation()
 
-	# Strictly gated chevron scroll & impact-flash tick ONLY during active WINDUP (zero idle redraws!).
+	# Strictly gated chevron scroll, live venom aim glide & impact-flash tick ONLY during active WINDUP (zero idle redraws!).
 	if ai_state == EnemyController.AIState.WINDUP:
 		_windup_anim_time += delta
+		if telegraph_kind == 5:
+			_visual_aim_angle = lerp_angle(_visual_aim_angle, _target_aim_angle, 1.0 - exp(-18.0 * delta))
 		_windup_redraw_accum += delta
-		if _windup_redraw_accum >= 0.045:
+		if _windup_redraw_accum >= 0.032:
 			_windup_redraw_accum = 0.0
 			if _telegraph_ground != null and _telegraph_ground.visible:
 				_telegraph_ground.queue_redraw()

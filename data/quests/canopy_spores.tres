@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_spores"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "luminous_sporecap"
+description = "Luminous Sporecaps harvested"
+required_count = 3
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_vspiders"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "deep_venom_spider"
+description = "Deep Venom Spiders slain"
+required_count = 2
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_tonics"]
+script = ExtResource("3_rew")
+item_id = "sporecap_tonic"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "canopy_spores"
+title = "Canopy Spores"
+level = 4
+min_level = 4
+giver_npc_id = "field_mycologist"
+turn_in_npc_id = "field_mycologist"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Harvest 3 Luminous Sporecaps in the Fungal Canopy and defeat 2 Deep Venom Spiders for Field Mycologist Lyra."
+offer_text = "I'm distilling a new batch of Floor 2 tonics, but Deep Venom Spiders have nested right underneath the richest mushroom shelves. Thin out two of the spiders and gather 3 Luminous Sporecaps from the canopy ledges — I'll share the finished tonics with you!"
+progress_text = "Climb the first ladder east of Arrival Camp to reach the upper Luminous Sporecap shelves cleanly."
+completion_text = "Magnificent specimens — still glowing bright teal! Here are two fresh Sporecap Tonics and your gold bounty. Remember you can brew your own under Alchemy [C] anytime."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_spores"), SubResource("obj_vspiders")])
+reward_xp = 230
+reward_gold = 70
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_tonics")])
+choice_items = Array[ExtResource("3_rew")]([])
