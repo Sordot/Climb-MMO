@@ -134,10 +134,6 @@ func _populate_flora_and_debris() -> void:
 	for i: int in range(vine_spots.size()):
 		_add_prop(VINES_PATH, vine_spots[i], Vector2(0.0, 20.0), -1, i % 2 == 0)
 
-	# High ceiling stalactites tinted softly toward Floor 2's mossy slate.
-	for sx: float in [112.0, 448.0, 840.0, 1180.0]:
-		_add_prop(STALACTITES_PATH, Vector2(sx, -342.0), Vector2(0.0, 16.0), -2, int(sx) % 3 == 0, Color(0.72, 0.88, 0.82, 0.88))
-
 	# Storytelling camp debris near WildBoarCamp (416, 0) & WildSpiderCamp (1056, 0).
 	_add_prop(BOAR_DEBRIS_PATH, Vector2(456.0, 0.0), Vector2(0.0, -8.0), 0, false)
 	_add_prop(SPIDER_WEB_PATH, Vector2(1012.0, -86.0), Vector2(0.0, 12.0), -1, false, Color(0.82, 0.94, 0.90, 0.72))

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/obsidian_venom_fang.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "obsidian_venom_fang"
+display_name = "Obsidian Venom Fang"
+description = "Jagged obsidian boss fang gleaming with amethyst venom along its spine."
+rarity = 3
+item_type = 0
+equip_slot = 1
+bind_type = 2
+is_bop = true
+weapon_type = 2
+attack_interval_sec = 0.42
+attack_damage_mult = 0.78
+attack_range_px = 46.0
+attack_recovery_sec = 0.14
+bonus_hp = 15.0
+bonus_damage = 15.0
+bonus_defense = 0.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 58
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_dagger.png"
+equip_tint = Color(0.82, 0.48, 1.0, 1.0)
+visual_color = Color(0.78, 0.38, 0.98, 1)

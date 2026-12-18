@@ -5,8 +5,8 @@
 [ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
 [ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
-[ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="6_spider"]
-[ext_resource type="Resource" path="res://data/mobs/tunnel_boar.tres" id="7_boar"]
+[ext_resource type="Resource" path="res://data/mobs/deep_venom_spider.tres" id="6_spider"]
+[ext_resource type="Resource" path="res://data/mobs/ironback_boar.tres" id="7_boar"]
 
 [node name="Floor02WildProxy" type="Node2D"]
 script = ExtResource("1_script")

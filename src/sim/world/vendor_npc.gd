@@ -8,7 +8,21 @@ extends Node2D
 @export var display_name: String = "Quartermaster"
 @export var prompt_text: String = "[E] Talk / Trade"
 @export var interact_radius: float = 56.0
-@export var catalog_item_ids: Array[String] = ["health_potion", "wooden_buckler"]
+@export var catalog_item_ids: Array[String] = [
+	"health_potion",
+	"starter_blade",
+	"worn_dagger",
+	"wrapped_handwraps",
+	"hunting_bow",
+	"apprentice_wand",
+	"spirit_scepter",
+	"novice_quarterstaff",
+	"wooden_buckler",
+	"apprentice_tome",
+	"carved_totem",
+	"starter_tunic",
+	"climbers_boots",
+]
 
 const SPRITE_SHEET_PATH: String = "res://assets/sprites/props/npc_quartermaster.png"
 const CHATTER_LINES: Array[String] = [

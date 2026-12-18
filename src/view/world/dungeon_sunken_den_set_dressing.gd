@@ -52,10 +52,6 @@ func _populate_props() -> void:
 	for fx: float in [1360.0, 1568.0, 1736.0, 1892.0]:
 		_add_prop(FISSURE_PATH, Vector2(fx, 0.0), Vector2(0.0, -4.0), 1, int(fx) % 3 == 0, true, unshaded)
 
-	# Ceiling stalactite clusters overhead across Trash & Boss halls.
-	for sx: float in [180.0, 620.0, 1040.0, 1440.0, 1780.0]:
-		_add_prop(STALACTITES_PATH, Vector2(sx, -330.0), Vector2(0.0, 16.0), -2, int(sx) % 4 == 0, false, null, Color(0.76, 0.72, 0.88, 0.88))
-
 	# Bone debris near Trash Pulls.
 	_add_prop(BOAR_DEBRIS_PATH, Vector2(340.0, 0.0), Vector2(0.0, -8.0), 0, false, false, null)
 	_add_prop(BOAR_DEBRIS_PATH, Vector2(820.0, 0.0), Vector2(0.0, -8.0), 0, true, false, null)

@@ -160,7 +160,8 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 			snap.ledge_opportunity,
 			snap.is_blocking,
 			snap.is_ghost,
-			snap.equipped_item_ids
+			snap.equipped_item_ids,
+			snap.race_id
 		)
 		_visuals.set_shield_visual(snap.shield_hp > 0.0)
 		_visuals.set_chi_visual(snap.chi_empowered)

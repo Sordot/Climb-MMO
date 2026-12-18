@@ -223,6 +223,11 @@ layout_mode = 2
 focus_mode = 0
 text = "Switch Class (Knight -> Wizard)"
 
+[node name="RaceSwitchButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools"]
+layout_mode = 2
+focus_mode = 0
+text = "Switch Race (Human -> Elf)"
+
 [node name="Row2" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
 layout_mode = 2
 theme_override_constants/separation = 8

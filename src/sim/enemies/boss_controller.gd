@@ -139,6 +139,16 @@ func step_ai(
 		}
 
 	var prev_state: AIState = ai_state
+	# Guardrail: Reset Phase 1 5.0s perch/evade timer immediately whenever ANY living engaged player is on ground level.
+	if ai_state == AIState.CHASE:
+		for pid_val: Variant in players_by_peer.keys():
+			var pid: int = int(pid_val)
+			if _is_peer_eligible_target(pid, players_by_peer, combat_states_by_peer):
+				var p: PlayerController = players_by_peer[pid] as PlayerController
+				if (global_position.y - p.global_position.y) <= GROUND_COMBAT_HEIGHT_PX:
+					_perch_grace_timer = 0.0
+					_unreachable_timer = 0.0
+					break
 	var action: Dictionary = super(delta, players_by_peer, ladders, combat_states_by_peer)
 	if prev_state == AIState.IDLE_PATROL and ai_state == AIState.CHASE:
 		is_engaged = true
@@ -185,6 +195,7 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 		_charge_hit_peers.clear()
 		velocity.x = 0.0
 		_unreachable_timer = 0.0
+		_perch_grace_timer = 0.0
 		return {}
 
 	return super(delta, target, ladders)

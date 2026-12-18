@@ -162,7 +162,7 @@ static func show_rich(
 	_instance.call_deferred(&"_reposition_to_mouse", true)
 
 
-static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: String = "") -> void:
+static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: String = "", viewer_class_id: String = "") -> void:
 	if cfg == null:
 		hide_now()
 		return
@@ -170,10 +170,28 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 	var r_idx: int = clampi(int(cfg.rarity), 0, rarity_names.size() - 1)
 	var type_names: Array[String] = ["Weapon", "Armor", "Consumable", "Material"]
 	var t_idx: int = clampi(int(cfg.item_type), 0, type_names.size() - 1)
-	var slot_part: String = "  ·  %s" % cfg.get_slot_key().capitalize() if cfg.is_equippable() else ""
-	var sub: String = "%s  ·  %s%s" % [rarity_names[r_idx], type_names[t_idx], slot_part]
+
+	var category_part: String = type_names[t_idx]
+	if cfg.is_equippable():
+		var w_lbl: String = ItemConfig.get_weapon_type_label(cfg.weapon_type)
+		var a_lbl: String = ItemConfig.get_armor_weight_label(cfg.armor_weight)
+		if not w_lbl.is_empty():
+			category_part = w_lbl
+		elif not a_lbl.is_empty():
+			category_part = "%s %s" % [a_lbl, cfg.get_slot_key().capitalize()]
+		else:
+			category_part = "%s  ·  %s" % [type_names[t_idx], cfg.get_slot_key().capitalize()]
+	var sub: String = "%s  ·  %s" % [rarity_names[r_idx], category_part]
 
 	var pills: Array[Dictionary] = []
+	if cfg.equip_slot == ItemConfig.EquipSlot.WEAPON and cfg.weapon_type != ItemConfig.WeaponType.NONE:
+		var prof: Dictionary = cfg.get_effective_attack_profile()
+		pills.append({"text": "Speed %.2fs" % float(prof["interval"]), "color": UiThemeFactory.COL_AMBER})
+		pills.append({"text": "%.2fx" % float(prof["damage_mult"]), "color": Color(0.95, 0.84, 0.52, 1.0)})
+		if bool(prof["is_ranged"]):
+			pills.append({"text": "Ranged (0 MP)", "color": Color(0.42, 0.90, 1.0, 1.0)})
+		if cfg.is_two_handed_weapon():
+			pills.append({"text": "2H", "color": Color(0.96, 0.62, 0.36, 1.0)})
 	if cfg.bonus_damage > 0.0:
 		pills.append({"text": "+%d DMG" % int(cfg.bonus_damage), "color": UiThemeFactory.COL_GOLD})
 	if cfg.bonus_hp > 0.0:
@@ -194,6 +212,15 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 	var is_bop: bool = cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP
 	if is_bop:
 		lines.append("[color=%s][b][Bind on Pickup][/b][/color] — Untradeable (Personal Bank OK)" % HEX_VIOLET)
+	if cfg.is_equippable() and not viewer_class_id.is_empty():
+		var eq_check: Dictionary = InventoryService.can_class_equip(viewer_class_id, cfg)
+		if not bool(eq_check.get("ok", false)):
+			var allowed_str: String = InventoryService.get_allowed_classes_label(cfg)
+			lines.append("[color=%s][b]Cannot Equip:[/b] %s[/color]" % [HEX_RED, _escape_bb(str(eq_check.get("reason", "")))])
+			if not allowed_str.is_empty():
+				lines.append("[color=%s]Usable by: [b]%s[/b][/color]" % [HEX_MUTED, _escape_bb(allowed_str)])
+	if cfg.is_two_handed_weapon():
+		lines.append("[color=%s]Two-Handed:[/color] Locks Offhand slot while equipped." % HEX_AMBER)
 	if cfg.heal_amount > 0.0:
 		lines.append("Use: Instantly restores [color=%s][b]%d HP[/b][/color] ([color=%s][b]3.0s[/b][/color] cooldown)." % [HEX_GREEN, int(cfg.heal_amount), HEX_AMBER])
 	if cfg.max_durability > 0:
@@ -214,7 +241,8 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 	if cfg.buy_price > 0:
 		footer_parts.append("Vendor: %dg" % cfg.buy_price)
 	if cfg.is_equippable():
-		footer_parts.append("Equipable")
+		var classes_txt: String = InventoryService.get_allowed_classes_label(cfg)
+		footer_parts.append(classes_txt if not classes_txt.is_empty() else "Equipable")
 	elif is_bop:
 		footer_parts.append("Untradeable")
 
@@ -228,11 +256,17 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 		return
 	var cd_val: float = float(resolved.get("cooldown", skill.cooldown))
 	var dmg_val: float = float(resolved.get("damage", skill.base_damage))
+	var mana_val: float = float(resolved.get("mana_cost", skill.mana_cost))
 	var shield_val: float = float(resolved.get("shield", skill.shield_amount))
 	var heal_val: float = float(resolved.get("heal", skill.heal_amount))
 	var refund_val: float = float(resolved.get("mana_refund", skill.mana_refund_on_hit))
 
 	var delivery_label: String = _get_delivery_label(skill)
+	if skill.slot_index == 0:
+		var is_ranged_b: bool = bool(resolved.get("is_ranged", false))
+		var wtype_val: int = int(resolved.get("weapon_type", 0))
+		var w_lbl_b: String = ItemConfig.get_weapon_type_label(wtype_val as ItemConfig.WeaponType)
+		delivery_label = ("%s · Ranged" if is_ranged_b else "%s · Melee") % (w_lbl_b if not w_lbl_b.is_empty() else "Unarmed")
 	var sub: String = "Active Skill  ·  %s  ·  [%s]" % [delivery_label, skill.key_hint]
 
 	var pills: Array[Dictionary] = []
@@ -242,9 +276,11 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 		pills.append({"text": "%d SHIELD" % int(roundf(shield_val)), "color": Color(0.38, 0.90, 1.0, 1.0)})
 	if heal_val > 0.0:
 		pills.append({"text": "%d HEAL" % int(roundf(heal_val)), "color": UiThemeFactory.COL_EMERALD})
-	if uses_mana and skill.mana_cost > 0.0:
-		pills.append({"text": "%d MP" % int(skill.mana_cost), "color": Color(0.36, 0.84, 1.0, 1.0)})
-	pills.append({"text": "%.2fs CD" % cd_val, "color": UiThemeFactory.COL_AMBER})
+	if uses_mana and mana_val > 0.0:
+		pills.append({"text": "%d MP" % int(mana_val), "color": Color(0.36, 0.84, 1.0, 1.0)})
+	elif skill.slot_index == 0 and bool(resolved.get("is_ranged", false)):
+		pills.append({"text": "0 MP", "color": Color(0.45, 0.92, 0.72, 1.0)})
+	pills.append({"text": "%.2fs %s" % [cd_val, "Speed" if skill.slot_index == 0 else "CD"], "color": UiThemeFactory.COL_AMBER})
 	if skill.windup_duration > 0.0:
 		pills.append({"text": "%.2fs Cast" % skill.windup_duration, "color": UiThemeFactory.COL_BOP})
 

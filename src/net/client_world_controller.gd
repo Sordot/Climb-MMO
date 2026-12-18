@@ -928,6 +928,7 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		pvis.set_chi_visual(snap.chi_empowered)
 		pvis.set_stealth_visual(snap.is_stealthed, true)
 		pvis.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
+		pvis.apply_race(snap.race_id)
 		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
 	var has_predicted_at_ack: bool = _predicted_positions.has(snap.ack_seq)

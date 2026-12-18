@@ -8,6 +8,7 @@ extends CanvasLayer
 signal level_up_requested()
 signal party_toggle_requested()
 signal class_switch_requested()
+signal race_switch_requested()
 signal bot_toggle_requested()
 signal god_mode_toggle_requested()
 signal clear_lockouts_requested()
@@ -18,6 +19,8 @@ signal closed()
 
 var _audio_manager: CombatAudioManager = null
 var _syncing_ui: bool = false
+var _current_class_id: String = "knight"
+var _current_race_id: String = "human"
 
 @onready var _bot_audio_note: Label = $Center/Panel/VBox/Tabs/Audio/BotAudioNote
 @onready var _master_slider: HSlider = $Center/Panel/VBox/Tabs/Audio/MasterRow/MasterSlider
@@ -37,6 +40,7 @@ var _syncing_ui: bool = false
 @onready var _level_up_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row1/LevelUpButton
 @onready var _party_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row1/PartyToggleButton
 @onready var _class_btn: Button = $Center/Panel/VBox/Tabs/DevTools/ClassSwitchButton
+@onready var _race_btn: Button = $Center/Panel/VBox/Tabs/DevTools/RaceSwitchButton
 @onready var _bot_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row2/BotToggleButton
 @onready var _god_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row2/GodModeButton
 @onready var _lockout_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row3/ClearLockoutButton
@@ -55,7 +59,7 @@ func _ready() -> void:
 	UiThemeFactory.apply_theme(self)
 	for ctrl: Control in [
 		_master_slider, _master_mute, _sfx_slider, _sfx_mute, _move_slider, _move_mute, _amb_slider, _amb_mute,
-		_level_up_btn, _party_btn, _class_btn, _bot_btn, _god_btn,
+		_level_up_btn, _party_btn, _class_btn, _race_btn, _bot_btn, _god_btn,
 		_lockout_btn, _dmg_boss_btn, _tp_floor2_btn, _telemetry_btn, _resume_btn,
 	]:
 		if ctrl != null:
@@ -75,6 +79,8 @@ func _ready() -> void:
 	_level_up_btn.pressed.connect(func() -> void: _level_up_btn.release_focus(); level_up_requested.emit())
 	_party_btn.pressed.connect(func() -> void: _party_btn.release_focus(); party_toggle_requested.emit())
 	_class_btn.pressed.connect(func() -> void: _class_btn.release_focus(); class_switch_requested.emit())
+	if _race_btn != null:
+		_race_btn.pressed.connect(func() -> void: _race_btn.release_focus(); race_switch_requested.emit())
 	_bot_btn.pressed.connect(func() -> void: _bot_btn.release_focus(); bot_toggle_requested.emit())
 	_god_btn.pressed.connect(func() -> void: _god_btn.release_focus(); god_mode_toggle_requested.emit())
 	_lockout_btn.pressed.connect(func() -> void: _lockout_btn.release_focus(); clear_lockouts_requested.emit())
@@ -128,10 +134,34 @@ func set_dev_status(peer_id: int, floor_id: String, layer_id: String, level: int
 
 
 func set_class_id(class_id: String) -> void:
+	_current_class_id = class_id.to_lower() if not class_id.is_empty() else "knight"
+	_refresh_class_race_buttons()
+
+
+func set_race_id(race_id: String) -> void:
+	_current_race_id = race_id.to_lower() if not race_id.is_empty() else "human"
+	_refresh_class_race_buttons()
+
+
+func _refresh_class_race_buttons() -> void:
 	if _class_btn != null:
-		var idx: int = NetworkSession.CLASS_CYCLE.find(class_id)
-		var next_id: String = NetworkSession.CLASS_CYCLE[(idx + 1) % NetworkSession.CLASS_CYCLE.size()]
-		_class_btn.text = "Switch Class (%s -> %s)" % [class_id.capitalize(), next_id.capitalize()]
+		var allowed: PackedStringArray = RaceRegistry.get_allowed_classes(_current_race_id)
+		var next_cls: String = RaceRegistry.get_next_allowed_class(_current_race_id, _current_class_id)
+		_class_btn.text = "Switch Class (%s -> %s) [%d for %s]" % [
+			_current_class_id.capitalize(),
+			next_cls.capitalize(),
+			allowed.size(),
+			RaceRegistry.get_display_name(_current_race_id),
+		]
+	if _race_btn != null:
+		var idx: int = NetworkSession.RACE_CYCLE.find(_current_race_id)
+		if idx < 0:
+			idx = 0
+		var next_id: String = NetworkSession.RACE_CYCLE[(idx + 1) % NetworkSession.RACE_CYCLE.size()]
+		_race_btn.text = "Switch Race (%s -> %s)" % [
+			RaceRegistry.get_display_name(_current_race_id),
+			RaceRegistry.get_display_name(next_id),
+		]
 
 
 func set_bot_enabled(enabled: bool) -> void:

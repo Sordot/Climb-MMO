@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RaceConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/race_config.gd" id="1_race"]
+
+[resource]
+script = ExtResource("1_race")
+race_id = "orc"
+display_name = "Orc"
+allowed_classes = PackedStringArray("knight", "monk", "trapper", "mystic")
+body_sheet_path = "res://assets/sprites/characters/sheets/orc_body.png"
+back_accent_sheet_path = "res://assets/sprites/characters/sheets/orc_back_accent.png"
+head_accent_sheet_path = "res://assets/sprites/characters/sheets/orc_head_accent.png"
+helm_offset = Vector2i(0, -2)
+chest_offset = Vector2i(0, -1)
+legs_offset = Vector2i(0, 0)
+boots_offset = Vector2i(0, 0)
+weapon_offset = Vector2i(2, -1)
+offhand_offset = Vector2i(-2, -1)

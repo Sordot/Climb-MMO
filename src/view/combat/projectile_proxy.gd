@@ -103,11 +103,11 @@ func _apply_sprite_kind() -> void:
 		_sprite.modulate = _tint
 		_sprite.scale = Vector2.ONE
 	elif _is_enemy:
-		# Clean tinted fallback for any enemy airborne projectile.
-		_rotates_with_vel = false
+		# Crisp toxic-tinted venom spit / enemy airborne projectile rotated along trajectory.
+		_rotates_with_vel = true
 		_sprite.texture = _get_tex(PROJ_ORB_PATH)
-		_sprite.modulate = _tint
-		var sc: float = clampf(_radius / 7.5, 0.75, 1.5)
+		_sprite.modulate = _tint.lightened(0.12)
+		var sc: float = clampf(_radius / 6.5, 0.90, 1.45)
 		_sprite.scale = Vector2(sc, sc)
 	elif _radius <= 6.2:
 		# Trapper Hunting Shot (feathered right-facing arrow).

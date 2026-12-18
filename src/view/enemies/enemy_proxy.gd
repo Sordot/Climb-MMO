@@ -120,6 +120,33 @@ class TelegraphGroundOverlay extends Node2D:
 			draw_arc(center, cur_r, 0.0, TAU, 36, border_col, 2.0)
 			return
 
+		if kind == 5:
+			# Co-op-accurate Cave Spider upward-angled anti-perch venom cone in facing direction (light_mask=0, unshaded).
+			var v_col: Color = Color(0.46, 0.94, 0.22, 1.0).lerp(Color(0.88, 1.0, 0.28, 1.0), prog)
+			var v_border: Color = Color(1.0, 1.0, 0.90, 0.96) if flash_hot else Color(v_col.r, v_col.g, v_col.b, 0.90)
+			var origin: Vector2 = Vector2(facing_f * 12.0, -14.0)
+			var cone_len: float = 126.0 * (0.45 + 0.55 * prog)
+			var ang_low: float = deg_to_rad(-16.0) if facing_f > 0.0 else deg_to_rad(-164.0)
+			var ang_high: float = deg_to_rad(-72.0) if facing_f > 0.0 else deg_to_rad(-108.0)
+			var ang_mid: float = (ang_low + ang_high) * 0.5
+			var p_low: Vector2 = origin + Vector2.RIGHT.rotated(ang_low) * cone_len
+			var p_high: Vector2 = origin + Vector2.RIGHT.rotated(ang_high) * cone_len
+			var p_mid: Vector2 = origin + Vector2.RIGHT.rotated(ang_mid) * (cone_len * 1.08)
+			var poly: PackedVector2Array = PackedVector2Array([origin, p_low, p_mid, p_high])
+			draw_colored_polygon(poly, Color(v_col.r, v_col.g, v_col.b, fill_alpha * 0.72))
+			draw_line(origin, p_low, v_border, 1.5)
+			draw_line(origin, p_high, v_border, 1.5)
+			draw_line(p_low, p_mid, v_border, 1.4)
+			draw_line(p_mid, p_high, v_border, 1.4)
+			# Animated rising venom trajectory dashes along cone centerline
+			var dir_mid: Vector2 = Vector2.RIGHT.rotated(ang_mid)
+			var scroll_v: float = fmod(anim_t * 88.0, 22.0)
+			var dv: float = scroll_v
+			while dv < cone_len - 10.0:
+				draw_line(origin + dir_mid * dv, origin + dir_mid * minf(cone_len, dv + 9.0), v_border, 2.0)
+				dv += 22.0
+			return
+
 		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
 		if is_charge:
 			# Exact 1-for-1 Tunnel Boar / Stoneback Matriarch Charge lane (height = attack_hitbox_size.y, length = travel + half width)
@@ -207,7 +234,7 @@ class TelegraphHudOverlay extends Node2D:
 		var icon_tex: Texture2D = EnemyProxy.get_telegraph_icon(kind, is_charge)
 		if icon_tex != null:
 			var icon_pos: Vector2 = Vector2(start_x, row_center_y - 8.0)
-			var icon_tint: Color = Color(1.35, 1.35, 1.35, 1.0) if flash_hot else Color.WHITE
+			var icon_tint: Color = Color(1.35, 1.35, 1.35, 1.0) if flash_hot else (Color(0.65, 1.0, 0.38, 1.0) if kind == 5 else Color.WHITE)
 			if is_charge and proxy_ref.get_facing() < 0:
 				draw_texture_rect(icon_tex, Rect2(icon_pos + Vector2(16.0, 0.0), Vector2(-16.0, 16.0)), false, icon_tint)
 			else:
@@ -219,6 +246,8 @@ class TelegraphHudOverlay extends Node2D:
 		var fill_col: Color = Color(1.0, 0.78, 0.22, 1.0).lerp(Color(1.0, 0.20, 0.28, 1.0), prog)
 		if kind == 3 or kind == 4:
 			fill_col = Color(0.84, 0.36, 1.0, 1.0).lerp(Color(1.0, 0.20, 0.56, 1.0), prog)
+		elif kind == 5:
+			fill_col = Color(0.46, 0.94, 0.22, 1.0).lerp(Color(0.92, 1.0, 0.32, 1.0), prog)
 		if flash_hot:
 			fill_col = Color(1.0, 0.96, 0.88, 1.0)
 		var frame_col: Color = Color(1.0, 0.96, 0.88, 1.0) if flash_hot else Color(0.85, 0.88, 0.96, 0.92)
@@ -231,6 +260,8 @@ class TelegraphHudOverlay extends Node2D:
 const MOB_CONFIG_MAP: Dictionary = {
 	"cave_spider": "res://data/mobs/cave_spider.tres",
 	"tunnel_boar": "res://data/mobs/tunnel_boar.tres",
+	"deep_venom_spider": "res://data/mobs/deep_venom_spider.tres",
+	"ironback_boar": "res://data/mobs/ironback_boar.tres",
 	"stoneback_matriarch": "res://data/mobs/stoneback_matriarch.tres",
 }
 const TELEGRAPH_ICON_PATHS: Dictionary = {
@@ -634,7 +665,13 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		else:
 			_state_label.visible = false
 
-	_current_sprite_modulate = sprite_tint
+	var cfg_tint: Color = _config.sprite_tint if _config != null else Color.WHITE
+	_current_sprite_modulate = Color(
+		sprite_tint.r * cfg_tint.r,
+		sprite_tint.g * cfg_tint.g,
+		sprite_tint.b * cfg_tint.b,
+		sprite_tint.a
+	)
 	_apply_visual_tint()
 
 	if _uses_sprite:

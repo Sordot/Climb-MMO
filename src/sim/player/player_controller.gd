@@ -287,6 +287,7 @@ func export_snapshot(
 	snap.ledge_opportunity = ledge_opportunity_active
 	snap.is_ghost = is_ghost
 	if record != null:
+		snap.race_id = record.race_id if not record.race_id.is_empty() else "human"
 		snap.level = record.level
 		snap.xp = record.xp
 		snap.xp_to_next = CharacterRecord.get_xp_for_next_level(record.level)

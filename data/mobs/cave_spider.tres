@@ -1,10 +1,13 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=9 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
 [ext_resource type="Resource" path="res://data/items/spider_fang.tres" id="3_fang"]
 [ext_resource type="Resource" path="res://data/items/spider_silk_hood.tres" id="4_hood"]
 [ext_resource type="Resource" path="res://data/items/health_potion.tres" id="5_potion"]
+[ext_resource type="Resource" path="res://data/items/fang_stiletto.tres" id="6_stiletto"]
+[ext_resource type="Resource" path="res://data/items/woven_acolyte_trousers.tres" id="7_trousers"]
+[ext_resource type="Resource" path="res://data/items/silk_slippers.tres" id="8_slippers"]
 
 [sub_resource type="Resource" id="LootDropEntry_fang"]
 script = ExtResource("2_entry")
@@ -16,7 +19,28 @@ max_quantity = 2
 [sub_resource type="Resource" id="LootDropEntry_hood"]
 script = ExtResource("2_entry")
 item = ExtResource("4_hood")
-drop_chance = 0.45
+drop_chance = 0.3
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_stiletto"]
+script = ExtResource("2_entry")
+item = ExtResource("6_stiletto")
+drop_chance = 0.25
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_trousers"]
+script = ExtResource("2_entry")
+item = ExtResource("7_trousers")
+drop_chance = 0.25
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_slippers"]
+script = ExtResource("2_entry")
+item = ExtResource("8_slippers")
+drop_chance = 0.25
 min_quantity = 1
 max_quantity = 1
 
@@ -43,8 +67,19 @@ max_fall_speed = 650.0
 aggro_range = 210.0
 leash_range = 520.0
 patrol_radius = 64.0
+can_climb_ladders = false
+can_jump_chase = false
 evade_unreachable_timeout = 3.0
+evade_perch_timeout = 1.8
 respawn_time_sec = 10.0
+anti_perch_enabled = true
+anti_perch_range = 340.0
+anti_perch_max_height = 230.0
+anti_perch_grace_sec = 1.25
+anti_perch_damage = 15.0
+anti_perch_projectile_speed = 310.0
+anti_perch_windup_sec = 0.65
+anti_perch_cooldown_sec = 2.6
 bump_damage = 3.0
 bump_knockback = Vector2(160, -90)
 bump_grace_sec = 0.85
@@ -62,9 +97,10 @@ attack_range_travel = 270.0
 xp_reward = 45
 gold_min = 4
 gold_max = 8
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_hood"), SubResource("LootDropEntry_potion")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_hood"), SubResource("LootDropEntry_stiletto"), SubResource("LootDropEntry_trousers"), SubResource("LootDropEntry_slippers"), SubResource("LootDropEntry_potion")])
 body_color = Color(0.48, 0.28, 0.58, 1)
 telegraph_color = Color(0.98, 0.62, 0.16, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/cave_spider.png"
 emissive_sheet_path = "res://assets/sprites/enemies/cave_spider_emissive.png"
+sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -16)

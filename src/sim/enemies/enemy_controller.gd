@@ -18,6 +18,8 @@ enum AIState {
 const LAYER_WORLD_SOLID: int = 1
 const LAYER_ONE_WAY_PLATFORM: int = 2
 const LAYER_ENEMY: int = 6
+const GROUND_COMBAT_HEIGHT_PX: float = 44.0
+const TELEGRAPH_VENOM_SPIT: int = 5
 
 var mob_uid: int = 0
 var config: MobConfig = null
@@ -50,12 +52,16 @@ var _knockback_timer: float = 0.0
 
 var _climbing_ladder: ClimbableLadder = null
 var _unreachable_timer: float = 0.0
+var _perch_grace_timer: float = 0.0
 var _progress_sample_timer: float = 0.0
 var _last_sample_dist: float = INF
 var _last_sample_pos: Vector2 = Vector2.ZERO
 
 var _charge_hit_peers: Dictionary = {}
 var _attack_fired_this_cycle: bool = false
+var _pending_ranged_spit: bool = false
+var _spit_target_pos: Vector2 = Vector2.ZERO
+var _active_windup_total: float = 0.6
 
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var _solid_floor_cast: ShapeCast2D = $SolidFloorCast
@@ -111,9 +117,12 @@ func get_speed_multiplier() -> float:
 
 
 func get_telegraph_progress() -> float:
-	if ai_state != AIState.WINDUP or config == null or config.attack_windup_sec <= 0.001:
+	if ai_state != AIState.WINDUP or config == null:
 		return 0.0
-	return clampf(1.0 - (_state_timer / config.attack_windup_sec), 0.0, 1.0)
+	var denom: float = _active_windup_total if _active_windup_total > 0.001 else config.attack_windup_sec
+	if denom <= 0.001:
+		return 0.0
+	return clampf(1.0 - (_state_timer / denom), 0.0, 1.0)
 
 
 func get_world_aabb() -> Rect2:
@@ -172,7 +181,10 @@ func export_snapshot() -> EnemySnapshot:
 	snap.is_slowed = is_slowed()
 	snap.is_boss = config != null and config.is_boss
 	snap.boss_phase = 1
-	snap.telegraph_kind = 1 if (config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE) else 2
+	if _pending_ranged_spit:
+		snap.telegraph_kind = TELEGRAPH_VENOM_SPIT
+	else:
+		snap.telegraph_kind = 1 if (config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE) else 2
 	snap.target_peer_id = target_peer_id
 	snap.taunt_remaining = taunt_timer
 	snap.statuses = status_effects.export_packet()
@@ -225,6 +237,7 @@ func apply_hit(
 	var did_stagger: bool = false
 	if stagger_sec >= 0.35 or (stagger_sec > 0.0 and (ai_state == AIState.WINDUP or ai_state == AIState.ATTACK)):
 		_climbing_ladder = null
+		_pending_ranged_spit = false
 		set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
 		ai_state = AIState.STAGGERED
 		_state_timer = maxf(_state_timer, stagger_sec)
@@ -258,6 +271,7 @@ func apply_block_recoil(defender_pos: Vector2, min_x: float = -INF, max_x: float
 	velocity = Vector2(push_dir * 220.0, -90.0)
 	_knockback_timer = maxf(_knockback_timer, 0.28)
 	_climbing_ladder = null
+	_pending_ranged_spit = false
 	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
 	ai_state = AIState.STAGGERED
 	_state_timer = maxf(_state_timer, 0.35)
@@ -419,7 +433,9 @@ func _resolve_target(players_by_peer: Dictionary, combat_states_by_peer: Diction
 
 func _enter_chase() -> void:
 	ai_state = AIState.CHASE
+	_pending_ranged_spit = false
 	_unreachable_timer = 0.0
+	_perch_grace_timer = 0.0
 	_progress_sample_timer = 0.0
 	_last_sample_dist = INF
 	_last_sample_pos = global_position
@@ -435,7 +451,9 @@ func _enter_evade_reset() -> void:
 	status_effects.clear()
 	hp = max_hp
 	_climbing_ladder = null
+	_pending_ranged_spit = false
 	_unreachable_timer = 0.0
+	_perch_grace_timer = 0.0
 	velocity = Vector2.ZERO
 	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, false)
 
@@ -449,6 +467,8 @@ func _enter_dead() -> void:
 	status_effects.clear()
 	hp = 0.0
 	_climbing_ladder = null
+	_pending_ranged_spit = false
+	_perch_grace_timer = 0.0
 	velocity = Vector2.ZERO
 	_respawn_timer = config.respawn_time_sec
 	_collision_shape.disabled = true
@@ -465,6 +485,8 @@ func _respawn_at_camp() -> void:
 	status_effects.clear()
 	_attack_cooldown = 0.5
 	_unreachable_timer = 0.0
+	_perch_grace_timer = 0.0
+	_pending_ranged_spit = false
 	_climbing_ladder = null
 	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
 	_collision_shape.disabled = false
@@ -500,17 +522,69 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 	var to_target: Vector2 = target.global_position - global_position
 	var abs_dx: float = absf(to_target.x)
 	var dy: float = to_target.y # negative = target is above mob; positive = target is below
+	var height_above: float = -dy # positive = target is above mob's feet
 	var speed: float = config.chase_speed * get_speed_multiplier()
 
-	# Check if in horizontal/vertical range to start primary telegraphed attack.
-	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= 44.0:
+	# Jump-dodge-safe elevation detection:
+	# Returning to ground level immediately clears perch/evade timers; brief jump-dodges stay far below grace threshold.
+	if height_above <= GROUND_COMBAT_HEIGHT_PX:
+		_perch_grace_timer = maxf(0.0, _perch_grace_timer - delta * 3.0)
+		_unreachable_timer = 0.0
+	else:
+		var perched_on_surface: bool = target.is_on_floor() or target.current_state == PlayerController.MoveState.CLIMB
+		var rate: float = 1.5 if perched_on_surface else 0.75
+		_perch_grace_timer = minf(config.anti_perch_grace_sec + 1.0, _perch_grace_timer + delta * rate)
+
+	var is_perched: bool = (not config.can_climb_ladders and not config.can_jump_chase) and (_perch_grace_timer >= config.anti_perch_grace_sec)
+
+	# 1. Ground-level primary telegraphed attack.
+	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= GROUND_COMBAT_HEIGHT_PX:
 		facing = 1 if to_target.x >= 0.0 else -1
+		_pending_ranged_spit = false
+		_active_windup_total = config.attack_windup_sec
 		ai_state = AIState.WINDUP
-		_state_timer = config.attack_windup_sec
+		_state_timer = _active_windup_total
 		_attack_fired_this_cycle = false
 		_charge_hit_peers.clear()
 		velocity.x = 0.0
 		_unreachable_timer = 0.0
+		return {}
+
+	# 2. Data-driven Grounded Anti-Perch Handling (Spider Ranged Venom Spit vs. Boar Clean EVADE_RESET).
+	if is_perched:
+		facing = 1 if to_target.x >= 0.0 else -1
+		if config.anti_perch_enabled and abs_dx <= config.anti_perch_range and height_above <= config.anti_perch_max_height:
+			_unreachable_timer = 0.0
+			if _attack_cooldown <= 0.0:
+				_pending_ranged_spit = true
+				_spit_target_pos = target.global_position + Vector2(0.0, -24.0)
+				_active_windup_total = config.anti_perch_windup_sec
+				ai_state = AIState.WINDUP
+				_state_timer = _active_windup_total
+				_attack_fired_this_cycle = false
+				_charge_hit_peers.clear()
+				velocity.x = 0.0
+				return {}
+			# Hold grounded position below (step slightly closer only if near edge of spit range).
+			if not status_effects.is_rooted() and abs_dx > config.anti_perch_range * 0.80:
+				velocity.x = float(facing) * speed
+			else:
+				velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+			_apply_gravity(delta)
+			move_and_slide()
+			return {}
+
+		# Target is perched out of reach (or mob has no ranged fallback, e.g., Tunnel Boar / Boss Phase 1).
+		if not status_effects.is_rooted() and abs_dx > 40.0:
+			velocity.x = float(facing) * speed
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+
+		_unreachable_timer += delta
+		if _unreachable_timer >= config.evade_perch_timeout:
+			_enter_evade_reset()
 		return {}
 
 	if status_effects.is_rooted():
@@ -520,13 +594,16 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 		move_and_slide()
 		return {}
 
-	# Deterministic Vertical Pursuit:
-	# 1) Ladder climbing when target is higher and a useful ladder is nearby.
+	# 3. Grounded Chase (+ optional ladder climb / chase-jump ONLY when enabled in MobConfig).
 	if _climbing_ladder != null:
-		_step_ladder_climb(delta, target)
+		if config.can_climb_ladders:
+			_step_ladder_climb(delta, target)
+		else:
+			_climbing_ladder = null
+			set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
 	else:
 		var climb_candidate: ClimbableLadder = null
-		if dy < -28.0:
+		if config.can_climb_ladders and dy < -28.0:
 			climb_candidate = _find_useful_ladder(target.global_position, ladders)
 
 		if climb_candidate != null:
@@ -541,15 +618,16 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 				_apply_gravity(delta)
 				move_and_slide()
 		else:
-			# 2) Direct horizontal pursuit + platform jump / one-way drop-through.
-			if abs_dx > 12.0:
+			# Stop cleanly beneath elevated targets instead of jittering left/right in place.
+			var stop_margin: float = 36.0 if height_above > GROUND_COMBAT_HEIGHT_PX else 12.0
+			if abs_dx > stop_margin:
 				facing = 1 if to_target.x > 0.0 else -1
 				velocity.x = float(facing) * speed
 			else:
 				velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
 
-			# Jump toward reachable higher platform (within jump apex ~104px).
-			if is_on_floor() and _jump_cooldown <= 0.0 and dy < -24.0 and dy >= -112.0 and abs_dx <= 180.0:
+			# Jump toward higher platform ONLY when MobConfig.can_jump_chase == true.
+			if config.can_jump_chase and is_on_floor() and _jump_cooldown <= 0.0 and dy < -24.0 and dy >= -112.0 and abs_dx <= 180.0:
 				velocity.y = config.jump_velocity
 				_jump_cooldown = 0.75
 
@@ -562,7 +640,7 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 			_apply_gravity(delta)
 			move_and_slide()
 
-	# Anti-Cheese Unreachable Progress Tracker (~3.0s stalled -> EVADE_RESET).
+	# General Anti-Cheese Unreachable Progress Tracker (horizontal terrain blocks / wall traps).
 	_progress_sample_timer += delta
 	if _progress_sample_timer >= 0.25:
 		var sample_dt: float = _progress_sample_timer
@@ -575,7 +653,7 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 		if closing_gap and not (vertically_blocked and absf(target.global_position.x - global_position.x) < 42.0):
 			_last_sample_dist = curr_dist
 			_unreachable_timer = maxf(0.0, _unreachable_timer - sample_dt * 1.5)
-		else:
+		elif height_above > GROUND_COMBAT_HEIGHT_PX or moved_dist <= 4.0:
 			_unreachable_timer += sample_dt
 			if curr_dist < _last_sample_dist:
 				_last_sample_dist = curr_dist
@@ -633,11 +711,16 @@ func _step_windup(delta: float, target: PlayerController) -> void:
 	_apply_gravity(delta)
 	move_and_slide()
 
+	# Track perched target position until final 0.15s lock-in so player can dodge/sidestep the spit.
+	if _pending_ranged_spit and target != null and _state_timer > 0.15:
+		facing = 1 if target.global_position.x >= global_position.x else -1
+		_spit_target_pos = target.global_position + Vector2(0.0, -24.0)
+
 	if _state_timer <= 0.0:
-		if target != null:
+		if target != null and not _pending_ranged_spit:
 			facing = 1 if target.global_position.x >= global_position.x else -1
 		ai_state = AIState.ATTACK
-		_state_timer = config.attack_active_sec
+		_state_timer = 0.20 if _pending_ranged_spit else config.attack_active_sec
 		_attack_fired_this_cycle = false
 		_charge_hit_peers.clear()
 
@@ -646,7 +729,19 @@ func _step_attack(delta: float) -> Dictionary:
 	_state_timer -= delta
 	var action: Dictionary = {}
 
-	if config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE:
+	if _pending_ranged_spit:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+		if not _attack_fired_this_cycle:
+			_attack_fired_this_cycle = true
+			action = {
+				"type": "spawn_venom_spit",
+				"mob": self,
+				"origin": global_position + Vector2(float(facing) * 14.0, -14.0),
+				"target_pos": _spit_target_pos,
+			}
+	elif config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE:
 		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
@@ -677,9 +772,11 @@ func _step_attack(delta: float) -> Dictionary:
 			}
 
 	if _state_timer <= 0.0:
+		var was_spit: bool = _pending_ranged_spit
+		_pending_ranged_spit = false
 		ai_state = AIState.RECOVERY
-		_state_timer = config.attack_recovery_sec
-		_attack_cooldown = config.attack_cooldown_sec
+		_state_timer = 0.50 if was_spit else config.attack_recovery_sec
+		_attack_cooldown = config.anti_perch_cooldown_sec if was_spit else config.attack_cooldown_sec
 		velocity.x *= 0.25
 
 	return action

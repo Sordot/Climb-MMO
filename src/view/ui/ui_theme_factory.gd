@@ -276,7 +276,8 @@ static func create_item_row(
 	action_callback: Callable = Callable(),
 	extra_right_text: String = "",
 	extra_right_color: Color = COL_GOLD,
-	dimmed: bool = false
+	dimmed: bool = false,
+	viewer_class_id: String = ""
 ) -> PanelContainer:
 	var row_panel: PanelContainer = PanelContainer.new()
 	row_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -354,6 +355,9 @@ static func create_item_row(
 
 	# Compact status / bind pills (full details live in hover TooltipOverlay)
 	if cfg != null:
+		if not viewer_class_id.is_empty() and cfg.is_equippable():
+			if not bool(InventoryService.can_class_equip(viewer_class_id, cfg).get("ok", false)):
+				hbox.add_child(create_badge_pill("✕", COL_DANGER, 0.24))
 		if cfg.is_bop or cfg.bind_type == ItemConfig.BindType.BOP:
 			hbox.add_child(create_badge_pill("BoP", COL_BOP, 0.18 if dimmed else 0.24))
 		if inst != null and cfg.max_durability > 0:
@@ -386,9 +390,10 @@ static func create_item_row(
 		if cfg != null:
 			var cap_b_cfg: ItemConfig = cfg
 			var cap_b_inst: ItemInstance = inst
+			var cap_b_cls: String = viewer_class_id
 			btn.mouse_entered.connect(func() -> void:
 				row_panel.add_theme_stylebox_override(&"panel", hover_sb)
-				TooltipOverlay.show_item(cap_b_cfg, cap_b_inst)
+				TooltipOverlay.show_item(cap_b_cfg, cap_b_inst, "", cap_b_cls)
 			)
 			btn.mouse_exited.connect(func() -> void:
 				row_panel.add_theme_stylebox_override(&"panel", normal_sb)
@@ -400,9 +405,10 @@ static func create_item_row(
 	if cfg != null:
 		var cap_cfg: ItemConfig = cfg
 		var cap_inst: ItemInstance = inst
+		var cap_cls: String = viewer_class_id
 		row_panel.mouse_entered.connect(func() -> void:
 			row_panel.add_theme_stylebox_override(&"panel", hover_sb)
-			TooltipOverlay.show_item(cap_cfg, cap_inst)
+			TooltipOverlay.show_item(cap_cfg, cap_inst, "", cap_cls)
 		)
 		row_panel.mouse_exited.connect(func() -> void:
 			row_panel.add_theme_stylebox_override(&"panel", normal_sb)

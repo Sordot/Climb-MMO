@@ -31,6 +31,7 @@ var chi_empowered_timer: float = 0.0
 var equip_bonus_hp: float = 0.0
 var equip_bonus_damage: float = 0.0
 var equip_bonus_defense: float = 0.0
+var equipped_weapon: ItemConfig = null
 var talent_ranks: Dictionary = {}
 
 var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
@@ -79,6 +80,9 @@ func configure(
 		equip_bonus_hp = float(equip_bonuses.get("hp", 0.0))
 		equip_bonus_damage = float(equip_bonuses.get("damage", 0.0))
 		equip_bonus_defense = float(equip_bonuses.get("defense", 0.0))
+		equipped_weapon = equip_bonuses.get("weapon_cfg", null) as ItemConfig
+	else:
+		equipped_weapon = null
 	talent_ranks = ranks.duplicate()
 	_recompute_max_vitals(refill_vitals)
 	if refill_vitals:
@@ -90,6 +94,7 @@ func apply_equipment_bonuses(bonuses: Dictionary) -> void:
 	equip_bonus_hp = float(bonuses.get("hp", 0.0))
 	equip_bonus_damage = float(bonuses.get("damage", 0.0))
 	equip_bonus_defense = float(bonuses.get("defense", 0.0))
+	equipped_weapon = bonuses.get("weapon_cfg", null) as ItemConfig
 	_recompute_max_vitals(false)
 	if max_hp > old_max_hp:
 		hp = minf(max_hp, hp + (max_hp - old_max_hp))
@@ -294,17 +299,19 @@ func enter_combat() -> void:
 	combat_timer = maxf(combat_timer, timeout)
 
 
-## Single talent-ready stat resolution point: applies equipment bonus damage + active talent ranks.
+## Single talent- & weapon-ready stat resolution point: applies weapon archetype,
+## equipment bonus damage, and active talent ranks identically on Server and Client HUD.
 func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
 	var active_class_id: String = class_config.class_id if class_config != null else ""
-	return compute_resolved_skill_stats(skill, active_class_id, talent_ranks, equip_bonus_damage)
+	return compute_resolved_skill_stats(skill, active_class_id, talent_ranks, equip_bonus_damage, equipped_weapon)
 
 
 static func compute_resolved_skill_stats(
 	skill: SkillConfig,
 	active_class_id: String,
 	ranks: Dictionary,
-	bonus_damage: float
+	bonus_damage: float,
+	weapon_cfg: ItemConfig = null
 ) -> Dictionary:
 	var dmg_pct: float = 0.0
 	var cd_flat: float = 0.0
@@ -328,18 +335,75 @@ static func compute_resolved_skill_stats(
 		heal_pct += tcfg.heal_pct_per_rank * float(rank)
 		mana_refund_flat += tcfg.mana_refund_flat_per_rank * float(rank)
 
-	var base_plus_gear: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
+	# Slot 0 (LMB Basic Attack) is deterministically driven by the equipped weapon archetype
+	# (or canonical Unarmed/Fist 0.38s / 0.72x when unarmed or weapon is broken).
+	if skill.slot_index == 0:
+		var w_prof: Dictionary = (
+			weapon_cfg.get_effective_attack_profile()
+			if weapon_cfg != null
+			else ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.FIST)
+		)
+		var w_mult: float = float(w_prof["damage_mult"])
+		var w_interval: float = float(w_prof["interval"])
+		var w_recovery: float = float(w_prof["recovery"])
+		var w_ranged: bool = bool(w_prof["is_ranged"])
+		var w_range_px: float = float(w_prof["range_px"])
+		var w_heavy: bool = bool(w_prof["is_heavy"]) or skill.is_heavy_hit
+		var w_kb_mult: float = float(w_prof["knockback_mult"])
+		var base_plus_gear: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
+		var final_dmg: float = maxf(1.0, roundf(base_plus_gear * w_mult * (1.0 + dmg_pct)))
+
+		var final_kb: Vector2 = Vector2.ZERO
+		var final_stagger: float = 0.0
+		var final_hitstun: float = 0.0
+		if not w_ranged:
+			var base_kb: Vector2 = skill.knockback if skill.knockback.length_squared() > 1.0 else Vector2(180.0, -85.0)
+			final_kb = Vector2(base_kb.x * w_kb_mult, base_kb.y * clampf(w_kb_mult, 0.75, 1.25))
+			final_stagger = 0.22 if w_heavy else (skill.stagger_duration if skill.stagger_duration > 0.0 else 0.10)
+			final_hitstun = skill.knockback_hitstun_sec if skill.knockback_hitstun_sec > 0.0 else 0.18
+
+		return {
+			"damage": final_dmg,
+			"damage_mult": 1.0 + dmg_pct,
+			"weapon_damage_mult": w_mult,
+			"cooldown": maxf(0.15, w_interval + cd_flat),
+			"recovery": w_recovery,
+			"mana_cost": 0.0,
+			"stagger": final_stagger,
+			"knockback": final_kb,
+			"knockback_hitstun": final_hitstun,
+			"shield": roundf(skill.shield_amount * (1.0 + shield_pct)),
+			"heal": roundf(skill.heal_amount * (1.0 + heal_pct)),
+			"heal_mult": 1.0 + heal_pct,
+			"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
+			"is_ranged": w_ranged,
+			"range_px": w_range_px,
+			"is_heavy": w_heavy,
+			"proj_speed": float(w_prof["proj_speed"]),
+			"proj_radius": float(w_prof["proj_radius"]),
+			"proj_tint": w_prof["proj_tint"] as Color,
+			"weapon_sfx": str(w_prof["sfx"]),
+			"weapon_type": int(w_prof["weapon_type"]),
+			"anim_duration": float(w_prof["anim_duration"]),
+		}
+
+	var base_plus_gear_s: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
 	return {
-		"damage": roundf(base_plus_gear * (1.0 + dmg_pct)),
+		"damage": roundf(base_plus_gear_s * (1.0 + dmg_pct)),
 		"damage_mult": 1.0 + dmg_pct,
 		"cooldown": maxf(0.15, skill.cooldown + cd_flat),
+		"recovery": skill.recovery_duration,
 		"mana_cost": skill.mana_cost,
 		"stagger": skill.stagger_duration,
 		"knockback": skill.knockback,
+		"knockback_hitstun": skill.knockback_hitstun_sec,
 		"shield": roundf(skill.shield_amount * (1.0 + shield_pct)),
 		"heal": roundf(skill.heal_amount * (1.0 + heal_pct)),
 		"heal_mult": 1.0 + heal_pct,
 		"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
+		"is_ranged": skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE or skill.delivery_type == SkillConfig.DeliveryType.SOUL_SIPHON,
+		"range_px": skill.projectile_range if (skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE or skill.delivery_type == SkillConfig.DeliveryType.SOUL_SIPHON) else skill.hitbox_size.x,
+		"is_heavy": skill.is_heavy_hit,
 	}
 
 
@@ -529,8 +593,9 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 		cast_aim_dir = resolved_aim
 		return {"status": "casting", "skill": skill, "cancelled_cast": cancelled_cast}
 
-	if skill.recovery_duration > 0.0:
-		attack_recovery_timer = skill.recovery_duration
+	var recov_sec: float = float(resolved.get("recovery", skill.recovery_duration))
+	if recov_sec > 0.0:
+		attack_recovery_timer = recov_sec
 	if skill.grants_bump_immunity:
 		grant_bump_immunity(skill.active_duration + skill.bump_immunity_linger_sec)
 

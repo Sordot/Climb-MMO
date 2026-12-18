@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/worn_dagger.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "worn_dagger"
+display_name = "Worn Shiv"
+description = "Lightweight steel shiv built for rapid strikes and flanking."
+rarity = 0
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 2
+attack_interval_sec = 0.42
+attack_damage_mult = 0.78
+attack_range_px = 46.0
+attack_recovery_sec = 0.14
+bonus_hp = 0.0
+bonus_damage = 2.0
+bonus_defense = 0.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 15
+sell_value = 4
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_dagger.png"
+equip_tint = Color(1.0, 1.0, 1.0, 1.0)
+visual_color = Color(0.76, 0.8, 0.88, 1)

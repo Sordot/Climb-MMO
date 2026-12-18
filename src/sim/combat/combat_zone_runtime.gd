@@ -127,8 +127,10 @@ func execute_player_skill(
 
 	# Guardrail: Read +50% Ambush bonus BEFORE clearing Stealth on offensive opening skills.
 	var ambush_bonus: float = 0.0
+	var is_basic_slot: bool = (skill.slot_index == 0)
 	var is_offensive: bool = (
-		skill.delivery_type == SkillConfig.DeliveryType.MELEE_ARC
+		is_basic_slot
+		or skill.delivery_type == SkillConfig.DeliveryType.MELEE_ARC
 		or skill.delivery_type == SkillConfig.DeliveryType.DASH_MELEE
 		or skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE
 		or skill.delivery_type == SkillConfig.DeliveryType.GROUND_AOE
@@ -136,6 +138,53 @@ func execute_player_skill(
 	)
 	if is_offensive:
 		ambush_bonus = combat_state.status_effects.consume_stealth_opener_bonus()
+
+	# Slot 0 (LMB Basic Attack) dispatches dynamically from the equipped weapon's profile:
+	# Bow & Wand fire authoritative 0-mana projectiles; melee weapons use weapon reach, speed, and weight.
+	if is_basic_slot:
+		var is_ranged_basic: bool = bool(resolved.get("is_ranged", false))
+		if is_ranged_basic:
+			var shot_dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
+			var origin_r: Vector2 = player.global_position + Vector2(0.0, -26.0) + shot_dir * 14.0
+			var proj_dmg_r: float = roundf(damage * (1.0 + ambush_bonus))
+			var proj_spd_r: float = float(resolved.get("proj_speed", 540.0))
+			var proj_rng_r: float = float(resolved.get("range_px", 440.0))
+			var proj_rad_r: float = float(resolved.get("proj_radius", 7.0))
+			var proj_tint_r: Color = resolved.get("proj_tint", skill.tint_color) as Color
+			var shot_sfx_r: String = str(resolved.get("weapon_sfx", "arcane_zap"))
+			_spawn_player_projectile(
+				peer_id,
+				origin_r,
+				shot_dir,
+				skill,
+				proj_dmg_r,
+				damage_mult,
+				Vector2.ZERO,
+				0.0,
+				combat_state.get_threat_multiplier() * skill.threat_multiplier,
+				0.0,
+				0.0,
+				proj_spd_r,
+				proj_rng_r,
+				proj_rad_r,
+				proj_tint_r,
+				0.0
+			)
+			_queue_rich_event("sfx", origin_r, proj_tint_r, [float(peer_id), 0.0, shot_sfx_r])
+		else:
+			var w_reach: float = float(resolved.get("range_px", skill.hitbox_size.x))
+			var w_heavy: bool = bool(resolved.get("is_heavy", skill.is_heavy_hit))
+			var w_sfx: String = str(resolved.get("weapon_sfx", ""))
+			var w_hitstun: float = float(resolved.get("knockback_hitstun", skill.knockback_hitstun_sec))
+			var valid_hits_b: int = _execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, damage_mult, knockback, stagger, ambush_bonus, w_reach, w_heavy, w_sfx, w_hitstun)
+			if valid_hits_b > 0:
+				if mana_refund > 0.0:
+					var refunded_b: float = combat_state.refund_mana(mana_refund)
+					if refunded_b > 0.0:
+						_queue_text("+%d MP" % int(roundf(refunded_b)), player.global_position + Vector2(0.0, -58.0), Color(0.45, 0.78, 1.0, 1.0), TEXT_STYLE_INFO)
+				if skill.grants_chi_empowerment:
+					combat_state.grant_chi_empowerment()
+		return
 
 	match skill.delivery_type:
 		SkillConfig.DeliveryType.SELF_BUFF_BLOCK:
@@ -214,17 +263,27 @@ func _execute_melee_box(
 	damage_mult: float,
 	knockback: Vector2,
 	stagger: float,
-	ambush_bonus: float = 0.0
+	ambush_bonus: float = 0.0,
+	reach_override: float = -1.0,
+	heavy_override: bool = false,
+	sfx_override_str: String = "",
+	hitstun_override: float = -1.0
 ) -> int:
 	# Forgiving melee origin: overlap back-edge by 10 px across player body center so hugging mobs never slip behind.
-	var center: Vector2 = player.global_position + Vector2(float(dir_x) * skill.hitbox_offset.x, skill.hitbox_offset.y)
-	var expanded_size: Vector2 = Vector2(skill.hitbox_size.x + MELEE_BACK_OVERLAP_PX, skill.hitbox_size.y)
+	var box_w: float = reach_override if reach_override > 1.0 else skill.hitbox_size.x
+	var box_h: float = maxf(24.0, skill.hitbox_size.y)
+	var offset_x: float = (box_w * 0.5 + 4.0) if reach_override > 1.0 else skill.hitbox_offset.x
+	var offset_y: float = skill.hitbox_offset.y if skill.hitbox_offset.y < -4.0 else -22.0
+	var center: Vector2 = player.global_position + Vector2(float(dir_x) * offset_x, offset_y)
+	var expanded_size: Vector2 = Vector2(box_w + MELEE_BACK_OVERLAP_PX, box_h)
 	var shifted_center: Vector2 = center - Vector2(float(dir_x) * (MELEE_BACK_OVERLAP_PX * 0.5), 0.0)
 	var hit_rect: Rect2 = Rect2(shifted_center - expanded_size * 0.5, expanded_size)
 
-	var swing_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_swing")
-	var base_hit_sfx: String = "heavy_stagger" if skill.is_heavy_hit else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_hit")
-	_queue_rich_event("melee_arc", center, skill.tint_color, [skill.hitbox_size.x, skill.hitbox_size.y, dir_x, 1 if (skill.is_heavy_hit or ambush_bonus > 0.0) else 0, peer_id, swing_sfx])
+	var is_heavy_swing: bool = skill.is_heavy_hit or heavy_override
+	var swing_sfx: String = sfx_override_str if not sfx_override_str.is_empty() else (skill.sfx_override if not skill.sfx_override.is_empty() else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_swing"))
+	var base_hit_sfx: String = "heavy_stagger" if is_heavy_swing else ("monk_palm" if swing_sfx == "monk_palm" else "sword_hit")
+	var eff_hitstun: float = hitstun_override if hitstun_override >= 0.0 else skill.knockback_hitstun_sec
+	_queue_rich_event("melee_arc", center, skill.tint_color, [box_w, box_h, dir_x, 1 if (is_heavy_swing or ambush_bonus > 0.0) else 0, peer_id, swing_sfx])
 
 	var threat_mult: float = combat_state.get_threat_multiplier() * skill.threat_multiplier
 	var valid_hits: int = 0
@@ -246,7 +305,7 @@ func _execute_melee_box(
 				is_bleed_bonus = true
 
 			var final_dmg: float = roundf(damage * (1.0 + bonus_pct))
-			var heavy_hit: bool = skill.is_heavy_hit or is_backstab or ambush_bonus > 0.0 or is_bleed_bonus
+			var heavy_hit: bool = is_heavy_swing or is_backstab or ambush_bonus > 0.0 or is_bleed_bonus
 			var hit_sfx: String = "heavy_stagger" if heavy_hit else base_hit_sfx
 			if _apply_player_hit_to_enemy(
 				peer_id,
@@ -260,7 +319,7 @@ func _execute_melee_box(
 				skill.slow_duration,
 				heavy_hit,
 				hit_sfx,
-				skill.knockback_hitstun_sec,
+				eff_hitstun,
 				threat_mult,
 				skill.applies_status_ids,
 				damage_mult
@@ -618,7 +677,12 @@ func _spawn_player_projectile(
 	stagger: float,
 	threat_mult: float,
 	siphon_heal: float,
-	siphon_range: float
+	siphon_range: float,
+	speed_override: float = -1.0,
+	range_override: float = -1.0,
+	radius_override: float = -1.0,
+	tint_override: Color = Color(0.0, 0.0, 0.0, 0.0),
+	hitstun_override: float = -1.0
 ) -> void:
 	var proj: ProjectileBody = ProjectileBody.new()
 	proj.proj_uid = _next_proj_uid
@@ -627,13 +691,16 @@ func _spawn_player_projectile(
 	proj.is_enemy = false
 	proj.is_ground_wave = false
 	proj.position = origin
-	proj.velocity = dir * skill.projectile_speed
-	proj.radius = skill.projectile_radius
-	proj.hitbox_half_size = Vector2(skill.projectile_radius, skill.projectile_radius)
-	proj.max_travel = skill.projectile_range
+	var p_speed: float = speed_override if speed_override > 1.0 else skill.projectile_speed
+	var p_range: float = range_override if range_override > 1.0 else skill.projectile_range
+	var p_radius: float = radius_override if radius_override > 0.5 else skill.projectile_radius
+	proj.velocity = dir * p_speed
+	proj.radius = p_radius
+	proj.hitbox_half_size = Vector2(p_radius, p_radius)
+	proj.max_travel = p_range
 	proj.damage = damage
 	proj.knockback = knockback
-	proj.knockback_hitstun_sec = skill.knockback_hitstun_sec
+	proj.knockback_hitstun_sec = hitstun_override if hitstun_override >= 0.0 else skill.knockback_hitstun_sec
 	proj.stagger_duration = stagger
 	proj.splash_radius = skill.splash_radius
 	proj.is_heavy = skill.is_heavy_hit
@@ -643,7 +710,7 @@ func _spawn_player_projectile(
 	proj.status_power_mult = power_mult
 	proj.siphon_heal_amount = siphon_heal
 	proj.siphon_ally_range = siphon_range
-	proj.tint_color = skill.tint_color
+	proj.tint_color = tint_override if tint_override.a > 0.01 else skill.tint_color
 	projectiles.append(proj)
 
 
@@ -709,6 +776,8 @@ func step_runtime(
 		var action_type: String = str(action.get("type", ""))
 		if action_type == "spawn_ground_shockwave":
 			_spawn_enemy_ground_wave(enemy, action["origin"] as Vector2, int(action["facing"]))
+		elif action_type == "spawn_venom_spit":
+			_spawn_enemy_venom_spit(enemy, action["origin"] as Vector2, action["target_pos"] as Vector2)
 		elif action_type == "charge_hitbox":
 			var rect: Rect2 = action["rect"] as Rect2
 			var hit_peers: Dictionary = action["hit_peers"] as Dictionary
@@ -1049,6 +1118,30 @@ func _check_enemy_attack_rect(
 			)
 
 
+func _spawn_enemy_venom_spit(enemy: EnemyController, origin: Vector2, target_pos: Vector2) -> void:
+	var proj: ProjectileBody = ProjectileBody.new()
+	proj.proj_uid = _next_proj_uid
+	_next_proj_uid += 1
+	proj.owner_mob_uid = enemy.mob_uid
+	proj.is_enemy = true
+	proj.is_ground_wave = false
+	proj.position = origin
+	var aim: Vector2 = target_pos - origin
+	if aim.length_squared() < 4.0:
+		aim = Vector2(float(enemy.facing), -0.6)
+	var dir: Vector2 = aim.normalized()
+	var spd: float = enemy.config.anti_perch_projectile_speed if enemy.config != null else 310.0
+	proj.velocity = dir * spd
+	proj.radius = 6.5
+	proj.hitbox_half_size = Vector2(6.5, 6.5)
+	proj.max_travel = maxf(360.0, (enemy.config.anti_perch_range if enemy.config != null else 340.0) + 90.0)
+	proj.damage = enemy.config.anti_perch_damage if enemy.config != null else 15.0
+	proj.knockback = Vector2(dir.x * 130.0, -70.0)
+	proj.tint_color = Color(0.56, 0.96, 0.24, 1.0)
+	projectiles.append(proj)
+	_queue_rich_event("sfx", origin, proj.tint_color, [0.0, 0.0, "curse_cast"])
+
+
 func _step_projectiles(
 	delta: float,
 	players_by_peer: Dictionary,
@@ -1110,7 +1203,7 @@ func _step_projectiles(
 						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
 					elif owner_player != null and owner_cstate != null:
 						_queue_rich_event("aoe_ring", proj.position, proj.tint_color, [18.0, 0.16, proj.owner_peer_id, ""])
-						var impact_sfx: String = "curse_cast" if not proj.applies_status_ids.is_empty() else ("sword_hit" if proj.skill_id == "trapper_hunting_shot" else "arcane_zap")
+						var impact_sfx: String = "curse_cast" if not proj.applies_status_ids.is_empty() else ("sword_hit" if proj.radius <= 6.2 else "arcane_zap")
 						var hit_ok: bool = _apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, proj.is_heavy, impact_sfx, proj.knockback_hitstun_sec, proj.threat_multiplier, proj.applies_status_ids, proj.status_power_mult)
 						if hit_ok and proj.siphon_heal_amount > 0.0:
 							_trigger_soul_siphon_heal(proj.owner_peer_id, owner_player, owner_cstate, enemy.get_world_aabb().get_center(), proj.siphon_heal_amount, proj.siphon_ally_range, players_by_peer, combat_states_by_peer, party_service)

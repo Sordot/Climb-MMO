@@ -9,7 +9,7 @@ signal toggle_map_requested()
 signal toggle_crafting_requested()
 signal toggle_talents_requested()
 
-const SLOT_SIZE_PX: float = 48.0
+const SLOT_SIZE_PX: float = 36.0
 const STATUS_CHIP_POOL_SIZE: int = 6
 
 
@@ -38,7 +38,7 @@ class StatusChip extends PanelContainer:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_PASS
 		focus_mode = Control.FOCUS_NONE
-		custom_minimum_size = Vector2(54.0, 20.0)
+		custom_minimum_size = Vector2(48.0, 17.0)
 		visible = false
 
 	func build_ui() -> void:
@@ -123,6 +123,7 @@ var _class_config: ClassConfig = null
 var _local_peer_id: int = 0
 var _talent_ranks: Dictionary = {}
 var _equip_bonus_damage: float = 0.0
+var _equipped_weapon: ItemConfig = null
 var _hovered_slot_idx: int = -1
 var _hovered_potion_slot: bool = false
 var _last_player_status_sig: String = ""
@@ -183,33 +184,33 @@ var _sb_pip_inactive: StyleBoxFlat = null
 @onready var _boss_aggro_label: Label = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossAggroLabel
 @onready var _boss_status_row: HBoxContainer = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossStatusRow
 
-@onready var _main_panel: PanelContainer = $BottomCenter/Panel
-@onready var _player_status_row: HBoxContainer = $BottomCenter/Panel/VBox/PlayerStatusRow
-@onready var _crest_frame: PanelContainer = $BottomCenter/Panel/VBox/UnitRow/CrestFrame
-@onready var _class_crest_rect: TextureRect = $BottomCenter/Panel/VBox/UnitRow/CrestFrame/ClassCrestRect
-@onready var _header_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HeaderLabel
-@onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar
-@onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar/ShieldOverlay
-@onready var _hp_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar/HpLabel
-@onready var _mana_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/ManaBar
-@onready var _mana_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/ManaBar/ManaLabel
-@onready var _xp_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/XpBar
-@onready var _xp_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/XpBar/XpLabel
-@onready var _cast_bar: ProgressBar = $BottomCenter/Panel/VBox/CastBar
-@onready var _cast_label: Label = $BottomCenter/Panel/VBox/CastBar/CastLabel
-@onready var _hotbar_box: HBoxContainer = $BottomCenter/Panel/VBox/Hotbar
-@onready var _potion_slot: Panel = $BottomCenter/Panel/VBox/Hotbar/PotionSlot
-@onready var _potion_icon: TextureRect = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/IconRect
-@onready var _potion_cd_fill: ColorRect = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/CooldownFill
-@onready var _potion_key_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/KeyLabel
-@onready var _potion_count_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/CountLabel
-@onready var _potion_cd_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/CooldownLabel
-@onready var _gold_icon: TextureRect = $BottomCenter/Panel/VBox/UtilityRow/GoldIcon
-@onready var _gold_label: Label = $BottomCenter/Panel/VBox/UtilityRow/GoldLabel
-@onready var _map_button: Button = $BottomCenter/Panel/VBox/UtilityRow/MapButton
-@onready var _craft_button: Button = $BottomCenter/Panel/VBox/UtilityRow/CraftButton
-@onready var _talent_button: Button = $BottomCenter/Panel/VBox/UtilityRow/TalentButton
-@onready var _bag_button: Button = $BottomCenter/Panel/VBox/UtilityRow/BagButton
+@onready var _main_panel: PanelContainer = $BottomDock/CenterWrap/Panel
+@onready var _player_status_row: HBoxContainer = $BottomDock/CenterWrap/Panel/VBox/PlayerStatusRow
+@onready var _header_label: Label = $BottomDock/CenterWrap/Panel/VBox/TopStrip/HeaderLabel
+@onready var _gold_icon: TextureRect = $BottomDock/CenterWrap/Panel/VBox/TopStrip/GoldIcon
+@onready var _gold_label: Label = $BottomDock/CenterWrap/Panel/VBox/TopStrip/GoldLabel
+@onready var _map_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/MapButton
+@onready var _craft_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/CraftButton
+@onready var _talent_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/TalentButton
+@onready var _bag_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/BagButton
+@onready var _crest_frame: PanelContainer = $BottomDock/CenterWrap/Panel/VBox/UnitRow/CrestFrame
+@onready var _class_crest_rect: TextureRect = $BottomDock/CenterWrap/Panel/VBox/UnitRow/CrestFrame/ClassCrestRect
+@onready var _hp_bar: ProgressBar = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/HpBar
+@onready var _shield_overlay: ColorRect = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/HpBar/ShieldOverlay
+@onready var _hp_label: Label = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/HpBar/HpLabel
+@onready var _mana_bar: ProgressBar = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/ManaBar
+@onready var _mana_label: Label = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/ManaBar/ManaLabel
+@onready var _xp_bar: ProgressBar = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/XpBar
+@onready var _xp_label: Label = $BottomDock/CenterWrap/Panel/VBox/UnitRow/BarsVBox/XpBar/XpLabel
+@onready var _cast_bar: ProgressBar = $BottomDock/CenterWrap/Panel/VBox/CastBar
+@onready var _cast_label: Label = $BottomDock/CenterWrap/Panel/VBox/CastBar/CastLabel
+@onready var _hotbar_box: HBoxContainer = $BottomDock/CenterWrap/Panel/VBox/Hotbar
+@onready var _potion_slot: Panel = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot
+@onready var _potion_icon: TextureRect = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/IconRect
+@onready var _potion_cd_fill: ColorRect = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/CooldownFill
+@onready var _potion_key_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/KeyLabel
+@onready var _potion_count_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/CountLabel
+@onready var _potion_cd_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/CooldownLabel
 
 var _slot_panels: Array[Panel] = []
 var _slot_icons: Array[TextureRect] = []
@@ -250,14 +251,19 @@ func _ready() -> void:
 	_cast_bar.visible = false
 	_shield_overlay.visible = false
 
-	UiThemeFactory.apply_bold_font(_header_label, 12)
-	UiThemeFactory.apply_bold_font(_boss_title_label, 14)
-	UiThemeFactory.apply_bold_font(_boss_alert_label, 11)
-	UiThemeFactory.apply_bold_font(_boss_hp_label, 11)
+	UiThemeFactory.apply_bold_font(_header_label, 10)
+	UiThemeFactory.apply_bold_font(_boss_title_label, 12)
+	UiThemeFactory.apply_bold_font(_boss_alert_label, 10)
+	UiThemeFactory.apply_bold_font(_boss_hp_label, 10)
 	for lbl: Control in [_header_label, _hp_label, _mana_label, _xp_label, _cast_label, _boss_title_label, _boss_hp_label, _boss_alert_label, _boss_aggro_label, _gold_label]:
 		UiThemeFactory.apply_hud_outline(lbl, 2)
+	var mini_btn_sb: StyleBoxFlat = UiThemeFactory.make_box(Color(0.10, 0.125, 0.18, 0.94), Color(0.32, 0.38, 0.50, 0.90), 1, 3, 4, 1)
+	var mini_btn_hv: StyleBoxFlat = UiThemeFactory.make_box(Color(0.18, 0.22, 0.32, 0.98), UiThemeFactory.COL_GOLD, 1, 3, 4, 1)
 	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
 		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_stylebox_override(&"normal", mini_btn_sb)
+		btn.add_theme_stylebox_override(&"hover", mini_btn_hv)
+		UiThemeFactory.apply_bold_font(btn, 9)
 
 	if _gold_icon != null:
 		_gold_icon.texture = UiThemeFactory.get_gold_coin_texture()
@@ -277,40 +283,40 @@ func _ready() -> void:
 func _style_unit_and_boss_frames() -> void:
 	if _main_panel != null:
 		var main_sb: StyleBoxFlat = UiThemeFactory.make_box(
-			Color(0.048, 0.058, 0.088, 0.96),
+			Color(0.048, 0.058, 0.088, 0.95),
 			Color(0.46, 0.42, 0.30, 0.94),
-			2, 6, 10, 8
+			2, 5, 7, 5
 		)
 		_main_panel.add_theme_stylebox_override(&"panel", main_sb)
 	if _crest_frame != null:
 		var crest_sb: StyleBoxFlat = UiThemeFactory.make_box(
 			Color(0.032, 0.040, 0.062, 0.98),
 			Color(0.66, 0.56, 0.30, 0.92),
-			1, 5, 4, 4
+			1, 4, 1, 1
 		)
 		_crest_frame.add_theme_stylebox_override(&"panel", crest_sb)
 	if _boss_panel != null:
 		var boss_sb: StyleBoxFlat = UiThemeFactory.make_box(
-			Color(0.065, 0.042, 0.078, 0.96),
+			Color(0.065, 0.042, 0.078, 0.95),
 			Color(0.78, 0.24, 0.46, 0.96),
-			2, 6, 12, 8
+			2, 5, 9, 4
 		)
-		boss_sb.border_width_top = 3
+		boss_sb.border_width_top = 2
 		_boss_panel.add_theme_stylebox_override(&"panel", boss_sb)
 	if _boss_alert_panel != null:
 		_boss_alert_panel.add_theme_stylebox_override(
 			&"panel",
-			UiThemeFactory.make_box(Color(0.20, 0.06, 0.14, 0.92), Color(0.96, 0.42, 0.84, 0.90), 1, 4, 8, 2)
+			UiThemeFactory.make_box(Color(0.20, 0.06, 0.14, 0.92), Color(0.96, 0.42, 0.84, 0.90), 1, 3, 6, 1)
 		)
-	_sb_pip_active = UiThemeFactory.make_box(Color(0.26, 0.14, 0.18, 0.96), Color(1.0, 0.78, 0.32, 0.96), 1, 3, 5, 1)
-	_sb_pip_p2 = UiThemeFactory.make_box(Color(0.32, 0.08, 0.26, 0.98), Color(1.0, 0.34, 0.82, 0.98), 1, 3, 5, 1)
-	_sb_pip_inactive = UiThemeFactory.make_box(Color(0.07, 0.07, 0.10, 0.85), Color(0.26, 0.24, 0.32, 0.72), 1, 3, 5, 1)
+	_sb_pip_active = UiThemeFactory.make_box(Color(0.26, 0.14, 0.18, 0.96), Color(1.0, 0.78, 0.32, 0.96), 1, 3, 4, 0)
+	_sb_pip_p2 = UiThemeFactory.make_box(Color(0.32, 0.08, 0.26, 0.98), Color(1.0, 0.34, 0.82, 0.98), 1, 3, 4, 0)
+	_sb_pip_inactive = UiThemeFactory.make_box(Color(0.07, 0.07, 0.10, 0.85), Color(0.26, 0.24, 0.32, 0.72), 1, 3, 4, 0)
 	for pip: PanelContainer in [_phase_pip_1, _phase_pip_2]:
 		if pip != null:
 			pip.add_theme_stylebox_override(&"panel", _sb_pip_inactive)
 			var plbl: Label = pip.get_node_or_null("Lbl") as Label
 			if plbl != null:
-				UiThemeFactory.apply_bold_font(plbl, 9)
+				UiThemeFactory.apply_bold_font(plbl, 8)
 
 
 func _init_status_pools() -> void:
@@ -363,6 +369,18 @@ func set_equip_bonus_damage(bonus_dmg: float) -> void:
 		_resolved_cache_dirty = true
 
 
+func set_equipped_weapon(weapon_cfg: ItemConfig) -> void:
+	if _equipped_weapon != weapon_cfg:
+		_equipped_weapon = weapon_cfg
+		_resolved_cache_dirty = true
+		if _hovered_slot_idx == 0:
+			_on_skill_slot_hovered(0)
+
+
+func get_active_class_id() -> String:
+	return _class_config.class_id if _class_config != null else _cached_class_id
+
+
 func _rebuild_resolved_skill_cache() -> void:
 	_cached_slot_cooldowns.resize(PlayerCombatState.SKILL_SLOT_COUNT)
 	for i: int in range(PlayerCombatState.SKILL_SLOT_COUNT):
@@ -374,7 +392,8 @@ func _rebuild_resolved_skill_cache() -> void:
 					skill,
 					_class_config.class_id,
 					_talent_ranks,
-					_equip_bonus_damage
+					_equip_bonus_damage,
+					_equipped_weapon
 				)
 				total = maxf(0.15, float(resolved.get("cooldown", skill.cooldown)))
 		_cached_slot_cooldowns[i] = total
@@ -419,14 +438,14 @@ func _cache_hotbar_nodes() -> void:
 		cd_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cd_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-		UiThemeFactory.apply_bold_font(k_lbl, 9)
+		UiThemeFactory.apply_bold_font(k_lbl, 8)
 		UiThemeFactory.apply_hud_outline(k_lbl, 2)
 		k_lbl.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
 
-		UiThemeFactory.apply_bold_font(cost_lbl, 10)
+		UiThemeFactory.apply_bold_font(cost_lbl, 9)
 		UiThemeFactory.apply_hud_outline(cost_lbl, 2)
 
-		UiThemeFactory.apply_bold_font(cd_lbl, 15)
+		UiThemeFactory.apply_bold_font(cd_lbl, 13)
 		UiThemeFactory.apply_hud_outline(cd_lbl, 2)
 
 		_slot_panels.append(slot_node)
@@ -450,14 +469,14 @@ func _setup_potion_slot() -> void:
 	for c: Control in [_potion_icon, _potion_cd_fill, _potion_key_lbl, _potion_count_lbl, _potion_cd_lbl]:
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	UiThemeFactory.apply_bold_font(_potion_key_lbl, 9)
+	UiThemeFactory.apply_bold_font(_potion_key_lbl, 8)
 	UiThemeFactory.apply_hud_outline(_potion_key_lbl, 2)
 	_potion_key_lbl.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
 
-	UiThemeFactory.apply_bold_font(_potion_count_lbl, 10)
+	UiThemeFactory.apply_bold_font(_potion_count_lbl, 9)
 	UiThemeFactory.apply_hud_outline(_potion_count_lbl, 2)
 
-	UiThemeFactory.apply_bold_font(_potion_cd_lbl, 15)
+	UiThemeFactory.apply_bold_font(_potion_cd_lbl, 13)
 	UiThemeFactory.apply_hud_outline(_potion_cd_lbl, 2)
 
 	var pot_cfg: ItemConfig = ItemRegistry.get_item("health_potion")
@@ -486,7 +505,8 @@ func _on_skill_slot_hovered(slot_idx: int) -> void:
 		skill,
 		_class_config.class_id,
 		_talent_ranks,
-		_equip_bonus_damage
+		_equip_bonus_damage,
+		_equipped_weapon
 	)
 	TooltipOverlay.show_skill(skill, resolved, _class_config.uses_mana)
 
@@ -501,7 +521,10 @@ func set_class_config(cfg: ClassConfig) -> void:
 		_class_crest_rect.texture = UiThemeFactory.get_class_crest(_cached_class_id)
 		_class_crest_rect.visible = _class_crest_rect.texture != null
 
+	var prev_mp_vis: bool = _mana_bar.visible
 	_mana_bar.visible = _class_config.uses_mana
+	if prev_mp_vis and not _mana_bar.visible and _main_panel != null:
+		_main_panel.reset_size()
 	var slot_count: int = mini(_slot_panels.size(), PlayerCombatState.SKILL_SLOT_COUNT)
 	for i: int in range(slot_count):
 		var skill: SkillConfig = _class_config.get_skill_in_slot(i)
@@ -512,7 +535,7 @@ func set_class_config(cfg: ClassConfig) -> void:
 			continue
 		_slot_keys[i].text = skill.key_hint
 		_slot_icons[i].texture = skill.icon
-		var show_mp: bool = _class_config.uses_mana and skill.mana_cost > 0.0
+		var show_mp: bool = _class_config.uses_mana and i != 0 and skill.mana_cost > 0.0
 		_slot_costs[i].visible = show_mp
 		if show_mp:
 			_slot_costs[i].text = "%d" % int(skill.mana_cost)
@@ -534,13 +557,13 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	var next_header: String
 	var next_header_col: Color
 	if snap.is_ghost:
-		next_header = "%s  ·  GHOST (Return to Corpse & Press E)" % cls_name
+		next_header = "%s · GHOST [E] Corpse" % cls_name
 		next_header_col = Color(0.58, 0.94, 1.0, 1.0)
 	else:
-		var combat_tag: String = "  ·  IN COMBAT" if snap.in_combat else "  ·  Out of Combat"
-		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
-		var chi_tag: String = "  [CHI +25%]" if snap.chi_empowered else ""
-		var stealth_tag: String = "  [STEALTH]" if snap.is_stealthed else ""
+		var combat_tag: String = " · COMBAT" if snap.in_combat else " · Safe"
+		var block_tag: String = " [BLK]" if snap.is_blocking else ""
+		var chi_tag: String = " [CHI]" if snap.chi_empowered else ""
+		var stealth_tag: String = " [STL]" if snap.is_stealthed else ""
 		next_header = "%s%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag, stealth_tag]
 		next_header_col = Color(0.78, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.60, 0.36, 1.0) if snap.in_combat else Color(0.84, 0.92, 0.88, 1.0))
 	if next_header != _last_header_text:
@@ -571,6 +594,8 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	var uses_mana: bool = _class_config != null and _class_config.uses_mana
 	if _mana_bar.visible != uses_mana:
 		_mana_bar.visible = uses_mana
+		if not uses_mana and _main_panel != null:
+			_main_panel.reset_size()
 	if uses_mana:
 		var mp_i: int = int(roundf(snap.mana))
 		var max_mp_i: int = int(roundf(snap.max_mana))
@@ -579,7 +604,7 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 			_last_max_mana_int = max_mp_i
 			_mana_bar.max_value = maxf(1.0, snap.max_mana)
 			_mana_bar.value = clampf(snap.mana, 0.0, snap.max_mana)
-			_mana_label.text = "Mana: %d / %d" % [mp_i, max_mp_i]
+			_mana_label.text = "MP: %d / %d" % [mp_i, max_mp_i]
 
 	if snap.xp != _last_xp or snap.xp_to_next != _last_xp_next or snap.level != _last_xp_level:
 		_last_xp = snap.xp
@@ -588,11 +613,11 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		if snap.xp_to_next > 0:
 			_xp_bar.max_value = float(snap.xp_to_next)
 			_xp_bar.value = clampf(float(snap.xp), 0.0, float(snap.xp_to_next))
-			_xp_label.text = "Lv %d  ·  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
+			_xp_label.text = "Lv %d · %d / %d XP" % [snap.level, snap.xp, snap.xp_to_next]
 		else:
 			_xp_bar.max_value = 1.0
 			_xp_bar.value = 1.0
-			_xp_label.text = "Lv %d  ·  MAX LEVEL" % snap.level
+			_xp_label.text = "Lv %d · MAX" % snap.level
 
 	if snap.gold != _last_gold:
 		_last_gold = snap.gold
@@ -601,6 +626,8 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	var show_cast: bool = snap.cast_progress > 0.001
 	if _cast_bar.visible != show_cast:
 		_cast_bar.visible = show_cast
+		if not show_cast and _main_panel != null:
+			_main_panel.reset_size()
 	if show_cast:
 		var pct_cast: int = int(roundf(clampf(snap.cast_progress, 0.0, 1.0) * 100.0))
 		_cast_bar.value = snap.cast_progress * 100.0
@@ -637,7 +664,7 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 				_last_slot_cd_text[i] = cd_txt
 				_slot_cd_labels[i].text = cd_txt
 
-		var is_oom: bool = uses_mana and skill != null and skill.mana_cost > 0.0 and snap.mana < skill.mana_cost
+		var is_oom: bool = uses_mana and skill != null and i != 0 and skill.mana_cost > 0.0 and snap.mana < skill.mana_cost
 		var oom_state: int = 1 if is_oom else 0
 		if _slot_costs[i].visible and _last_slot_oom[i] != oom_state:
 			_last_slot_oom[i] = oom_state
@@ -797,6 +824,8 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 		if not next_alert.is_empty():
 			_boss_alert_label.text = next_alert
 			_boss_alert_label.modulate = next_alert_col
+		elif _boss_panel != null:
+			_boss_panel.reset_size()
 	if prof_t0 > 0:
 		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 
@@ -821,7 +850,12 @@ func _refresh_status_pool(row: HBoxContainer, pool: Array[StatusChip], statuses:
 			return
 		_last_boss_status_sig = sig
 
+	var prev_vis: bool = row.visible
 	row.visible = count > 0
+	if is_player_row and prev_vis != row.visible and not row.visible and _main_panel != null:
+		_main_panel.reset_size()
+	elif not is_player_row and prev_vis != row.visible and not row.visible and _boss_panel != null:
+		_boss_panel.reset_size()
 	for i: int in range(pool.size()):
 		var chip: StatusChip = pool[i]
 		if i >= count:

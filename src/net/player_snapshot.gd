@@ -29,6 +29,7 @@ var xp: int = 0
 var xp_to_next: int = 100
 var gold: int = 0
 
+var race_id: String = "human"
 var class_id: String = "knight"
 var hp: float = 140.0
 var max_hp: float = 140.0
@@ -106,6 +107,7 @@ func to_packet() -> Array:
 		channel_label,
 		dodge_buffer_timer,
 		statuses,
+		race_id,
 	]
 
 
@@ -158,4 +160,7 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 		snap.dodge_buffer_timer = float(data[36])
 	if data.size() >= 38:
 		snap.statuses = data[37] as Array
+	if data.size() >= 39:
+		var parsed_race: String = str(data[38])
+		snap.race_id = parsed_race if not parsed_race.is_empty() else "human"
 	return snap

@@ -20,6 +20,7 @@ var _bank_slots: Array[ItemSlotWidget] = []
 var _last_gold_text: String = ""
 var _last_bag_header: String = ""
 var _last_bank_header: String = ""
+var _viewer_class_id: String = ""
 
 @onready var _title_label: Label = $Panel/VBox/Header/TitleLabel
 @onready var _close_btn: Button = $Panel/VBox/Header/CloseButton
@@ -106,6 +107,14 @@ func update_bank(bank_payload: Dictionary) -> void:
 		_refresh()
 
 
+func set_viewer_class_id(class_id: String) -> void:
+	if _viewer_class_id == class_id:
+		return
+	_viewer_class_id = class_id
+	if visible:
+		_refresh()
+
+
 func update_inventory(inv_payload: Dictionary) -> void:
 	_inventory_payload = inv_payload
 	if visible:
@@ -148,7 +157,8 @@ func _refresh() -> void:
 		if i < bag_arr.size():
 			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-			_bag_slots[i].set_slot_data(cfg, inst, "Right-click to deposit", false)
+			var is_rest: bool = (not _viewer_class_id.is_empty() and cfg != null and cfg.is_equippable() and not bool(InventoryService.can_class_equip(_viewer_class_id, cfg).get("ok", false)))
+			_bag_slots[i].set_slot_data(cfg, inst, "Right-click to deposit", false, "", Color.WHITE, false, _viewer_class_id, is_rest, "")
 		else:
 			_bag_slots[i].clear_slot()
 
@@ -156,7 +166,8 @@ func _refresh() -> void:
 		if j < bank_arr.size():
 			var vinst: ItemInstance = ItemInstance.from_dict(bank_arr[j] as Dictionary)
 			var vcfg: ItemConfig = ItemRegistry.get_item(vinst.item_id)
-			_bank_slots[j].set_slot_data(vcfg, vinst, "Right-click to withdraw", false)
+			var v_rest: bool = (not _viewer_class_id.is_empty() and vcfg != null and vcfg.is_equippable() and not bool(InventoryService.can_class_equip(_viewer_class_id, vcfg).get("ok", false)))
+			_bank_slots[j].set_slot_data(vcfg, vinst, "Right-click to withdraw", false, "", Color.WHITE, false, _viewer_class_id, v_rest, "")
 		else:
 			_bank_slots[j].clear_slot()
 

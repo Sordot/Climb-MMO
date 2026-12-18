@@ -34,6 +34,28 @@ enum BindType {
 	BOP,
 }
 
+enum WeaponType {
+	NONE,
+	FIST,
+	DAGGER,
+	SWORD_1H,
+	MACE_1H,
+	AXE_1H,
+	WAND_1H,
+	BOW_2H,
+	STAFF_2H,
+	GREATSWORD_2H,
+	SHIELD,
+	FOCUS,
+}
+
+enum ArmorWeight {
+	NONE,
+	CLOTH,
+	LEATHER,
+	PLATE,
+}
+
 @export var item_id: String = ""
 @export var display_name: String = ""
 @export var description: String = ""
@@ -42,6 +64,24 @@ enum BindType {
 @export var equip_slot: EquipSlot = EquipSlot.NONE
 @export var bind_type: BindType = BindType.NONE
 @export var is_bop: bool = false
+
+@export_group("Weapon & Armor Identity")
+@export var weapon_type: WeaponType = WeaponType.NONE
+@export var armor_weight: ArmorWeight = ArmorWeight.NONE
+@export var is_two_handed: bool = false
+## Swing cooldown in seconds (0.0 falls back to WeaponType archetype default).
+@export var attack_interval_sec: float = 0.0
+## Multiplier applied to LMB basic attack damage (<= 0.0 falls back to archetype default).
+@export var attack_damage_mult: float = 0.0
+## Melee reach width (px) or ranged travel distance (px); 0.0 uses archetype default.
+@export var attack_range_px: float = 0.0
+## Short cancellable movement/dodge recovery lock; 0.0 uses archetype default.
+@export var attack_recovery_sec: float = 0.0
+@export var basic_attack_is_ranged: bool = false
+@export var projectile_speed: float = 540.0
+@export var projectile_radius: float = 7.0
+@export var projectile_tint: Color = Color(0.54, 0.72, 1.0, 1.0)
+@export var projectile_sfx: String = ""
 
 @export_group("Stats & Effects")
 @export var bonus_hp: float = 0.0
@@ -60,6 +100,8 @@ enum BindType {
 ## Path to exported Aseprite horizontal PNG sheet (sibling .json resolved automatically).
 ## Leave empty for un-arted items (graceful fallback to clean base rig).
 @export var equip_sheet_path: String = ""
+## Optional per-item tint applied cleanly to shared rig archetype sheets (body stays Color.WHITE).
+@export var equip_tint: Color = Color.WHITE
 @export var visual_color: Color = Color(0.8, 0.8, 0.85, 1.0)
 @export var visual_size: Vector2 = Vector2(12.0, 6.0)
 ## Offset measured from feet (0, 0) assuming facing right (+1); X flips automatically when facing left.
@@ -70,8 +112,150 @@ func is_equippable() -> bool:
 	return equip_slot != EquipSlot.NONE and (item_type == ItemType.WEAPON or item_type == ItemType.ARMOR)
 
 
+func is_two_handed_weapon() -> bool:
+	return is_two_handed or weapon_type == WeaponType.BOW_2H or weapon_type == WeaponType.STAFF_2H or weapon_type == WeaponType.GREATSWORD_2H
+
+
 func get_slot_key() -> String:
 	return slot_enum_to_key(equip_slot)
+
+
+func get_effective_attack_profile() -> Dictionary:
+	var base_prof: Dictionary = get_archetype_defaults(weapon_type)
+	var interval: float = attack_interval_sec if attack_interval_sec > 0.01 else float(base_prof["interval"])
+	var dmg_mult: float = attack_damage_mult if attack_damage_mult > 0.01 else float(base_prof["damage_mult"])
+	var range_px: float = attack_range_px if attack_range_px > 1.0 else float(base_prof["range_px"])
+	var recov: float = attack_recovery_sec if attack_recovery_sec > 0.01 else float(base_prof["recovery"])
+	var ranged: bool = basic_attack_is_ranged or bool(base_prof["is_ranged"])
+	var proj_spd: float = projectile_speed if (ranged and projectile_speed > 1.0) else float(base_prof["proj_speed"])
+	var proj_rad: float = projectile_radius if (ranged and projectile_radius > 0.5) else float(base_prof["proj_radius"])
+	var proj_tint_val: Color = projectile_tint if ranged else (base_prof["proj_tint"] as Color)
+	var sfx_str: String = projectile_sfx if not projectile_sfx.is_empty() else str(base_prof["sfx"])
+	return {
+		"weapon_type": weapon_type,
+		"interval": interval,
+		"damage_mult": dmg_mult,
+		"range_px": range_px,
+		"recovery": recov,
+		"is_ranged": ranged,
+		"proj_speed": proj_spd,
+		"proj_radius": proj_rad,
+		"proj_tint": proj_tint_val,
+		"sfx": sfx_str,
+		"is_heavy": bool(base_prof["is_heavy"]),
+		"knockback_mult": float(base_prof["knockback_mult"]),
+		"anim_duration": float(base_prof["anim_duration"]),
+	}
+
+
+static func get_archetype_defaults(wtype: WeaponType) -> Dictionary:
+	match wtype:
+		WeaponType.DAGGER:
+			return {
+				"weapon_type": WeaponType.DAGGER,
+				"interval": 0.42, "damage_mult": 0.78, "range_px": 46.0, "recovery": 0.14,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 0.72, "anim_duration": 0.21,
+			}
+		WeaponType.SWORD_1H:
+			return {
+				"weapon_type": WeaponType.SWORD_1H,
+				"interval": 0.55, "damage_mult": 1.00, "range_px": 58.0, "recovery": 0.16,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.0, "anim_duration": 0.27,
+			}
+		WeaponType.WAND_1H:
+			return {
+				"weapon_type": WeaponType.WAND_1H,
+				"interval": 0.60, "damage_mult": 0.85, "range_px": 440.0, "recovery": 0.15,
+				"is_ranged": true, "proj_speed": 540.0, "proj_radius": 7.0,
+				"proj_tint": Color(0.54, 0.72, 1.0, 1.0),
+				"sfx": "arcane_zap", "is_heavy": false, "knockback_mult": 0.0, "anim_duration": 0.24,
+			}
+		WeaponType.MACE_1H:
+			return {
+				"weapon_type": WeaponType.MACE_1H,
+				"interval": 0.62, "damage_mult": 1.12, "range_px": 56.0, "recovery": 0.18,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.12, "anim_duration": 0.29,
+			}
+		WeaponType.AXE_1H:
+			return {
+				"weapon_type": WeaponType.AXE_1H,
+				"interval": 0.68, "damage_mult": 1.25, "range_px": 60.0, "recovery": 0.18,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.20, "anim_duration": 0.31,
+			}
+		WeaponType.BOW_2H:
+			return {
+				"weapon_type": WeaponType.BOW_2H,
+				"interval": 0.80, "damage_mult": 1.35, "range_px": 520.0, "recovery": 0.18,
+				"is_ranged": true, "proj_speed": 620.0, "proj_radius": 6.0,
+				"proj_tint": Color(0.86, 0.94, 0.56, 1.0),
+				"sfx": "bow_shot", "is_heavy": false, "knockback_mult": 0.0, "anim_duration": 0.30,
+			}
+		WeaponType.STAFF_2H:
+			return {
+				"weapon_type": WeaponType.STAFF_2H,
+				"interval": 0.85, "damage_mult": 1.55, "range_px": 74.0, "recovery": 0.22,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "monk_palm", "is_heavy": false, "knockback_mult": 1.25, "anim_duration": 0.35,
+			}
+		WeaponType.GREATSWORD_2H:
+			return {
+				"weapon_type": WeaponType.GREATSWORD_2H,
+				"interval": 1.05, "damage_mult": 2.15, "range_px": 78.0, "recovery": 0.30,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "sword_swing", "is_heavy": true, "knockback_mult": 1.45, "anim_duration": 0.42,
+			}
+		_:
+			# Canonical FIST / Unarmed baseline
+			return {
+				"weapon_type": WeaponType.FIST,
+				"interval": 0.38, "damage_mult": 0.72, "range_px": 44.0, "recovery": 0.14,
+				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
+				"sfx": "monk_palm", "is_heavy": false, "knockback_mult": 0.65, "anim_duration": 0.20,
+			}
+
+
+static func get_weapon_type_label(wtype: WeaponType) -> String:
+	match wtype:
+		WeaponType.FIST:
+			return "Fist Weapon"
+		WeaponType.DAGGER:
+			return "One-Handed Dagger"
+		WeaponType.SWORD_1H:
+			return "One-Handed Sword"
+		WeaponType.MACE_1H:
+			return "One-Handed Mace"
+		WeaponType.AXE_1H:
+			return "One-Handed Axe"
+		WeaponType.WAND_1H:
+			return "One-Handed Wand"
+		WeaponType.BOW_2H:
+			return "Two-Handed Bow"
+		WeaponType.STAFF_2H:
+			return "Two-Handed Staff"
+		WeaponType.GREATSWORD_2H:
+			return "Two-Handed Greatsword"
+		WeaponType.SHIELD:
+			return "Shield"
+		WeaponType.FOCUS:
+			return "Offhand Focus"
+		_:
+			return ""
+
+
+static func get_armor_weight_label(weight: ArmorWeight) -> String:
+	match weight:
+		ArmorWeight.CLOTH:
+			return "Cloth"
+		ArmorWeight.LEATHER:
+			return "Leather"
+		ArmorWeight.PLATE:
+			return "Plate"
+		_:
+			return ""
 
 
 static func slot_enum_to_key(slot: EquipSlot) -> String:

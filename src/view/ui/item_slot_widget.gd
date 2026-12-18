@@ -28,6 +28,9 @@ static var _sb_broken: StyleBoxFlat = null
 static var _sb_broken_hover: StyleBoxFlat = null
 static var _sb_staged: StyleBoxFlat = null
 static var _sb_staged_hover: StyleBoxFlat = null
+static var _sb_restricted: StyleBoxFlat = null
+static var _sb_restricted_hover: StyleBoxFlat = null
+static var _sb_locked: StyleBoxFlat = null
 static var _watermark_cache: Dictionary = {}
 
 var slot_index: int = -1
@@ -40,6 +43,9 @@ var _dimmed: bool = false
 var _count_override: String = ""
 var _count_color: Color = Color.WHITE
 var _staged_highlight: bool = false
+var _viewer_class_id: String = ""
+var _restricted: bool = false
+var _locked_text: String = ""
 var _is_hovered: bool = false
 var _last_sig: String = ""
 var _last_applied_sb: StyleBoxFlat = null
@@ -49,6 +55,8 @@ var _icon_rect: TextureRect = null
 var _broken_tint: ColorRect = null
 var _dur_pip: ColorRect = null
 var _bop_pip: ColorRect = null
+var _restricted_tag: Label = null
+var _locked_label: Label = null
 var _staged_tag: Label = null
 var _stack_label: Label = null
 
@@ -63,6 +71,9 @@ static func _ensure_styles() -> void:
 	_sb_broken_hover = UiThemeFactory.make_box(Color(0.24, 0.07, 0.08, 0.98), Color(1.0, 0.58, 0.58, 1.0), 2, 4, 0, 0)
 	_sb_staged = UiThemeFactory.make_box(Color(0.14, 0.12, 0.05, 0.98), UiThemeFactory.COL_GOLD, 2, 4, 0, 0)
 	_sb_staged_hover = UiThemeFactory.make_box(Color(0.20, 0.17, 0.08, 0.98), Color(1.0, 0.94, 0.56, 1.0), 2, 4, 0, 0)
+	_sb_restricted = UiThemeFactory.make_box(Color(0.14, 0.045, 0.055, 0.94), Color(0.84, 0.24, 0.28, 0.88), 1, 4, 0, 0)
+	_sb_restricted_hover = UiThemeFactory.make_box(Color(0.20, 0.065, 0.08, 0.98), Color(1.0, 0.42, 0.44, 0.98), 2, 4, 0, 0)
+	_sb_locked = UiThemeFactory.make_box(Color(0.032, 0.036, 0.054, 0.90), Color(0.26, 0.28, 0.36, 0.72), 1, 4, 0, 0)
 
 	for r_val: int in [
 		ItemConfig.Rarity.COMMON,
@@ -121,9 +132,9 @@ func _ready() -> void:
 	_build_children()
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
-	if _cfg != null or _inst != null:
+	if _cfg != null or _inst != null or not _locked_text.is_empty():
 		_last_sig = ""
-		set_slot_data(_cfg, _inst, _action_hint, _dimmed, _count_override, _count_color, _staged_highlight)
+		set_slot_data(_cfg, _inst, _action_hint, _dimmed, _count_override, _count_color, _staged_highlight, _viewer_class_id, _restricted, _locked_text)
 	else:
 		_apply_style()
 
@@ -196,6 +207,34 @@ func _build_children() -> void:
 	_staged_tag.visible = false
 	add_child(_staged_tag)
 
+	# Bottom-left subtle crimson X indicator when current class cannot equip item.
+	_restricted_tag = Label.new()
+	_restricted_tag.name = "RestrictedTag"
+	_restricted_tag.text = "✕"
+	_restricted_tag.position = Vector2(4.0, 31.0)
+	_restricted_tag.size = Vector2(14.0, 14.0)
+	_restricted_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.apply_bold_font(_restricted_tag, 10)
+	UiThemeFactory.apply_hud_outline(_restricted_tag, 2)
+	_restricted_tag.add_theme_color_override(&"font_color", Color(1.0, 0.36, 0.38, 0.96))
+	_restricted_tag.visible = false
+	add_child(_restricted_tag)
+
+	# Centered dim badge when slot is locked (e.g., Offhand locked while wielding 2H weapon).
+	_locked_label = Label.new()
+	_locked_label.name = "LockedLabel"
+	_locked_label.text = "2H"
+	_locked_label.position = Vector2(0.0, 14.0)
+	_locked_label.size = Vector2(48.0, 20.0)
+	_locked_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_locked_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_locked_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.apply_bold_font(_locked_label, 11)
+	UiThemeFactory.apply_hud_outline(_locked_label, 2)
+	_locked_label.add_theme_color_override(&"font_color", Color(0.76, 0.72, 0.62, 0.88))
+	_locked_label.visible = false
+	add_child(_locked_label)
+
 	# Bottom-right bold outlined stack count (or custom have/need count in Crafting).
 	_stack_label = Label.new()
 	_stack_label.name = "StackLabel"
@@ -223,8 +262,8 @@ func has_item() -> bool:
 	return _cfg != null and _inst != null
 
 
-func clear_slot() -> void:
-	set_slot_data(null, null, "", false, "", Color.WHITE, false)
+func clear_slot(locked_text: String = "") -> void:
+	set_slot_data(null, null, "", not locked_text.is_empty(), "", Color.WHITE, false, "", false, locked_text)
 
 
 func set_slot_data(
@@ -234,7 +273,10 @@ func set_slot_data(
 	dimmed: bool = false,
 	count_override: String = "",
 	count_color: Color = Color.WHITE,
-	staged_highlight: bool = false
+	staged_highlight: bool = false,
+	viewer_class_id: String = "",
+	restricted: bool = false,
+	locked_text: String = ""
 ) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -243,13 +285,13 @@ func set_slot_data(
 		var uid_v: int = inst.instance_uid if inst != null else -1
 		var qty_v: int = inst.quantity if inst != null else 0
 		var dur_v: int = inst.durability if inst != null else -1
-		sig = "%s|%d|%d|%d|%s|%d|%s|%x|%d" % [
+		sig = "%s|%d|%d|%d|%s|%d|%s|%x|%d|%s|%d|%s" % [
 			cfg.item_id, uid_v, qty_v, dur_v, action_hint,
 			1 if dimmed else 0, count_override, count_color.to_rgba32(),
-			1 if staged_highlight else 0
+			1 if staged_highlight else 0, viewer_class_id, 1 if restricted else 0, locked_text
 		]
 	else:
-		sig = "EMPTY|%s|%d" % [equip_slot_key, 1 if dimmed else 0]
+		sig = "EMPTY|%s|%d|%s" % [equip_slot_key, 1 if dimmed else 0, locked_text]
 	if sig == _last_sig:
 		return
 	_last_sig = sig
@@ -261,6 +303,9 @@ func set_slot_data(
 	_count_override = count_override
 	_count_color = count_color
 	_staged_highlight = staged_highlight
+	_viewer_class_id = viewer_class_id
+	_restricted = restricted
+	_locked_text = locked_text
 
 	if _icon_rect == null:
 		return
@@ -268,13 +313,22 @@ func set_slot_data(
 	if _cfg != null:
 		_icon_rect.texture = _cfg.icon
 		_icon_rect.visible = _cfg.icon != null
-		_icon_rect.modulate = Color(0.50, 0.52, 0.60, 0.62) if _dimmed else Color.WHITE
+		if _restricted:
+			_icon_rect.modulate = Color(0.66, 0.44, 0.46, 0.78)
+		elif _dimmed:
+			_icon_rect.modulate = Color(0.50, 0.52, 0.60, 0.62)
+		else:
+			_icon_rect.modulate = Color.WHITE
 		if _watermark_rect != null:
 			_watermark_rect.visible = false
 
 		var is_bop: bool = _cfg.is_bop or _cfg.bind_type == ItemConfig.BindType.BOP
 		_bop_pip.visible = is_bop
 		_staged_tag.visible = _staged_highlight
+		if _restricted_tag != null:
+			_restricted_tag.visible = _restricted
+		if _locked_label != null:
+			_locked_label.visible = false
 
 		var is_broken: bool = _inst != null and _cfg.max_durability > 0 and _inst.durability <= 0
 		var is_low_dur: bool = _inst != null and _cfg.max_durability > 0 and not is_broken and (float(_inst.durability) / float(_cfg.max_durability)) <= 0.30
@@ -306,8 +360,14 @@ func set_slot_data(
 		_bop_pip.visible = false
 		_staged_tag.visible = false
 		_stack_label.visible = false
+		if _restricted_tag != null:
+			_restricted_tag.visible = false
+		if _locked_label != null:
+			_locked_label.text = _locked_text
+			_locked_label.visible = not _locked_text.is_empty()
 		if _watermark_rect != null:
 			_watermark_rect.visible = (_watermark_rect.texture != null)
+			_watermark_rect.modulate = Color(0.45, 0.45, 0.50, 0.38) if not _locked_text.is_empty() else Color.WHITE
 
 	_apply_style()
 
@@ -318,7 +378,18 @@ func set_slot_data(
 			_is_hovered = false
 			_apply_style()
 		elif _cfg != null:
-			TooltipOverlay.show_item(_cfg, _inst, _action_hint)
+			TooltipOverlay.show_item(_cfg, _inst, _action_hint, _viewer_class_id)
+		elif not _locked_text.is_empty():
+			TooltipOverlay.show_rich(
+				"Offhand Locked (2H Equipped)",
+				UiThemeFactory.COL_AMBER,
+				"Equipment Slot  ·  Offhand",
+				[],
+				["Equipping a one-handed weapon or a valid Offhand will automatically swap out your two-handed weapon."],
+				"",
+				UiThemeFactory.COL_TEXT_MUTED,
+				UiThemeFactory.COL_AMBER
+			)
 		else:
 			TooltipOverlay.hide_now()
 
@@ -343,12 +414,16 @@ func _apply_style() -> void:
 			target = _sb_staged_hover if _is_hovered else _sb_staged
 		elif is_broken:
 			target = _sb_broken_hover if _is_hovered else _sb_broken
+		elif _restricted:
+			target = _sb_restricted_hover if _is_hovered else _sb_restricted
 		else:
 			var r_key: int = int(_cfg.rarity)
 			if _is_hovered:
 				target = _sb_rarity_hover.get(r_key, _sb_empty_hover) as StyleBoxFlat
 			else:
 				target = _sb_rarity.get(r_key, _sb_empty) as StyleBoxFlat
+	elif not _locked_text.is_empty():
+		target = _sb_locked
 	if target != null and target != _last_applied_sb:
 		_last_applied_sb = target
 		add_theme_stylebox_override(&"panel", target)
@@ -358,7 +433,18 @@ func _on_mouse_entered() -> void:
 	_is_hovered = true
 	_apply_style()
 	if _cfg != null:
-		TooltipOverlay.show_item(_cfg, _inst, _action_hint)
+		TooltipOverlay.show_item(_cfg, _inst, _action_hint, _viewer_class_id)
+	elif not _locked_text.is_empty():
+		TooltipOverlay.show_rich(
+			"Offhand Locked (2H Equipped)",
+			UiThemeFactory.COL_AMBER,
+			"Equipment Slot  ·  Offhand",
+			[],
+			["Equipping a one-handed weapon or a valid Offhand will automatically swap out your two-handed weapon."],
+			"",
+			UiThemeFactory.COL_TEXT_MUTED,
+			UiThemeFactory.COL_AMBER
+		)
 
 
 func _on_mouse_exited() -> void:

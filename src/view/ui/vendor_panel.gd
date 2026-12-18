@@ -12,6 +12,7 @@ signal closed()
 var _catalog_ids: Array[String] = []
 var _last_inventory: Dictionary = {}
 var _last_repair_cost: int = 0
+var _viewer_class_id: String = ""
 
 @onready var _title_label: Label = $Panel/VBox/Header/TitleLabel
 @onready var _gold_icon: TextureRect = $Panel/VBox/Header/GoldIcon
@@ -60,6 +61,14 @@ func open_vendor(vendor_name: String, catalog_ids: Array[String], repair_cost: i
 	_refresh_view()
 
 
+func set_viewer_class_id(class_id: String) -> void:
+	if _viewer_class_id == class_id:
+		return
+	_viewer_class_id = class_id
+	if visible:
+		_refresh_view()
+
+
 func update_inventory(payload: Dictionary, repair_cost: int) -> void:
 	_last_inventory = payload
 	_last_repair_cost = repair_cost
@@ -98,6 +107,11 @@ func _refresh_view() -> void:
 		if cfg == null:
 			continue
 		var cap_id: String = item_id
+		var is_rest: bool = (
+			not _viewer_class_id.is_empty()
+			and cfg.is_equippable()
+			and not bool(InventoryService.can_class_equip(_viewer_class_id, cfg).get("ok", false))
+		)
 		var row: PanelContainer = UiThemeFactory.create_item_row(
 			cfg,
 			null,
@@ -106,7 +120,9 @@ func _refresh_view() -> void:
 			gold < cfg.buy_price,
 			func() -> void: buy_item_requested.emit(cap_id),
 			"%dg" % cfg.buy_price,
-			UiThemeFactory.COL_GOLD if gold >= cfg.buy_price else UiThemeFactory.COL_DANGER
+			UiThemeFactory.COL_GOLD if gold >= cfg.buy_price else UiThemeFactory.COL_DANGER,
+			is_rest,
+			_viewer_class_id
 		)
 		_buy_box.add_child(row)
 

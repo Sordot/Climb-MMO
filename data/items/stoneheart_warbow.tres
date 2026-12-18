@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/stoneheart_warbow.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "stoneheart_warbow"
+display_name = "Stoneheart Warbow"
+description = "Carved obsidian dragon-horn warbow loosing resonant zero-mana arrows."
+rarity = 3
+item_type = 0
+equip_slot = 1
+bind_type = 2
+is_bop = true
+weapon_type = 7
+is_two_handed = true
+attack_interval_sec = 0.8
+attack_damage_mult = 1.35
+attack_range_px = 540.0
+attack_recovery_sec = 0.18
+basic_attack_is_ranged = true
+projectile_speed = 650.0
+projectile_radius = 6.0
+projectile_tint = Color(0.88, 0.56, 1.0, 1.0)
+projectile_sfx = "bow_shot"
+bonus_hp = 15.0
+bonus_damage = 17.0
+bonus_defense = 0.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 60
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_bow.png"
+equip_tint = Color(0.74, 0.46, 0.98, 1.0)
+visual_color = Color(0.72, 0.36, 0.96, 1)

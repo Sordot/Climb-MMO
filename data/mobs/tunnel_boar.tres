@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=11 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -6,25 +6,49 @@
 [ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="4_cuirass"]
 [ext_resource type="Resource" path="res://data/items/wooden_buckler.tres" id="5_buckler"]
 [ext_resource type="Resource" path="res://data/items/health_potion.tres" id="6_potion"]
+[ext_resource type="Resource" path="res://data/items/boarhide_jerkin.tres" id="7_jerkin"]
+[ext_resource type="Resource" path="res://data/items/scout_leather_leggings.tres" id="8_leggings"]
+[ext_resource type="Resource" path="res://data/items/climbers_boots.tres" id="9_boots"]
 
 [sub_resource type="Resource" id="LootDropEntry_cleaver"]
 script = ExtResource("2_entry")
 item = ExtResource("3_cleaver")
-drop_chance = 0.5
+drop_chance = 0.35
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_cuirass"]
+[sub_resource type="Resource" id="LootDropEntry_jerkin"]
 script = ExtResource("2_entry")
-item = ExtResource("4_cuirass")
-drop_chance = 0.4
+item = ExtResource("7_jerkin")
+drop_chance = 0.3
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_leggings"]
+script = ExtResource("2_entry")
+item = ExtResource("8_leggings")
+drop_chance = 0.25
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_boots"]
+script = ExtResource("2_entry")
+item = ExtResource("9_boots")
+drop_chance = 0.25
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="LootDropEntry_buckler"]
 script = ExtResource("2_entry")
 item = ExtResource("5_buckler")
-drop_chance = 0.4
+drop_chance = 0.25
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_cuirass"]
+script = ExtResource("2_entry")
+item = ExtResource("4_cuirass")
+drop_chance = 0.2
 min_quantity = 1
 max_quantity = 1
 
@@ -51,8 +75,13 @@ max_fall_speed = 650.0
 aggro_range = 217.5
 leash_range = 520.0
 patrol_radius = 64.0
+can_climb_ladders = false
+can_jump_chase = false
 evade_unreachable_timeout = 3.0
+evade_perch_timeout = 1.6
 respawn_time_sec = 10.0
+anti_perch_enabled = false
+anti_perch_grace_sec = 1.25
 bump_damage = 4.0
 bump_knockback = Vector2(190, -100)
 bump_grace_sec = 0.85
@@ -70,9 +99,10 @@ attack_range_travel = 240.0
 xp_reward = 60
 gold_min = 6
 gold_max = 12
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_cleaver"), SubResource("LootDropEntry_cuirass"), SubResource("LootDropEntry_buckler"), SubResource("LootDropEntry_potion")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_cleaver"), SubResource("LootDropEntry_jerkin"), SubResource("LootDropEntry_leggings"), SubResource("LootDropEntry_boots"), SubResource("LootDropEntry_buckler"), SubResource("LootDropEntry_cuirass"), SubResource("LootDropEntry_potion")])
 body_color = Color(0.58, 0.34, 0.24, 1)
 telegraph_color = Color(0.98, 0.24, 0.24, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/tunnel_boar.png"
 emissive_sheet_path = ""
+sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -18)

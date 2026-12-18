@@ -11,6 +11,7 @@ const MAX_PROFESSION_LEVEL: int = 99
 const TALENT_RESET_GOLD_COST: int = 10
 
 var character_id: String = ""
+var race_id: String = "human"
 var class_id: String = "knight"
 var level: int = 1
 var xp: int = 0
@@ -89,6 +90,7 @@ func ensure_profession(prof_id: String) -> Dictionary:
 func duplicate_record() -> CharacterRecord:
 	var copy: CharacterRecord = CharacterRecord.new()
 	copy.character_id = character_id
+	copy.race_id = race_id
 	copy.class_id = class_id
 	copy.level = level
 	copy.xp = xp

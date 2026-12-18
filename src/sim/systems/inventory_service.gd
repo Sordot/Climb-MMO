@@ -6,27 +6,225 @@ const EQUIP_SLOT_ORDER: Array[String] = ["weapon", "offhand", "helm", "chest", "
 const DEATH_DURABILITY_LOSS_RATIO: float = 0.20
 const DURABILITY_PER_GOLD: float = 5.0
 
+## Authoritative single-source-of-truth class proficiency rules (shared by server & client UI).
+const CLASS_WEAPON_PROF: Dictionary = {
+	"knight": [
+		ItemConfig.WeaponType.SWORD_1H,
+		ItemConfig.WeaponType.AXE_1H,
+		ItemConfig.WeaponType.MACE_1H,
+		ItemConfig.WeaponType.GREATSWORD_2H,
+	],
+	"bandit": [
+		ItemConfig.WeaponType.DAGGER,
+		ItemConfig.WeaponType.SWORD_1H,
+		ItemConfig.WeaponType.AXE_1H,
+	],
+	"monk": [
+		ItemConfig.WeaponType.FIST,
+		ItemConfig.WeaponType.STAFF_2H,
+	],
+	"trapper": [
+		ItemConfig.WeaponType.BOW_2H,
+		ItemConfig.WeaponType.DAGGER,
+		ItemConfig.WeaponType.AXE_1H,
+	],
+	"wizard": [
+		ItemConfig.WeaponType.STAFF_2H,
+		ItemConfig.WeaponType.WAND_1H,
+		ItemConfig.WeaponType.DAGGER,
+	],
+	"mystic": [
+		ItemConfig.WeaponType.STAFF_2H,
+		ItemConfig.WeaponType.MACE_1H,
+		ItemConfig.WeaponType.WAND_1H,
+	],
+}
+
+const CLASS_OFFHAND_PROF: Dictionary = {
+	"knight": [ItemConfig.WeaponType.SHIELD],
+	"bandit": [],
+	"monk": [],
+	"trapper": [],
+	"wizard": [ItemConfig.WeaponType.FOCUS],
+	"mystic": [ItemConfig.WeaponType.FOCUS],
+}
+
+const CLASS_ARMOR_PROF: Dictionary = {
+	"knight": [ItemConfig.ArmorWeight.PLATE, ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
+	"bandit": [ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
+	"monk": [ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
+	"trapper": [ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
+	"wizard": [ItemConfig.ArmorWeight.CLOTH],
+	"mystic": [ItemConfig.ArmorWeight.CLOTH],
+}
+
+const CLASS_STARTER_LOADOUTS: Dictionary = {
+	"knight": {"weapon": "starter_blade", "offhand": "wooden_buckler", "chest": "starter_tunic"},
+	"bandit": {"weapon": "worn_dagger", "offhand": "", "chest": "starter_tunic"},
+	"monk": {"weapon": "wrapped_handwraps", "offhand": "", "chest": "starter_tunic"},
+	"trapper": {"weapon": "hunting_bow", "offhand": "", "chest": "starter_tunic"},
+	"wizard": {"weapon": "apprentice_wand", "offhand": "apprentice_tome", "chest": "starter_tunic"},
+	"mystic": {"weapon": "spirit_scepter", "offhand": "carved_totem", "chest": "starter_tunic"},
+}
+
+const STARTER_ITEM_IDS: Array[String] = [
+	"starter_blade",
+	"wooden_buckler",
+	"starter_tunic",
+	"worn_dagger",
+	"wrapped_handwraps",
+	"hunting_bow",
+	"apprentice_wand",
+	"apprentice_tome",
+	"spirit_scepter",
+	"carved_totem",
+]
+
+
+static func can_class_equip(class_id: String, cfg: ItemConfig) -> Dictionary:
+	if cfg == null or not cfg.is_equippable():
+		return {"ok": false, "reason": "Item cannot be equipped"}
+	var cls_key: String = class_id.to_lower()
+	var cls_name: String = cls_key.capitalize() if not cls_key.is_empty() else "Class"
+
+	if cfg.equip_slot == ItemConfig.EquipSlot.WEAPON:
+		var allowed_w: Array = CLASS_WEAPON_PROF.get(cls_key, []) as Array
+		if cfg.weapon_type != ItemConfig.WeaponType.NONE and not allowed_w.has(cfg.weapon_type):
+			var w_lbl: String = ItemConfig.get_weapon_type_label(cfg.weapon_type)
+			return {"ok": false, "reason": "%s cannot equip %s" % [cls_name, w_lbl]}
+		return {"ok": true, "reason": ""}
+
+	if cfg.equip_slot == ItemConfig.EquipSlot.OFFHAND:
+		var allowed_oh: Array = CLASS_OFFHAND_PROF.get(cls_key, []) as Array
+		var oh_type: ItemConfig.WeaponType = cfg.weapon_type
+		if oh_type == ItemConfig.WeaponType.NONE or not allowed_oh.has(oh_type):
+			var oh_lbl: String = ItemConfig.get_weapon_type_label(oh_type) if oh_type != ItemConfig.WeaponType.NONE else "Offhand"
+			return {"ok": false, "reason": "%s cannot equip %s" % [cls_name, oh_lbl]}
+		return {"ok": true, "reason": ""}
+
+	# Armor slots (HELM, CHEST, LEGS, BOOTS)
+	if cfg.armor_weight != ItemConfig.ArmorWeight.NONE:
+		var allowed_a: Array = CLASS_ARMOR_PROF.get(cls_key, []) as Array
+		if not allowed_a.has(cfg.armor_weight):
+			var a_lbl: String = ItemConfig.get_armor_weight_label(cfg.armor_weight)
+			return {"ok": false, "reason": "%s cannot equip %s armor" % [cls_name, a_lbl]}
+	return {"ok": true, "reason": ""}
+
+
+static func get_allowed_classes_label(cfg: ItemConfig) -> String:
+	if cfg == null or not cfg.is_equippable():
+		return ""
+	var allowed: Array[String] = []
+	for cls_id: String in ["knight", "bandit", "monk", "trapper", "wizard", "mystic"]:
+		if bool(can_class_equip(cls_id, cfg).get("ok", false)):
+			allowed.append(cls_id.capitalize())
+	if allowed.size() >= 6:
+		return "All Classes"
+	return ", ".join(allowed)
+
+
+static func _make_instance(record: CharacterRecord, cfg: ItemConfig) -> ItemInstance:
+	var inst: ItemInstance = ItemInstance.new()
+	inst.instance_uid = record.allocate_item_uid()
+	inst.item_id = cfg.item_id
+	inst.quantity = 1
+	inst.durability = cfg.max_durability
+	return inst
+
 
 static func grant_starter_kit(record: CharacterRecord) -> void:
-	var blade_cfg: ItemConfig = ItemRegistry.get_item("starter_blade")
-	if blade_cfg != null:
-		var blade: ItemInstance = ItemInstance.new()
-		blade.instance_uid = record.allocate_item_uid()
-		blade.item_id = blade_cfg.item_id
-		blade.quantity = 1
-		blade.durability = blade_cfg.max_durability
-		record.equipped["weapon"] = blade
-
-	var tunic_cfg: ItemConfig = ItemRegistry.get_item("starter_tunic")
-	if tunic_cfg != null:
-		var tunic: ItemInstance = ItemInstance.new()
-		tunic.instance_uid = record.allocate_item_uid()
-		tunic.item_id = tunic_cfg.item_id
-		tunic.quantity = 1
-		tunic.durability = tunic_cfg.max_durability
-		record.equipped["chest"] = tunic
+	var loadout: Dictionary = CLASS_STARTER_LOADOUTS.get(record.class_id, CLASS_STARTER_LOADOUTS["knight"]) as Dictionary
+	for slot_key: String in ["weapon", "offhand", "chest"]:
+		var item_id: String = str(loadout.get(slot_key, ""))
+		if item_id.is_empty():
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+		if cfg != null:
+			record.equipped[slot_key] = _make_instance(record, cfg)
 
 	add_item(record, "health_potion", 2)
+
+
+## Safely reconciles equipped gear on Dev Class Switch or --class= startup.
+## Guardrail: Never silently deletes earned non-starter loot on a full bag (overflows to Bank or warns).
+static func reconcile_class_equipment(record: CharacterRecord, grant_missing_starter: bool = true) -> Array[String]:
+	var notices: Array[String] = []
+	if record == null:
+		return notices
+	var loadout: Dictionary = CLASS_STARTER_LOADOUTS.get(record.class_id, CLASS_STARTER_LOADOUTS["knight"]) as Dictionary
+	var desired_w: String = str(loadout.get("weapon", ""))
+	var desired_oh: String = str(loadout.get("offhand", ""))
+
+	# 1. Remove starter weapon/offhand from previous class if it doesn't belong to this class,
+	#    and safely stow any illegal non-starter gear in Bag (or Bank if Bag is full).
+	for slot_key: String in EQUIP_SLOT_ORDER:
+		if not record.equipped.has(slot_key):
+			continue
+		var inst: ItemInstance = record.equipped[slot_key] as ItemInstance
+		if inst == null:
+			record.equipped.erase(slot_key)
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null:
+			continue
+		var prof: Dictionary = can_class_equip(record.class_id, cfg)
+		var is_old_starter_weapon_or_oh: bool = (
+			grant_missing_starter
+			and (slot_key == "weapon" or slot_key == "offhand")
+			and STARTER_ITEM_IDS.has(inst.item_id)
+			and inst.item_id != desired_w
+			and inst.item_id != desired_oh
+		)
+		if not bool(prof.get("ok", false)) or is_old_starter_weapon_or_oh:
+			if STARTER_ITEM_IDS.has(inst.item_id):
+				# Starter common gear swaps cleanly without cluttering the bag.
+				record.equipped.erase(slot_key)
+			elif record.bag.size() < record.bag_capacity:
+				record.equipped.erase(slot_key)
+				record.bag.append(inst)
+				notices.append("Unequipped %s to Bag (not usable by %s)." % [cfg.display_name, record.class_id.capitalize()])
+			elif record.bank_items.size() < record.bank_capacity:
+				record.equipped.erase(slot_key)
+				record.bank_items.append(inst)
+				notices.append("Moved %s to Sanctuary Bank (Bag full)." % cfg.display_name)
+			else:
+				notices.append("Bag & Bank full — %s kept equipped (inactive until unequipped)." % cfg.display_name)
+
+	# 2. If wielding a 2H weapon and an offhand somehow remains, stow the offhand safely.
+	var eq_w: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
+	if eq_w != null and record.equipped.has("offhand"):
+		var eq_w_cfg: ItemConfig = ItemRegistry.get_item(eq_w.item_id)
+		if eq_w_cfg != null and eq_w_cfg.is_two_handed_weapon():
+			var oh_inst: ItemInstance = record.equipped["offhand"] as ItemInstance
+			if oh_inst != null and STARTER_ITEM_IDS.has(oh_inst.item_id):
+				record.equipped.erase("offhand")
+			elif oh_inst != null and record.bag.size() < record.bag_capacity:
+				record.equipped.erase("offhand")
+				record.bag.append(oh_inst)
+			elif oh_inst != null and record.bank_items.size() < record.bank_capacity:
+				record.equipped.erase("offhand")
+				record.bank_items.append(oh_inst)
+
+	# 3. Grant legal starter weapon / offhand / tunic if those slots are now empty.
+	if grant_missing_starter:
+		if not record.equipped.has("weapon") and not desired_w.is_empty():
+			var w_cfg: ItemConfig = ItemRegistry.get_item(desired_w)
+			if w_cfg != null:
+				record.equipped["weapon"] = _make_instance(record, w_cfg)
+		var cur_w_inst: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
+		var cur_w_cfg: ItemConfig = ItemRegistry.get_item(cur_w_inst.item_id) if cur_w_inst != null else null
+		var cur_w_is_2h: bool = cur_w_cfg != null and cur_w_cfg.is_two_handed_weapon()
+		if not cur_w_is_2h and not record.equipped.has("offhand") and not desired_oh.is_empty():
+			var oh_cfg: ItemConfig = ItemRegistry.get_item(desired_oh)
+			if oh_cfg != null:
+				record.equipped["offhand"] = _make_instance(record, oh_cfg)
+		if not record.equipped.has("chest"):
+			var chest_id: String = str(loadout.get("chest", ""))
+			var c_cfg: ItemConfig = ItemRegistry.get_item(chest_id)
+			if c_cfg != null:
+				record.equipped["chest"] = _make_instance(record, c_cfg)
+
+	return notices
 
 
 ## Adds up to `quantity` of `item_id` into `record.bag`, stacking where allowed.
@@ -76,13 +274,47 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int) -> Dictio
 	if cfg == null or not cfg.is_equippable():
 		return {"ok": false, "reason": "Item cannot be equipped"}
 
+	var prof: Dictionary = can_class_equip(record.class_id, cfg)
+	if not bool(prof.get("ok", false)):
+		return {"ok": false, "reason": str(prof.get("reason", "Class cannot equip this item"))}
+
 	var slot_key: String = cfg.get_slot_key()
 	var prev_equipped: ItemInstance = record.equipped.get(slot_key, null) as ItemInstance
+	var extra_unequipped: ItemInstance = null
+	var extra_slot_key: String = ""
+
+	# Two-Handed Weapon vs. Offhand mutual exclusion with atomic bag-space check.
+	if slot_key == "weapon" and cfg.is_two_handed_weapon():
+		var eq_oh: ItemInstance = record.equipped.get("offhand", null) as ItemInstance
+		if eq_oh != null:
+			extra_unequipped = eq_oh
+			extra_slot_key = "offhand"
+	elif slot_key == "offhand":
+		var eq_w: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
+		if eq_w != null:
+			var eq_w_cfg: ItemConfig = ItemRegistry.get_item(eq_w.item_id)
+			if eq_w_cfg != null and eq_w_cfg.is_two_handed_weapon():
+				extra_unequipped = eq_w
+				extra_slot_key = "weapon"
+
+	# Removing 1 item from bag frees 1 slot; if we return 2 items, we need 1 additional free bag slot.
+	var items_returning: int = (1 if prev_equipped != null else 0) + (1 if extra_unequipped != null else 0)
+	if items_returning >= 2 and record.bag.size() >= record.bag_capacity:
+		var blk_lbl: String = "offhand" if extra_slot_key == "offhand" else "two-handed weapon"
+		return {"ok": false, "reason": "Bag is full — free 1 slot to unequip %s" % blk_lbl}
+
 	record.bag.remove_at(bag_idx)
 	record.equipped[slot_key] = inst
 
+	if not extra_slot_key.is_empty():
+		record.equipped.erase(extra_slot_key)
+
 	if prev_equipped != null:
 		record.bag.insert(bag_idx, prev_equipped)
+		if extra_unequipped != null:
+			record.bag.append(extra_unequipped)
+	elif extra_unequipped != null:
+		record.bag.insert(bag_idx, extra_unequipped)
 
 	return {"ok": true, "item_name": cfg.display_name, "slot": slot_key}
 
@@ -214,14 +446,17 @@ static func sell_bag_item(record: CharacterRecord, instance_uid: int) -> Diction
 	return {"ok": true, "item_name": item_name, "gold_gained": value}
 
 
-## Sums equipment stat bonuses from all equipped items that have > 0 durability.
-## Broken items (durability == 0) grant zero stat bonuses until repaired.
+## Sums equipment stat bonuses from all equipped proficient items that have > 0 durability.
+## Broken items (durability == 0) or non-proficient items grant zero bonuses until repaired/swapped.
+## Also resolves active `weapon_cfg` (null if unarmed, broken, or disallowed).
 static func compute_equipment_bonuses(record: CharacterRecord) -> Dictionary:
 	var bonus_hp: float = 0.0
 	var bonus_damage: float = 0.0
 	var bonus_defense: float = 0.0
+	var weapon_cfg: ItemConfig = null
 
 	for slot_key_val: Variant in record.equipped.keys():
+		var slot_key: String = str(slot_key_val)
 		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
 		if inst == null:
 			continue
@@ -230,14 +465,19 @@ static func compute_equipment_bonuses(record: CharacterRecord) -> Dictionary:
 			continue
 		if cfg.max_durability > 0 and inst.durability <= 0:
 			continue
+		if not bool(can_class_equip(record.class_id, cfg).get("ok", false)):
+			continue
 		bonus_hp += cfg.bonus_hp
 		bonus_damage += cfg.bonus_damage
 		bonus_defense += cfg.bonus_defense
+		if slot_key == "weapon":
+			weapon_cfg = cfg
 
 	return {
 		"hp": bonus_hp,
 		"damage": bonus_damage,
 		"defense": bonus_defense,
+		"weapon_cfg": weapon_cfg,
 	}
 
 

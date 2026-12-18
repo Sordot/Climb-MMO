@@ -165,6 +165,8 @@ func append_message(channel: String, sender_peer_id: int, text: String) -> void:
 	var line: String = ""
 	if channel == "party":
 		line = "[color=#66d8ff][Party] P%d: %s[/color]" % [sender_peer_id, formatted]
+	elif channel == "error":
+		line = "[color=#ff7272][Notice] %s[/color]" % formatted
 	elif channel == "system":
 		line = "[color=#e8d068][System] %s[/color]" % formatted
 	else:

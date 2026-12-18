@@ -1,14 +1,46 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=7 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
 [ext_resource type="Resource" path="res://data/items/matriarchs_obsidian_greatsword.tres" id="3_relic"]
 [ext_resource type="Resource" path="res://data/items/health_potion.tres" id="4_potion"]
 [ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="5_spider_add"]
+[ext_resource type="Resource" path="res://data/items/matriarchs_bulwark.tres" id="6_bulwark"]
+[ext_resource type="Resource" path="res://data/items/obsidian_venom_fang.tres" id="7_fang"]
+[ext_resource type="Resource" path="res://data/items/stoneheart_warbow.tres" id="8_warbow"]
+[ext_resource type="Resource" path="res://data/items/abyssal_spire_staff.tres" id="9_staff"]
 
 [sub_resource type="Resource" id="LootDropEntry_relic"]
 script = ExtResource("2_entry")
 item = ExtResource("3_relic")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_bulwark"]
+script = ExtResource("2_entry")
+item = ExtResource("6_bulwark")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_fang"]
+script = ExtResource("2_entry")
+item = ExtResource("7_fang")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_warbow"]
+script = ExtResource("2_entry")
+item = ExtResource("8_warbow")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="LootDropEntry_staff"]
+script = ExtResource("2_entry")
+item = ExtResource("9_staff")
 drop_chance = 1.0
 min_quantity = 1
 max_quantity = 1
@@ -36,8 +68,13 @@ max_fall_speed = 650.0
 aggro_range = 340.0
 leash_range = 760.0
 patrol_radius = 48.0
+can_climb_ladders = false
+can_jump_chase = false
 evade_unreachable_timeout = 5.0
+evade_perch_timeout = 5.0
 respawn_time_sec = 9999.0
+anti_perch_enabled = false
+anti_perch_grace_sec = 1.25
 bump_damage = 6.0
 bump_knockback = Vector2(210, -110)
 bump_grace_sec = 0.9
@@ -62,9 +99,10 @@ phase_2_add_mob = ExtResource("5_spider_add")
 xp_reward = 220
 gold_min = 30
 gold_max = 45
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_relic"), SubResource("LootDropEntry_potions")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_relic"), SubResource("LootDropEntry_bulwark"), SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_warbow"), SubResource("LootDropEntry_staff"), SubResource("LootDropEntry_potions")])
 body_color = Color(0.36, 0.16, 0.48, 1)
 telegraph_color = Color(0.98, 0.22, 0.42, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch.png"
 emissive_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch_emissive.png"
+sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -38)

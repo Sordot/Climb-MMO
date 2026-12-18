@@ -18,6 +18,7 @@ var _paper_doll: CharacterPaperDollWidget = null
 var _bag_slots: Array[ItemSlotWidget] = []
 
 # Live combat stats for the Character Sheet summary (fed from local PlayerSnapshot)
+var _race_id: String = "human"
 var _cls_id: String = "knight"
 var _cls_display_name: String = "Knight"
 var _char_level: int = 1
@@ -162,8 +163,10 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 	var next_uses_mp: bool = cls_cfg != null and cls_cfg.uses_mana
 	var next_max_hp: int = int(roundf(snap.max_hp))
 	var next_max_mp: int = int(roundf(snap.max_mana))
+	var next_race: String = snap.race_id if not snap.race_id.is_empty() else "human"
 	if (
-		snap.class_id == _cls_id
+		next_race == _race_id
+		and snap.class_id == _cls_id
 		and next_cls == _cls_display_name
 		and snap.level == _char_level
 		and snap.xp == _char_xp
@@ -174,6 +177,8 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 		and snap.is_ghost == _char_is_ghost
 	):
 		return
+	var class_changed: bool = (snap.class_id != _cls_id)
+	_race_id = next_race
 	_cls_id = snap.class_id
 	_cls_display_name = next_cls
 	_char_level = snap.level
@@ -185,6 +190,8 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 	_char_is_ghost = snap.is_ghost
 	if not _last_payload.is_empty():
 		_refresh_paper_doll()
+		if class_changed:
+			_refresh_bag_grid()
 
 
 func update_inventory(payload: Dictionary) -> void:
@@ -220,7 +227,8 @@ func _refresh_paper_doll() -> void:
 
 	var ghost_tag: String = "  [GHOST]" if _char_is_ghost else ""
 	var xp_str: String = "  ·  XP %d/%d" % [_char_xp, _char_xp_to_next] if _char_xp_to_next > 0 else "  ·  MAX"
-	var id_txt: String = "Lv %d %s%s%s" % [_char_level, _cls_display_name, xp_str, ghost_tag]
+	var race_name: String = RaceRegistry.get_display_name(_race_id)
+	var id_txt: String = "Lv %d %s %s%s%s" % [_char_level, race_name, _cls_display_name, xp_str, ghost_tag]
 	_paper_doll.update_sheet(
 		id_txt,
 		eq_dict,
@@ -230,7 +238,8 @@ func _refresh_paper_doll() -> void:
 		int(roundf(bonus_dmg)),
 		int(roundf(bonus_def)),
 		int(roundf(bonus_hp)),
-		_cls_id
+		_cls_id,
+		_race_id
 	)
 
 
@@ -247,18 +256,21 @@ func _refresh_bag_grid() -> void:
 		if i < bag_arr.size():
 			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-			var hint: String = _get_bag_action_hint(cfg)
-			slot.set_slot_data(cfg, inst, hint, false)
+			var is_rest: bool = (cfg != null and cfg.is_equippable() and not bool(InventoryService.can_class_equip(_cls_id, cfg).get("ok", false)))
+			var hint: String = _get_bag_action_hint(cfg, is_rest)
+			slot.set_slot_data(cfg, inst, hint, false, "", Color.WHITE, false, _cls_id, is_rest, "")
 		else:
 			slot.clear_slot()
 
 
-func _get_bag_action_hint(cfg: ItemConfig) -> String:
+func _get_bag_action_hint(cfg: ItemConfig, is_restricted: bool = false) -> String:
 	if cfg == null:
 		return ""
 	if _vendor_sell_mode:
 		return "Right-click to sell for %dg" % cfg.sell_value
 	if cfg.is_equippable():
+		if is_restricted:
+			return "Not usable by %s" % _cls_display_name
 		return "Right-click to equip"
 	if cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
 		return "Right-click to use"

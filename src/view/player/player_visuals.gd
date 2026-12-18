@@ -81,6 +81,7 @@ var _climb_moving: bool = false
 var _has_shield: bool = false
 var _is_chi_empowered: bool = false
 var _equipped_ids: Dictionary = {}
+var _race_id: String = "human"
 
 var _barrier_outline: ColorRect = null
 var _chi_pip: ColorRect = null
@@ -130,6 +131,8 @@ func _ready() -> void:
 		_shield_bar.material = unshaded
 
 	_create_buff_indicators()
+	if _rig != null and _race_id != "human":
+		_rig.apply_race(_race_id)
 
 	var parent_node: Node = get_parent()
 	if parent_node is PlayerController:
@@ -302,7 +305,15 @@ func trigger_attack_anim() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if _rig != null:
-		_rig.trigger_attack_anim()
+		var anim_dur: float = LayeredCharacterRig.ATTACK_ANIM_DURATION_SEC
+		var wid: String = str(_equipped_ids.get("weapon", ""))
+		if not wid.is_empty():
+			var wcfg: ItemConfig = ItemRegistry.get_item(wid)
+			if wcfg != null:
+				anim_dur = float(wcfg.get_effective_attack_profile().get("anim_duration", anim_dur))
+		else:
+			anim_dur = float(ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.FIST).get("anim_duration", 0.20))
+		_rig.trigger_attack_anim(anim_dur)
 
 
 func get_silhouette_snapshot() -> Dictionary:
@@ -499,6 +510,17 @@ func set_stealth_visual(stealthed: bool, ally_visible: bool = true) -> void:
 	_apply_overall_modulate()
 
 
+func apply_race(race_id: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var norm_race: String = race_id.to_lower() if not race_id.is_empty() else "human"
+	if norm_race == _race_id:
+		return
+	_race_id = norm_race
+	if _rig != null:
+		_rig.apply_race(_race_id)
+
+
 func apply_equipped_visuals(equipped_ids: Dictionary) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -517,7 +539,8 @@ func apply_external_state(
 	ledge_opp: bool,
 	blocking: bool = false,
 	ghost: bool = false,
-	equipped_ids: Dictionary = {}
+	equipped_ids: Dictionary = {},
+	race_id: String = "human"
 ) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -527,6 +550,7 @@ func apply_external_state(
 	_on_ledge_opportunity_changed(ledge_opp)
 	set_ghost_visual(ghost)
 	set_blocking_visual(blocking)
+	apply_race(race_id)
 	apply_equipped_visuals(equipped_ids)
 
 

@@ -1,23 +1,43 @@
 class_name LayeredCharacterRig
 extends Node2D
-## Frame-synced modular pixel-art character rig mounted inside VisualPivot at (0, 0) (Slice 0.7).
-## Stacks 7 AnimatedSprite2D layers in strict back-to-front draw order with TEXTURE_FILTER_NEAREST
-## and offset = Vector2(0, -24) so 48x48 frames (feet at y=47) anchor pixel-perfectly on the floor.
+## Frame-synced multi-race modular pixel-art character rig mounted inside VisualPivot at (0, 0) (Slice 0.7 -> 0.12).
+## Stacks 9 AnimatedSprite2D layers in strict back-to-front draw order with TEXTURE_FILTER_NEAREST
+## and base offset = Vector2(0, -24) so all 5 playable races (48x48, feet at y=47) reuse 100% of
+## existing weapon/offhand/armor sheets via per-slot integer pixel offsets (mirrored on flip_h).
 ## Strictly client-side: no-ops completely under --headless.
 
 const BODY_SHEET_PATH: String = "res://assets/sprites/characters/sheets/human_body.png"
-const LAYER_ORDER: Array[String] = ["body", "boots", "legs", "chest", "helm", "offhand", "weapon"]
+const LAYER_ORDER: Array[String] = [
+	"back_accent",
+	"body",
+	"boots",
+	"legs",
+	"chest",
+	"helm",
+	"head_accent",
+	"offhand",
+	"weapon",
+]
 const GEAR_SLOTS: Array[String] = ["boots", "legs", "chest", "helm", "offhand", "weapon"]
 const SPRITE_OFFSET: Vector2 = Vector2(0.0, -24.0)
 const ATTACK_ANIM_DURATION_SEC: float = 0.27
 
 var _body_sprite: AnimatedSprite2D = null
+var _back_accent_sprite: AnimatedSprite2D = null
+var _head_accent_sprite: AnimatedSprite2D = null
 ## slot_key -> AnimatedSprite2D
 var _slot_sprites: Dictionary = {}
-## Visible gear sprites currently holding valid SpriteFrames (avoids iterating empty slots).
-var _active_gear_sprites: Array[AnimatedSprite2D] = []
+## Visible non-body sprites (accents + active gear) currently holding valid SpriteFrames.
+var _active_sync_sprites: Array[AnimatedSprite2D] = []
 ## slot_key -> currently loaded sheet_path
 var _slot_loaded_paths: Dictionary = {}
+## slot_key -> currently applied equip_tint
+var _slot_loaded_tints: Dictionary = {}
+
+var _race_id: String = ""
+var _race_config: RaceConfig = null
+var _pending_race_id: String = "human"
+var _has_pending_race: bool = true
 
 var _desired_anim: StringName = &"idle"
 var _facing: int = 1
@@ -40,14 +60,16 @@ func _ready() -> void:
 		return
 
 	_build_layer_stack()
-	var body_frames: SpriteFrames = AsepriteFramesCache.get_frames(BODY_SHEET_PATH)
-	if _body_sprite != null and body_frames != null:
-		_body_sprite.sprite_frames = body_frames
+	if _body_sprite != null:
 		_body_sprite.frame_changed.connect(_on_body_frame_changed)
 		_body_sprite.animation_changed.connect(_on_body_frame_changed)
-		_body_sprite.play(&"idle")
 	if _ui_preview_mode:
 		_apply_ui_preview_material()
+
+	var initial_race: String = _pending_race_id if _has_pending_race else "human"
+	_has_pending_race = false
+	apply_race(initial_race)
+
 	if _has_pending_equipped:
 		_has_pending_equipped = false
 		apply_equipped_items(_pending_equipped_ids)
@@ -71,9 +93,10 @@ func _apply_ui_preview_material() -> void:
 		return
 	var mat: CanvasItemMaterial = LightTextureCache.get_unshaded_material() if _ui_preview_mode else null
 	var lmask: int = 0 if _ui_preview_mode else 1
-	if _body_sprite != null:
-		_body_sprite.material = mat
-		_body_sprite.light_mask = lmask
+	for spr: AnimatedSprite2D in [_back_accent_sprite, _body_sprite, _head_accent_sprite]:
+		if spr != null:
+			spr.material = mat
+			spr.light_mask = lmask
 	for spr_val: Variant in _slot_sprites.values():
 		var spr: AnimatedSprite2D = spr_val as AnimatedSprite2D
 		if spr != null:
@@ -105,20 +128,115 @@ func _build_layer_stack() -> void:
 		spr.centered = true
 		spr.offset = SPRITE_OFFSET
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		# Explicitly shaded (material = null) so Sanctuary braziers & PointLight2D lanterns light the rig.
+		# Explicitly shaded (material = null, light_mask = 1) in world; overridden in set_ui_preview_mode().
 		spr.material = null
+		spr.light_mask = 1
 		add_child(spr)
 		if layer_name == "body":
 			_body_sprite = spr
 			spr.visible = true
+		elif layer_name == "back_accent":
+			_back_accent_sprite = spr
+			spr.visible = false
+		elif layer_name == "head_accent":
+			_head_accent_sprite = spr
+			spr.visible = false
 		else:
 			spr.visible = false
 			_slot_sprites[layer_name] = spr
 			_slot_loaded_paths[layer_name] = ""
+			_slot_loaded_tints[layer_name] = Color.WHITE
 
 
-## Captures current SpriteFrames textures + exact flip_h & foot-anchor offset for lightweight silhouette afterimages.
-## Zero node duplication or image allocation (references cached SpriteFrames textures directly).
+## Swaps race body, racial accents, and per-slot integer gear offsets in place (zero queue_free churn).
+func apply_race(race_id: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var norm_id: String = race_id.to_lower() if not race_id.is_empty() else "human"
+	if _body_sprite == null:
+		_pending_race_id = norm_id
+		_has_pending_race = true
+		return
+	if norm_id == _race_id and _race_config != null:
+		return
+
+	var cfg: RaceConfig = RaceRegistry.get_race(norm_id)
+	_race_config = cfg
+	_race_id = cfg.race_id if cfg != null else "human"
+
+	var prev_anim: StringName = _body_sprite.animation if _body_sprite.sprite_frames != null else _desired_anim
+	var prev_frame: int = _body_sprite.frame
+	var prev_prog: float = _body_sprite.frame_progress
+	var was_playing: bool = _body_sprite.is_playing()
+
+	var body_path: String = cfg.body_sheet_path if (cfg != null and not cfg.body_sheet_path.is_empty()) else BODY_SHEET_PATH
+	var body_frames: SpriteFrames = AsepriteFramesCache.get_frames(body_path)
+	if body_frames == null:
+		body_frames = AsepriteFramesCache.get_frames(BODY_SHEET_PATH)
+	_body_sprite.sprite_frames = body_frames
+	_body_sprite.modulate = Color.WHITE
+
+	if _back_accent_sprite != null:
+		var back_path: String = cfg.back_accent_sheet_path if cfg != null else ""
+		if not back_path.is_empty():
+			var bsf: SpriteFrames = AsepriteFramesCache.get_frames(back_path)
+			_back_accent_sprite.sprite_frames = bsf
+			_back_accent_sprite.visible = bsf != null
+		else:
+			_back_accent_sprite.sprite_frames = null
+			_back_accent_sprite.visible = false
+
+	if _head_accent_sprite != null:
+		var head_path: String = cfg.head_accent_sheet_path if cfg != null else ""
+		if not head_path.is_empty():
+			var hsf: SpriteFrames = AsepriteFramesCache.get_frames(head_path)
+			_head_accent_sprite.sprite_frames = hsf
+			_head_accent_sprite.visible = hsf != null
+		else:
+			_head_accent_sprite.sprite_frames = null
+			_head_accent_sprite.visible = false
+
+	_rebuild_active_sync_sprites()
+	_apply_slot_offsets()
+
+	if body_frames != null:
+		var target_anim: StringName = prev_anim if body_frames.has_animation(prev_anim) else &"idle"
+		_body_sprite.animation = target_anim
+		var max_f: int = maxi(0, body_frames.get_frame_count(target_anim) - 1)
+		_body_sprite.frame = clampi(prev_frame, 0, max_f)
+		_body_sprite.frame_progress = prev_prog
+		_body_sprite.flip_h = (_facing < 0)
+		if not _preview_paused and (was_playing or not _body_sprite.is_playing()):
+			_body_sprite.play(target_anim)
+
+	_sync_all_gear_layers(true)
+
+
+func _rebuild_active_sync_sprites() -> void:
+	_active_sync_sprites.clear()
+	if _back_accent_sprite != null and _back_accent_sprite.visible and _back_accent_sprite.sprite_frames != null:
+		_active_sync_sprites.append(_back_accent_sprite)
+	for slot_key: String in GEAR_SLOTS:
+		var spr: AnimatedSprite2D = _slot_sprites.get(slot_key, null) as AnimatedSprite2D
+		if spr != null and spr.visible and spr.sprite_frames != null:
+			_active_sync_sprites.append(spr)
+	if _head_accent_sprite != null and _head_accent_sprite.visible and _head_accent_sprite.sprite_frames != null:
+		_active_sync_sprites.append(_head_accent_sprite)
+
+
+## Applies per-race integer pixel offsets to each gear layer, mirroring X cleanly when facing left.
+func _apply_slot_offsets() -> void:
+	var dir_x: float = 1.0 if _facing >= 0 else -1.0
+	for slot_key: String in GEAR_SLOTS:
+		var spr: AnimatedSprite2D = _slot_sprites.get(slot_key, null) as AnimatedSprite2D
+		if spr == null:
+			continue
+		var slot_off: Vector2i = _race_config.get_slot_offset(slot_key) if _race_config != null else Vector2i.ZERO
+		spr.offset = SPRITE_OFFSET + Vector2(float(slot_off.x) * dir_x, float(slot_off.y))
+
+
+## Captures ordered SpriteFrames textures + exact flip_h & per-slot mirrored offsets for lightweight
+## silhouette afterimages (includes race body, back/head accents, and active gear layers).
 func get_silhouette_snapshot() -> Dictionary:
 	if DisplayServer.get_name() == "headless" or _body_sprite == null or _body_sprite.sprite_frames == null:
 		return {}
@@ -129,22 +247,32 @@ func get_silhouette_snapshot() -> Dictionary:
 	var body_cnt: int = _body_sprite.sprite_frames.get_frame_count(anim)
 	if body_cnt <= 0:
 		return {}
-	var body_tex: Texture2D = _body_sprite.sprite_frames.get_frame_texture(anim, clampi(frm, 0, body_cnt - 1))
-	if body_tex == null:
+
+	var layers: Array[Dictionary] = []
+	for layer_name: String in LAYER_ORDER:
+		var spr: AnimatedSprite2D = null
+		if layer_name == "body":
+			spr = _body_sprite
+		elif layer_name == "back_accent":
+			spr = _back_accent_sprite
+		elif layer_name == "head_accent":
+			spr = _head_accent_sprite
+		else:
+			spr = _slot_sprites.get(layer_name, null) as AnimatedSprite2D
+		if spr == null or not spr.visible or spr.sprite_frames == null or not spr.sprite_frames.has_animation(anim):
+			continue
+		var cnt: int = spr.sprite_frames.get_frame_count(anim)
+		if cnt <= 0:
+			continue
+		var tex: Texture2D = spr.sprite_frames.get_frame_texture(anim, clampi(frm, 0, cnt - 1))
+		if tex != null:
+			layers.append({"tex": tex, "offset": spr.offset})
+
+	if layers.is_empty():
 		return {}
-	var gear_texs: Array[Texture2D] = []
-	for spr: AnimatedSprite2D in _active_gear_sprites:
-		if spr != null and spr.visible and spr.sprite_frames != null and spr.sprite_frames.has_animation(anim):
-			var g_cnt: int = spr.sprite_frames.get_frame_count(anim)
-			if g_cnt > 0:
-				var gt: Texture2D = spr.sprite_frames.get_frame_texture(anim, clampi(frm, 0, g_cnt - 1))
-				if gt != null:
-					gear_texs.append(gt)
 	return {
-		"body_tex": body_tex,
-		"gear_textures": gear_texs,
+		"layers": layers,
 		"flip_h": _body_sprite.flip_h,
-		"offset": SPRITE_OFFSET,
 	}
 
 
@@ -165,29 +293,35 @@ func apply_equipped_items(equipped_ids: Dictionary) -> void:
 			continue
 		var item_id: String = str(equipped_ids.get(slot_key, ""))
 		var target_path: String = ""
+		var target_tint: Color = Color.WHITE
 		if not item_id.is_empty():
 			var cfg: ItemConfig = ItemRegistry.get_item(item_id)
 			if cfg != null and not cfg.equip_sheet_path.is_empty():
 				target_path = cfg.equip_sheet_path
+				target_tint = cfg.equip_tint
 
 		var current_path: String = str(_slot_loaded_paths.get(slot_key, ""))
+		var current_tint: Color = _slot_loaded_tints.get(slot_key, Color.WHITE) as Color
 		if target_path != current_path:
 			any_changed = true
 			_slot_loaded_paths[slot_key] = target_path
+			_slot_loaded_tints[slot_key] = target_tint
 			if target_path.is_empty():
 				spr.sprite_frames = null
 				spr.visible = false
+				spr.modulate = Color.WHITE
 			else:
 				var sf: SpriteFrames = AsepriteFramesCache.get_frames(target_path)
 				spr.sprite_frames = sf
 				spr.visible = sf != null
+				spr.modulate = target_tint
+		elif not target_tint.is_equal_approx(current_tint):
+			_slot_loaded_tints[slot_key] = target_tint
+			spr.modulate = target_tint
 
 	if any_changed:
-		_active_gear_sprites.clear()
-		for slot_key: String in GEAR_SLOTS:
-			var spr: AnimatedSprite2D = _slot_sprites.get(slot_key, null) as AnimatedSprite2D
-			if spr != null and spr.visible and spr.sprite_frames != null:
-				_active_gear_sprites.append(spr)
+		_rebuild_active_sync_sprites()
+		_apply_slot_offsets()
 		# Guardrail: Force immediate gear-layer alignment to body's current frame & flip_h even while stationary.
 		_sync_all_gear_layers(true)
 
@@ -201,21 +335,26 @@ func set_motion_state(anim_name: StringName, facing: int, climb_moving: bool) ->
 	var interrupted_attack: bool = _attack_timer > 0.0 and (anim_name == &"dodge" or anim_name == &"climb" or anim_name == &"cast")
 	if not interrupted_attack and _desired_anim == anim_name and _facing == norm_facing and _climb_moving == climb_moving:
 		return
+	var facing_changed: bool = (_facing != norm_facing)
 	_facing = norm_facing
 	_climb_moving = climb_moving
 	if interrupted_attack:
 		_attack_timer = 0.0
 	_desired_anim = anim_name
+	if facing_changed:
+		_apply_slot_offsets()
 	_apply_current_animation()
 
 
-func trigger_attack_anim() -> void:
+func trigger_attack_anim(duration_sec: float = ATTACK_ANIM_DURATION_SEC) -> void:
 	if DisplayServer.get_name() == "headless" or _body_sprite == null or _body_sprite.sprite_frames == null:
 		return
 	if _desired_anim == &"dodge" or _desired_anim == &"climb":
 		return
-	_attack_timer = ATTACK_ANIM_DURATION_SEC
+	var eff_dur: float = clampf(duration_sec, 0.18, 0.46)
+	_attack_timer = eff_dur
 	if _body_sprite.sprite_frames.has_animation(&"attack"):
+		_body_sprite.speed_scale = clampf(ATTACK_ANIM_DURATION_SEC / eff_dur, 0.62, 1.38)
 		_body_sprite.animation = &"attack"
 		_body_sprite.frame = 0
 		_body_sprite.frame_progress = 0.0
@@ -223,7 +362,8 @@ func trigger_attack_anim() -> void:
 	_sync_all_gear_layers(true)
 
 
-## Alpha-safe hit-flash: boosts brightness on the child rig node while preserving parent Ghost/Stealth alpha.
+## Alpha-safe hit-flash: boosts brightness on the parent rig node so body, accents, and gear all flash together
+## while preserving parent VisualPivot Ghost/Stealth alpha.
 func set_hit_flash(active: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -249,6 +389,8 @@ func _apply_current_animation() -> void:
 		return
 
 	var active_anim: StringName = &"attack" if _attack_timer > 0.0 else _desired_anim
+	if active_anim != &"attack" and not is_equal_approx(_body_sprite.speed_scale, 1.0):
+		_body_sprite.speed_scale = 1.0
 	if not _body_sprite.sprite_frames.has_animation(active_anim):
 		active_anim = &"idle"
 
@@ -277,7 +419,7 @@ func _apply_current_animation() -> void:
 
 
 func _sync_all_gear_layers(force: bool = false) -> void:
-	if _body_sprite == null or _active_gear_sprites.is_empty():
+	if _body_sprite == null or _active_sync_sprites.is_empty():
 		return
 	var anim: StringName = _body_sprite.animation
 	var frm: int = _body_sprite.frame
@@ -289,7 +431,9 @@ func _sync_all_gear_layers(force: bool = false) -> void:
 	_last_synced_flip = flipped
 	var prog: float = _body_sprite.frame_progress
 
-	for spr: AnimatedSprite2D in _active_gear_sprites:
+	for spr: AnimatedSprite2D in _active_sync_sprites:
+		if spr == null or spr.sprite_frames == null:
+			continue
 		if spr.sprite_frames.has_animation(anim):
 			var max_idx: int = maxi(0, spr.sprite_frames.get_frame_count(anim) - 1)
 			if spr.animation != anim:

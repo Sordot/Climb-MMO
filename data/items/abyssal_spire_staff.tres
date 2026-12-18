@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/abyssal_spire_staff.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "abyssal_spire_staff"
+display_name = "Abyssal Spire Staff"
+description = "Obsidian spire crowned with a levitating heartstone prism of the Matriarch."
+rarity = 3
+item_type = 0
+equip_slot = 1
+bind_type = 2
+is_bop = true
+weapon_type = 8
+is_two_handed = true
+attack_interval_sec = 0.85
+attack_damage_mult = 1.55
+attack_range_px = 76.0
+attack_recovery_sec = 0.22
+bonus_hp = 20.0
+bonus_damage = 18.0
+bonus_defense = 1.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 60
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_staff.png"
+equip_tint = Color(0.76, 0.46, 1.0, 1.0)
+visual_color = Color(0.76, 0.38, 1.0, 1)

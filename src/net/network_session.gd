@@ -19,6 +19,7 @@ const CHAT_MAX_LENGTH: int = 160
 const CHAT_THROTTLE_MSEC: int = 600
 
 const CLASS_CYCLE: Array[String] = ["knight", "wizard", "monk", "bandit", "trapper", "mystic"]
+const RACE_CYCLE: Array[String] = ["human", "elf", "dwarf", "goblin", "orc"]
 const CLASS_CONFIG_PATHS: Array[String] = [
 	"res://data/classes/knight_class.tres",
 	"res://data/classes/wizard_class.tres",
@@ -34,6 +35,7 @@ signal client_disconnected(reason: String)
 signal local_zone_updated(floor_id: String, layer_id: String, level: int)
 signal local_party_updated(party_id: int, member_ids: Array[int])
 signal local_class_updated(class_id: String)
+signal local_race_updated(race_id: String)
 signal local_combat_snapshot_updated(snap: PlayerSnapshot)
 signal local_boss_snapshot_updated(boss_snap: EnemySnapshot)
 signal local_god_mode_updated(enabled: bool)
@@ -94,6 +96,7 @@ var _current_layer_id: String = ""
 var _current_instance_key: String = ""
 var _local_level: int = 1
 var _local_class_id: String = "knight"
+var _local_race_id: String = "human"
 var _local_party_id: int = 0
 var _local_party_leader_id: int = 0
 var _local_party_members: Array[int] = []
@@ -959,6 +962,16 @@ func request_set_class(target_class_id: String) -> void:
 		_rpc_request_set_class.rpc_id(1, target_class_id)
 
 
+func request_race_switch() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_race_switch.rpc_id(1)
+
+
+func request_set_race(target_race_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_set_race.rpc_id(1, target_race_id)
+
+
 func request_dev_clear_lockouts() -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_dev_clear_lockouts.rpc_id(1)
@@ -1597,6 +1610,85 @@ func _rpc_request_dev_level_up() -> void:
 	_rpc_server_notice.rpc_id(sender_id, "Level increased to Lv %d" % record.level, false)
 
 
+## Authoritative race-class transition helpers (shared by live RPCs and headless verification).
+static func format_allowed_classes(race_id: String) -> String:
+	var allowed: PackedStringArray = RaceRegistry.get_allowed_classes(race_id)
+	var names: Array[String] = []
+	for cid: String in allowed:
+		names.append(cid.capitalize())
+	return ", ".join(names)
+
+
+## Validates and applies a class change on `record`, reconciling talents & equipment safely.
+static func apply_class_change(record: CharacterRecord, target_class_id: String) -> Dictionary:
+	if record == null:
+		return {"ok": false, "reason": "No character record"}
+	var norm_cls: String = target_class_id.to_lower()
+	if not CLASS_CYCLE.has(norm_cls):
+		return {"ok": false, "reason": "Unknown class '%s'" % target_class_id}
+	var cur_race: String = record.race_id if not record.race_id.is_empty() else "human"
+	if not RaceRegistry.is_class_allowed(cur_race, norm_cls):
+		return {
+			"ok": false,
+			"reason": "%s cannot play %s (allowed: %s)." % [
+				RaceRegistry.get_display_name(cur_race),
+				norm_cls.capitalize(),
+				format_allowed_classes(cur_race),
+			],
+		}
+	record.class_id = norm_cls
+	record.talent_ranks.clear()
+	var gear_notices: Array[String] = InventoryService.reconcile_class_equipment(record, true)
+	return {"ok": true, "class_id": norm_cls, "gear_notices": gear_notices}
+
+
+## Applies a race change on `record`. Keeps current class if compatible; otherwise falls back
+## to RaceRegistry.get_default_class(new_race_id) and reconciles equipment without deleting earned loot.
+static func apply_race_change(record: CharacterRecord, target_race_id: String) -> Dictionary:
+	if record == null:
+		return {"ok": false, "reason": "No character record"}
+	var norm_race: String = target_race_id.to_lower()
+	if not RACE_CYCLE.has(norm_race):
+		return {"ok": false, "reason": "Unknown race '%s'" % target_race_id}
+	var prev_class: String = record.class_id if not record.class_id.is_empty() else "knight"
+	record.race_id = norm_race
+	if RaceRegistry.is_class_allowed(norm_race, prev_class):
+		return {
+			"ok": true,
+			"race_id": norm_race,
+			"class_changed": false,
+			"old_class": prev_class,
+			"new_class": prev_class,
+			"gear_notices": [],
+		}
+	var fallback_cls: String = RaceRegistry.get_default_class(norm_race)
+	record.class_id = fallback_cls
+	record.talent_ranks.clear()
+	var gear_notices: Array[String] = InventoryService.reconcile_class_equipment(record, true)
+	return {
+		"ok": true,
+		"race_id": norm_race,
+		"class_changed": true,
+		"old_class": prev_class,
+		"new_class": fallback_cls,
+		"gear_notices": gear_notices,
+	}
+
+
+func _sync_peer_after_class_change(sender_id: int, record: CharacterRecord, cstate: PlayerCombatState, player: PlayerController) -> ClassConfig:
+	var new_cfg: ClassConfig = get_class_config(record.class_id)
+	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
+	if cstate != null:
+		cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
+	if player != null and new_cfg != null and new_cfg.movement_config != null:
+		player.config = new_cfg.movement_config
+	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
+	_push_inventory_state(sender_id)
+	_rpc_sync_bank.rpc_id(sender_id, record.export_bank_payload())
+	_push_talents_state(sender_id)
+	return new_cfg
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_class_switch() -> void:
 	if not is_server_mode:
@@ -1608,23 +1700,18 @@ func _rpc_request_class_switch() -> void:
 	if record == null or cstate == null:
 		return
 
-	var idx: int = CLASS_CYCLE.find(record.class_id)
-	var next_class: String = CLASS_CYCLE[(idx + 1) % CLASS_CYCLE.size()]
-	record.class_id = next_class
-	# Guardrail: cleanly refund spent talent ranks on Dev Class Switch so points never strand.
-	record.talent_ranks.clear()
+	var next_class: String = RaceRegistry.get_next_allowed_class(record.race_id, record.class_id)
+	var res: Dictionary = apply_class_change(record, next_class)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Class switch rejected")), true)
+		return
 	_repository.save(record)
+	var new_cfg: ClassConfig = _sync_peer_after_class_change(sender_id, record, cstate, player)
 
-	var new_cfg: ClassConfig = get_class_config(record.class_id)
-	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
-	cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
-	if player != null and new_cfg != null and new_cfg.movement_config != null:
-		player.config = new_cfg.movement_config
-
-	print("[SERVER] Peer %d switched class -> %s (talents refunded)" % [sender_id, record.class_id])
-	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
-	_push_talents_state(sender_id)
+	print("[SERVER] Peer %d switched class -> %s (race=%s, talents refunded, gear reconciled)" % [sender_id, record.class_id, record.race_id])
 	_rpc_server_notice.rpc_id(sender_id, "Switched class to %s (talent points refunded)." % new_cfg.display_name, false)
+	for g_note_val: Variant in (res.get("gear_notices", []) as Array):
+		_rpc_server_notice.rpc_id(sender_id, str(g_note_val), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1632,26 +1719,68 @@ func _rpc_request_set_class(target_class_id: String) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
-	if not CLASS_CYCLE.has(target_class_id):
-		return
 	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
 	var player: PlayerController = _zone_manager.get_player(sender_id)
 	if record == null or cstate == null:
 		return
 
-	record.class_id = target_class_id
-	record.talent_ranks.clear()
+	var res: Dictionary = apply_class_change(record, target_class_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Class not allowed for this race.")), true)
+		return
 	_repository.save(record)
+	_sync_peer_after_class_change(sender_id, record, cstate, player)
+	for g_note_val: Variant in (res.get("gear_notices", []) as Array):
+		_rpc_server_notice.rpc_id(sender_id, str(g_note_val), false)
 
-	var new_cfg: ClassConfig = get_class_config(record.class_id)
-	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
-	cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
-	if player != null and new_cfg != null and new_cfg.movement_config != null:
-		player.config = new_cfg.movement_config
 
-	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
-	_push_talents_state(sender_id)
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_race_switch() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if record == null:
+		return
+	var idx: int = RACE_CYCLE.find(record.race_id)
+	var next_race: String = RACE_CYCLE[(idx + 1) % RACE_CYCLE.size()]
+	_handle_server_race_change(sender_id, next_race, true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_set_race(target_race_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_handle_server_race_change(sender_id, target_race_id, false)
+
+
+func _handle_server_race_change(sender_id: int, target_race_id: String, announce_switch: bool) -> void:
+	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if record == null:
+		return
+	var res: Dictionary = apply_race_change(record, target_race_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Race change rejected")), true)
+		return
+	_repository.save(record)
+	_rpc_sync_player_race.rpc_id(sender_id, record.race_id)
+
+	var race_name: String = RaceRegistry.get_display_name(record.race_id)
+	if bool(res.get("class_changed", false)):
+		var old_cls: String = str(res["old_class"]).capitalize()
+		var new_cfg: ClassConfig = _sync_peer_after_class_change(sender_id, record, cstate, player)
+		var new_cls: String = new_cfg.display_name if new_cfg != null else record.class_id.capitalize()
+		print("[SERVER] Peer %d switched race -> %s (class fallback %s -> %s)" % [sender_id, record.race_id, old_cls, new_cls])
+		_rpc_server_notice.rpc_id(sender_id, "Switched to %s — %s unavailable, switched to %s." % [race_name, old_cls, new_cls], false)
+		for g_note_val: Variant in (res.get("gear_notices", []) as Array):
+			_rpc_server_notice.rpc_id(sender_id, str(g_note_val), false)
+	elif announce_switch:
+		print("[SERVER] Peer %d switched race -> %s" % [sender_id, record.race_id])
+		_rpc_server_notice.rpc_id(sender_id, "Switched race to %s." % race_name, false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1818,6 +1947,7 @@ func _rpc_enter_zone(
 
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 	local_class_updated.emit(_local_class_id)
+	local_race_updated.emit(_local_race_id)
 	local_party_updated.emit(_local_party_id, _local_party_members)
 	local_boss_snapshot_updated.emit(null)
 
@@ -1897,6 +2027,15 @@ func _rpc_sync_player_meta(level: int, class_id: String) -> void:
 		_client_world.set_local_movement_config(cls_cfg.movement_config)
 	local_zone_updated.emit(_current_floor_id, _current_layer_id, _local_level)
 	local_class_updated.emit(_local_class_id)
+	local_race_updated.emit(_local_race_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_player_race(race_id: String) -> void:
+	if not is_client_mode:
+		return
+	_local_race_id = race_id if not race_id.is_empty() else "human"
+	local_race_updated.emit(_local_race_id)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2241,6 +2380,7 @@ func _rpc_request_inspect_peer(target_peer_id: int) -> void:
 
 	var payload: Dictionary = {
 		"peer_id": target_peer_id,
+		"race_id": target_rec.race_id if not target_rec.race_id.is_empty() else "human",
 		"class_id": target_rec.class_id,
 		"class_name": cls_cfg.display_name if cls_cfg != null else target_rec.class_id.capitalize(),
 		"level": target_rec.level,

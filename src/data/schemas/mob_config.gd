@@ -25,8 +25,21 @@ enum MobAttackType {
 @export var aggro_range: float = 280.0
 @export var leash_range: float = 520.0
 @export var patrol_radius: float = 96.0
+@export var can_climb_ladders: bool = false
+@export var can_jump_chase: bool = false
 @export var evade_unreachable_timeout: float = 3.0
+@export var evade_perch_timeout: float = 1.8
 @export var respawn_time_sec: float = 10.0
+
+@export_group("Anti-Perch Ranged Fallback")
+@export var anti_perch_enabled: bool = false
+@export var anti_perch_range: float = 340.0
+@export var anti_perch_max_height: float = 230.0
+@export var anti_perch_grace_sec: float = 1.25
+@export var anti_perch_damage: float = 15.0
+@export var anti_perch_projectile_speed: float = 310.0
+@export var anti_perch_windup_sec: float = 0.65
+@export var anti_perch_cooldown_sec: float = 2.6
 
 @export_group("Contact Bump Damage")
 @export var bump_damage: float = 6.0
@@ -71,5 +84,7 @@ enum MobAttackType {
 @export var sprite_sheet_path: String = ""
 ## Optional frame-synced unshaded emissive overlay sheet (glowing eyes / boss obsidian veins).
 @export var emissive_sheet_path: String = ""
+## Optional tint applied to the enemy body sprite (preserves hit-flash, SLOW, STAGGER, and EVADE tints).
+@export var sprite_tint: Color = Color.WHITE
 ## Offset from feet (0, 0) so bottom of sprite frame sits flush on floor y = 0.
 @export var sprite_offset: Vector2 = Vector2(0.0, -16.0)

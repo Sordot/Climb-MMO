@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RaceConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/race_config.gd" id="1_race"]
+
+[resource]
+script = ExtResource("1_race")
+race_id = "goblin"
+display_name = "Goblin"
+allowed_classes = PackedStringArray("wizard", "bandit", "trapper", "mystic")
+body_sheet_path = "res://assets/sprites/characters/sheets/goblin_body.png"
+back_accent_sheet_path = ""
+head_accent_sheet_path = "res://assets/sprites/characters/sheets/goblin_head_accent.png"
+helm_offset = Vector2i(1, 4)
+chest_offset = Vector2i(0, 3)
+legs_offset = Vector2i(0, 1)
+boots_offset = Vector2i(0, 0)
+weapon_offset = Vector2i(0, 3)
+offhand_offset = Vector2i(0, 3)

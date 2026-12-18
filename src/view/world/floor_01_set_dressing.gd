@@ -63,18 +63,6 @@ func _populate_sanctuary_hub() -> void:
 
 
 func _populate_combat_wing() -> void:
-	# Hanging cavern ceiling stalactites (muted upper backdrop, never obstructs jump paths).
-	var stal_specs: Array = [
-		[Vector2(160.0, -320.0), false],
-		[Vector2(480.0, -332.0), true],
-		[Vector2(860.0, -340.0), false],
-		[Vector2(1180.0, -326.0), true],
-		[Vector2(1460.0, -318.0), false],
-	]
-	for entry: Variant in stal_specs:
-		var pair: Array = entry as Array
-		_add_static_prop(STALACTITES_PATH, pair[0] as Vector2, Vector2(0.0, 16.0), -2, bool(pair[1]), Color(0.84, 0.86, 0.92, 0.90))
-
 	# Translucent cave-spider webbing & hanging silk cocoons tucked into corners near Spider camps.
 	_add_static_prop(SPIDER_WEB_PATH, Vector2(118.0, -32.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.78))
 	_add_static_prop(SPIDER_WEB_PATH, Vector2(402.0, -96.0), Vector2(0.0, 16.0), -1, false, Color(0.88, 0.90, 0.96, 0.72))

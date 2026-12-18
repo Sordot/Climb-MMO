@@ -20,6 +20,8 @@ class VfxItem extends RefCounted:
 	var duration: float = 0.22
 	var body_tex: Texture2D = null
 	var gear_textures: Array[Texture2D] = []
+	var layer_textures: Array[Texture2D] = []
+	var layer_offsets: Array[Vector2] = []
 	var flip_h: bool = false
 	var sprite_offset: Vector2 = Vector2(0.0, -24.0)
 
@@ -160,6 +162,8 @@ func _alloc_vfx() -> VfxItem:
 		item.is_heavy = false
 		item.body_tex = null
 		item.gear_textures.clear()
+		item.layer_textures.clear()
+		item.layer_offsets.clear()
 		item.flip_h = false
 		item.sprite_offset = Vector2(0.0, -24.0)
 		return item
@@ -218,21 +222,36 @@ func spawn_silhouette_afterimage(
 		return
 	if _vfx_items.size() >= MAX_VFX_ITEMS:
 		return
+	var raw_layers: Array = snapshot.get("layers", []) as Array
 	var body_t: Texture2D = snapshot.get("body_tex", null) as Texture2D
-	if body_t == null:
+	if raw_layers.is_empty() and body_t == null:
 		return
 	var item: VfxItem = _alloc_vfx()
 	item.kind = "silhouette_afterimage"
 	item.pos = feet_pos
 	item.color = tint
 	item.duration = maxf(0.10, duration)
-	item.body_tex = body_t
 	item.flip_h = bool(snapshot.get("flip_h", false))
 	item.sprite_offset = snapshot.get("offset", Vector2(0.0, -24.0)) as Vector2
-	var raw_gear: Array = snapshot.get("gear_textures", []) as Array
-	for gt_val: Variant in raw_gear:
-		if gt_val is Texture2D:
-			item.gear_textures.append(gt_val as Texture2D)
+	if not raw_layers.is_empty():
+		for layer_val: Variant in raw_layers:
+			if layer_val is Dictionary:
+				var ld: Dictionary = layer_val as Dictionary
+				var ltex: Texture2D = ld.get("tex", null) as Texture2D
+				if ltex != null:
+					item.layer_textures.append(ltex)
+					item.layer_offsets.append(ld.get("offset", item.sprite_offset) as Vector2)
+	elif body_t != null:
+		item.layer_textures.append(body_t)
+		item.layer_offsets.append(item.sprite_offset)
+		var raw_gear: Array = snapshot.get("gear_textures", []) as Array
+		for gt_val: Variant in raw_gear:
+			if gt_val is Texture2D:
+				item.layer_textures.append(gt_val as Texture2D)
+				item.layer_offsets.append(item.sprite_offset)
+	if item.layer_textures.is_empty():
+		_vfx_pool.append(item)
+		return
 	_vfx_items.append(item)
 	queue_redraw()
 
@@ -739,13 +758,13 @@ func _draw() -> void:
 			draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.55))
 			draw_arc(item.pos, r * 1.25, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, alpha * 0.85), 2.0)
 		elif item.kind == "silhouette_afterimage":
-			if item.body_tex != null:
+			if not item.layer_textures.is_empty():
 				var ghost_col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * item.color.a)
-				var center: Vector2 = item.pos + item.sprite_offset
-				_draw_silhouette_tex(item.body_tex, center, item.flip_h, ghost_col)
-				for gtex: Texture2D in item.gear_textures:
-					if gtex != null:
-						_draw_silhouette_tex(gtex, center, item.flip_h, ghost_col)
+				var cnt: int = mini(item.layer_textures.size(), item.layer_offsets.size())
+				for idx: int in range(cnt):
+					var ltex: Texture2D = item.layer_textures[idx]
+					if ltex != null:
+						_draw_silhouette_tex(ltex, item.pos + item.layer_offsets[idx], item.flip_h, ghost_col)
 		elif item.kind == "afterimage":
 			var h: float = 28.0 if item.is_heavy else 48.0
 			var rect: Rect2 = Rect2(item.pos + Vector2(-12.0, -h), Vector2(24.0, h))

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/apprentice_tome.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "apprentice_tome"
+display_name = "Apprentice Grimoire"
+description = "Indigo-bound arcane spellbook amplifying raw spell power."
+rarity = 0
+item_type = 1
+equip_slot = 2
+bind_type = 0
+weapon_type = 11
+bonus_hp = 8.0
+bonus_damage = 3.0
+bonus_defense = 0.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 18
+sell_value = 5
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/offhand_focus.png"
+equip_tint = Color(0.58, 0.66, 1.0, 1.0)
+visual_color = Color(0.36, 0.46, 0.9, 1)

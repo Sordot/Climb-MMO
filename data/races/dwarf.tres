@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="RaceConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/race_config.gd" id="1_race"]
+
+[resource]
+script = ExtResource("1_race")
+race_id = "dwarf"
+display_name = "Dwarf"
+allowed_classes = PackedStringArray("knight", "monk", "bandit", "trapper")
+body_sheet_path = "res://assets/sprites/characters/sheets/dwarf_body.png"
+back_accent_sheet_path = ""
+head_accent_sheet_path = "res://assets/sprites/characters/sheets/dwarf_head_accent.png"
+helm_offset = Vector2i(0, 2)
+chest_offset = Vector2i(0, 3)
+legs_offset = Vector2i(0, 1)
+boots_offset = Vector2i(0, 0)
+weapon_offset = Vector2i(1, 3)
+offhand_offset = Vector2i(-1, 3)

@@ -23,6 +23,7 @@ var _stat_def_lbl: Label = null
 var _stat_bhp_lbl: Label = null
 
 var _last_equipped_ids: Dictionary = {}
+var _last_race_id: String = ""
 var _last_identity: String = ""
 var _last_crest_class: String = ""
 var _last_stats_sig: String = ""
@@ -225,7 +226,8 @@ func update_sheet(
 	bonus_dmg: int,
 	bonus_def: int,
 	bonus_hp: int,
-	class_id: String = ""
+	class_id: String = "",
+	race_id: String = "human"
 ) -> void:
 	if DisplayServer.get_name() == "headless" or _identity_label == null:
 		return
@@ -243,6 +245,14 @@ func update_sheet(
 	var dur_cur_sum: int = 0
 	var dur_max_sum: int = 0
 	var any_broken: bool = false
+	var wielding_2h: bool = false
+
+	var raw_w: Variant = equipped_dict.get("weapon", null)
+	if raw_w is Dictionary and not (raw_w as Dictionary).is_empty():
+		var w_inst_chk: ItemInstance = ItemInstance.from_dict(raw_w as Dictionary)
+		var w_cfg_chk: ItemConfig = ItemRegistry.get_item(w_inst_chk.item_id)
+		if w_cfg_chk != null and w_cfg_chk.is_two_handed_weapon():
+			wielding_2h = true
 
 	for slot_key: String in InventoryService.EQUIP_SLOT_ORDER:
 		var widget: ItemSlotWidget = _equip_slots.get(slot_key, null) as ItemSlotWidget
@@ -253,7 +263,8 @@ func update_sheet(
 			var inst: ItemInstance = ItemInstance.from_dict(raw_val as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 			var hint: String = "" if read_only else "Right-click to unequip"
-			widget.set_slot_data(cfg, inst, hint, false)
+			var is_rest: bool = (not class_id.is_empty() and cfg != null and not bool(InventoryService.can_class_equip(class_id, cfg).get("ok", false)))
+			widget.set_slot_data(cfg, inst, hint, false, "", Color.WHITE, false, class_id, is_rest, "")
 			if cfg != null:
 				visual_ids[slot_key] = cfg.item_id
 				if cfg.max_durability > 0:
@@ -262,11 +273,19 @@ func update_sheet(
 					if inst.durability <= 0:
 						any_broken = true
 		else:
-			widget.clear_slot()
+			if slot_key == "offhand" and wielding_2h:
+				widget.clear_slot("2H")
+			else:
+				widget.clear_slot()
 
-	if _rig != null and visual_ids != _last_equipped_ids:
-		_last_equipped_ids = visual_ids.duplicate()
-		_rig.apply_equipped_items(_last_equipped_ids)
+	if _rig != null:
+		var norm_race: String = race_id.to_lower() if not race_id.is_empty() else "human"
+		if norm_race != _last_race_id:
+			_last_race_id = norm_race
+			_rig.apply_race(_last_race_id)
+		if visual_ids != _last_equipped_ids:
+			_last_equipped_ids = visual_ids.duplicate()
+			_rig.apply_equipped_items(_last_equipped_ids)
 
 	var dur_pct: int = int(roundf(100.0 * float(dur_cur_sum) / float(dur_max_sum))) if dur_max_sum > 0 else 100
 	var stats_sig: String = "%d|%d|%d|%d|%d|%d|%d|%d" % [max_hp, 1 if uses_mana else 0, max_mana, bonus_dmg, bonus_def, bonus_hp, dur_pct, 1 if any_broken else 0]

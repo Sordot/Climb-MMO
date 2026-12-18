@@ -42,6 +42,7 @@ var _is_headless: bool = false
 var _auto_client_mode: bool = false
 var _cli_bot_enabled: bool = false
 var _cli_class_id: String = ""
+var _cli_race_id: String = ""
 var _audio_manager: CombatAudioManager = null
 var _target_host: String = "127.0.0.1"
 var _target_port: int = NetworkSession.DEFAULT_PORT
@@ -74,6 +75,7 @@ func _ready() -> void:
 	_session.local_zone_updated.connect(_on_local_zone_updated)
 	_session.local_party_updated.connect(_on_local_party_updated)
 	_session.local_class_updated.connect(_on_local_class_updated)
+	_session.local_race_updated.connect(_on_local_race_updated)
 	_session.local_combat_snapshot_updated.connect(_on_local_combat_snapshot_updated)
 	_session.local_boss_snapshot_updated.connect(_on_local_boss_snapshot_updated)
 	_session.local_god_mode_updated.connect(_on_local_god_mode_updated)
@@ -113,6 +115,7 @@ func _ready() -> void:
 		_system_menu.level_up_requested.connect(_session.request_dev_level_up)
 		_system_menu.party_toggle_requested.connect(_session.request_party_toggle)
 		_system_menu.class_switch_requested.connect(_session.request_class_switch)
+		_system_menu.race_switch_requested.connect(_session.request_race_switch)
 		_system_menu.bot_toggle_requested.connect(_on_bot_toggle_requested)
 		_system_menu.god_mode_toggle_requested.connect(_session.request_dev_toggle_god_mode)
 		_system_menu.clear_lockouts_requested.connect(_session.request_dev_clear_lockouts)
@@ -174,6 +177,7 @@ func _ready() -> void:
 	_target_port = int(args["port"])
 	_cli_bot_enabled = bool(args["bot"])
 	_cli_class_id = str(args["class_id"])
+	_cli_race_id = str(args["race_id"])
 
 	if not _is_headless:
 		_host_input.text = _target_host
@@ -433,6 +437,7 @@ func _parse_cli_args() -> Dictionary:
 	var is_client: bool = false
 	var bot_enabled: bool = false
 	var class_id: String = ""
+	var race_id: String = ""
 	var host: String = "127.0.0.1"
 	var port: int = NetworkSession.DEFAULT_PORT
 
@@ -448,6 +453,10 @@ func _parse_cli_args() -> Dictionary:
 			var parsed_cls: String = arg.trim_prefix("--class=").to_lower()
 			if NetworkSession.CLASS_CYCLE.has(parsed_cls):
 				class_id = parsed_cls
+		elif arg.begins_with("--race="):
+			var parsed_race: String = arg.trim_prefix("--race=").to_lower()
+			if NetworkSession.RACE_CYCLE.has(parsed_race):
+				race_id = parsed_race
 		elif arg.begins_with("--host="):
 			host = arg.trim_prefix("--host=")
 		elif arg.begins_with("--port="):
@@ -460,6 +469,7 @@ func _parse_cli_args() -> Dictionary:
 		"client": is_client,
 		"bot": bot_enabled,
 		"class_id": class_id,
+		"race_id": race_id,
 		"host": host,
 		"port": port,
 	}
@@ -521,12 +531,36 @@ func _on_client_connected(peer_id: int) -> void:
 	_debug_overlay.set_peer_id(peer_id)
 	_combat_hud.set_local_peer_id(peer_id)
 	_party_frames.set_local_peer_id(peer_id)
+	var effective_race: String = _cli_race_id if not _cli_race_id.is_empty() else "human"
+	var effective_class: String = _cli_class_id
+	var cli_coercion_warn: String = ""
+	if not effective_class.is_empty() and not RaceRegistry.is_class_allowed(effective_race, effective_class):
+		var fallback_cls: String = RaceRegistry.get_default_class(effective_race)
+		cli_coercion_warn = "CLI warning: %s cannot play %s — switched to %s." % [
+			RaceRegistry.get_display_name(effective_race),
+			effective_class.capitalize(),
+			fallback_cls.capitalize(),
+		]
+		push_warning(cli_coercion_warn)
+		effective_class = fallback_cls
+
 	var bot_suffix: String = " [BOT]" if _cli_bot_enabled else ""
-	var cls_suffix: String = " (%s)" % _cli_class_id.capitalize() if not _cli_class_id.is_empty() else ""
+	var race_part: String = RaceRegistry.get_display_name(_cli_race_id) if not _cli_race_id.is_empty() else ""
+	var cls_part: String = effective_class.capitalize() if not effective_class.is_empty() else ""
+	var id_combo: String = ("%s %s" % [race_part, cls_part]).strip_edges()
+	var cls_suffix: String = " (%s)" % id_combo if not id_combo.is_empty() else ""
 	DisplayServer.window_set_title("Climb MMO — Client P%d%s%s" % [peer_id, cls_suffix, bot_suffix])
 
-	if not _cli_class_id.is_empty():
-		_session.request_set_class(_cli_class_id)
+	# Enforce strict startup order: apply --race= BEFORE --class= so class validation sees the target race.
+	if not _cli_race_id.is_empty():
+		_session.request_set_race(_cli_race_id)
+	if not effective_class.is_empty():
+		_session.request_set_class(effective_class)
+	if not cli_coercion_warn.is_empty():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice(cli_coercion_warn, true)
+		if is_instance_valid(_chat_box):
+			_chat_box.append_message("error", 0, cli_coercion_warn)
 	if _cli_bot_enabled:
 		_session.set_bot_enabled(true)
 		_system_menu.set_bot_enabled(true)
@@ -695,6 +729,17 @@ func _on_local_class_updated(class_id: String) -> void:
 		_system_menu.set_class_id(class_id)
 	if is_instance_valid(_combat_hud):
 		_combat_hud.set_class_config(_session.get_class_config(class_id))
+	if is_instance_valid(_vendor_panel):
+		_vendor_panel.set_viewer_class_id(class_id)
+	if is_instance_valid(_bank_panel):
+		_bank_panel.set_viewer_class_id(class_id)
+
+
+func _on_local_race_updated(race_id: String) -> void:
+	if _is_headless:
+		return
+	if is_instance_valid(_system_menu):
+		_system_menu.set_race_id(race_id)
 
 
 func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
@@ -757,14 +802,25 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 	_process_inventory_feedback(payload)
 	if is_instance_valid(_combat_hud):
 		var bonus_dmg: float = 0.0
+		var active_weapon: ItemConfig = null
+		var cur_cls: String = _combat_hud.get_active_class_id()
 		var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
-		for slot_val: Variant in eq_dict.values():
-			var d: Dictionary = slot_val as Dictionary
+		for slot_key_val: Variant in eq_dict.keys():
+			var slot_key: String = str(slot_key_val)
+			var d: Dictionary = eq_dict[slot_key] as Dictionary
 			var inst: ItemInstance = ItemInstance.from_dict(d)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-			if cfg != null and (cfg.max_durability <= 0 or inst.durability > 0):
-				bonus_dmg += cfg.bonus_damage
+			if cfg == null:
+				continue
+			if cfg.max_durability > 0 and inst.durability <= 0:
+				continue
+			if not cur_cls.is_empty() and not bool(InventoryService.can_class_equip(cur_cls, cfg).get("ok", false)):
+				continue
+			bonus_dmg += cfg.bonus_damage
+			if slot_key == "weapon":
+				active_weapon = cfg
 		_combat_hud.set_equip_bonus_damage(bonus_dmg)
+		_combat_hud.set_equipped_weapon(active_weapon)
 
 
 ## Guardrail: Diffs combined (bag + equipped) owned totals so unequipping/swapping gear never
@@ -984,8 +1040,15 @@ func _on_trade_closed(reason: String, completed: bool) -> void:
 
 
 func _on_server_notice_received(message: String, is_error: bool) -> void:
-	if not _is_headless and is_instance_valid(_debug_overlay):
+	if _is_headless:
+		return
+	if is_instance_valid(_debug_overlay):
 		_debug_overlay.show_notice(message, is_error)
+	if is_instance_valid(_chat_box):
+		if is_error:
+			_chat_box.append_message("error", 0, message)
+		elif message.contains("unavailable, switched to") or message.contains("Moved ") or message.contains("Unequipped "):
+			_chat_box.append_message("system", 0, message)
 
 
 func _on_server_telemetry_updated(summary_text: String) -> void:

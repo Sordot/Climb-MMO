@@ -53,9 +53,13 @@ func show_inspect(payload: Dictionary) -> void:
 	var b_def: int = int(roundf(float(payload.get("bonus_defense", 0.0))))
 	var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
 
-	var identity_txt: String = "Lv %d %s%s" % [lv, cls_name, ghost_tag]
+	var race_id: String = str(payload.get("race_id", "human")).to_lower()
+	if race_id.is_empty():
+		race_id = "human"
+	var race_name: String = RaceRegistry.get_display_name(race_id)
+	var identity_txt: String = "Lv %d %s %s%s" % [lv, race_name, cls_name, ghost_tag]
 	var cls_key: String = str(payload.get("class_id", cls_name)).to_lower()
-	_paper_doll.update_sheet(identity_txt, eq_dict, max_hp, uses_mana, max_mana, b_dmg, b_def, b_hp, cls_key)
+	_paper_doll.update_sheet(identity_txt, eq_dict, max_hp, uses_mana, max_mana, b_dmg, b_def, b_hp, cls_key, race_id)
 
 	visible = true
 	_paper_doll.set_preview_active(true)

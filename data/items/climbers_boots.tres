@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/climbers_boots.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "climbers_boots"
+display_name = "Climber's Boots"
+description = "Sturdy iron-toed leather boots made for slick cavern ledges."
+rarity = 1
+item_type = 1
+equip_slot = 6
+bind_type = 0
+armor_weight = 2
+bonus_hp = 14.0
+bonus_damage = 0.0
+bonus_defense = 2.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 24
+sell_value = 10
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/boots_basic.png"
+equip_tint = Color(0.82, 0.58, 0.38, 1.0)
+visual_color = Color(0.62, 0.4, 0.24, 1)

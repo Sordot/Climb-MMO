@@ -89,10 +89,19 @@ static func resolve_kill(
 				xp_void_reason = "XP voided (overleveled assist)"
 
 		# Roll independent Personal Loot (Gold + drop table entries).
+		# Boss Personal Loot Rule: Roll non-Epic entries normally, then award 1 guaranteed
+		# class-usable Epic BoP relic per qualifying player (falling back to all boss Epics).
 		var gold_gained: int = randi_range(mob_config.gold_min, maxi(mob_config.gold_min, mob_config.gold_max))
 		var dropped_items: Array[Dictionary] = []
+		var boss_epic_all: Array[LootDropEntry] = []
+		var boss_epic_usable: Array[LootDropEntry] = []
 		for entry: LootDropEntry in mob_config.loot_table:
 			if entry == null or entry.item == null:
+				continue
+			if mob_config.is_boss and entry.item.rarity == ItemConfig.Rarity.EPIC:
+				boss_epic_all.append(entry)
+				if bool(InventoryService.can_class_equip(rec.class_id, entry.item).get("ok", false)):
+					boss_epic_usable.append(entry)
 				continue
 			if randf() <= entry.drop_chance:
 				var qty: int = randi_range(maxi(1, entry.min_quantity), maxi(1, entry.max_quantity))
@@ -100,6 +109,15 @@ static func resolve_kill(
 					"item_id": entry.item.item_id,
 					"qty": qty,
 				})
+
+		if mob_config.is_boss and not boss_epic_all.is_empty():
+			var pool: Array[LootDropEntry] = boss_epic_usable if not boss_epic_usable.is_empty() else boss_epic_all
+			var chosen: LootDropEntry = pool[randi() % pool.size()]
+			var c_qty: int = randi_range(maxi(1, chosen.min_quantity), maxi(1, chosen.max_quantity))
+			dropped_items.append({
+				"item_id": chosen.item.item_id,
+				"qty": c_qty,
+			})
 
 		results.append({
 			"peer_id": peer_id,
