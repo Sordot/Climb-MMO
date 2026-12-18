@@ -6,8 +6,9 @@ extends Node
 ## --bot instances force-mute at runtime without overwriting saved preferences.
 
 const SETTINGS_PATH: String = "user://client_settings.cfg"
-const POOL_SIZE: int = 14
+const POOL_SIZE: int = 16
 const MIN_RETRIGGER_SEC: float = 0.04
+const MAX_CONCURRENT_SAME_SFX: int = 2
 const MAX_AUDIBLE_DIST_PX: float = 600.0
 const MAX_REMOTE_MOVE_DIST_PX: float = 450.0
 const REMOTE_ATTENUATION_DB: float = -5.0
@@ -46,6 +47,16 @@ const SFX_PATHS: Dictionary = {
 	"portal_chime": "res://assets/audio/sfx/portal_chime.wav",
 	"gather_mine": "res://assets/audio/sfx/gather_mine.wav",
 	"gather_herb": "res://assets/audio/sfx/gather_herb.wav",
+	"footstep_moss": "res://assets/audio/sfx/footstep_moss.wav",
+	"enemy_dissolve": "res://assets/audio/sfx/enemy_dissolve.wav",
+	"boss_shatter": "res://assets/audio/sfx/boss_shatter.wav",
+	"ui_equip": "res://assets/audio/sfx/ui_equip.wav",
+	"ui_coin": "res://assets/audio/sfx/ui_coin.wav",
+	"ui_anvil": "res://assets/audio/sfx/ui_anvil.wav",
+	"ui_potion": "res://assets/audio/sfx/ui_potion.wav",
+	"ui_talent": "res://assets/audio/sfx/ui_talent.wav",
+	"ui_loot_common": "res://assets/audio/sfx/ui_loot_common.wav",
+	"ui_loot_epic": "res://assets/audio/sfx/ui_loot_epic.wav",
 }
 
 const AMBIENCE_PATHS: Dictionary = {
@@ -350,6 +361,15 @@ func play_sfx(
 	var prev_msec: int = int(_last_play_msec.get(sfx_id, -9999))
 	if float(now_msec - prev_msec) * 0.001 < MIN_RETRIGGER_SEC:
 		return
+
+	# Polyphony cap per SFX so heavy AoE pulls never stack and clip.
+	var target_stream: AudioStream = _streams[sfx_id] as AudioStream
+	var playing_same: int = 0
+	for p: AudioStreamPlayer in _players:
+		if p.playing and p.stream == target_stream:
+			playing_same += 1
+			if playing_same >= MAX_CONCURRENT_SAME_SFX:
+				return
 	_last_play_msec[sfx_id] = now_msec
 
 	var db: float = BASE_SFX_DB + linear_to_db(eff_lin) + volume_offset_db
@@ -361,9 +381,29 @@ func play_sfx(
 
 	var player: AudioStreamPlayer = _players[_next_player_idx]
 	_next_player_idx = (_next_player_idx + 1) % _players.size()
-	player.stream = _streams[sfx_id] as AudioStream
+	player.stream = target_stream
 	player.volume_db = db
 	player.pitch_scale = randf_range(0.92, 1.08)
+	player.play()
+
+
+## Non-spatial UI foley routed cleanly through Master * SFX sliders (muted on --bot & --headless).
+func play_ui_sfx(sfx_id: String, volume_offset_db: float = -1.5, pitch_jitter: float = 0.04) -> void:
+	if _disabled or _players.is_empty():
+		return
+	var eff_lin: float = _get_effective_sfx_linear()
+	if eff_lin <= 0.0005 or not _streams.has(sfx_id):
+		return
+	var now_msec: int = Time.get_ticks_msec()
+	var prev_msec: int = int(_last_play_msec.get(sfx_id, -9999))
+	if float(now_msec - prev_msec) * 0.001 < 0.055:
+		return
+	_last_play_msec[sfx_id] = now_msec
+	var player: AudioStreamPlayer = _players[_next_player_idx]
+	_next_player_idx = (_next_player_idx + 1) % _players.size()
+	player.stream = _streams[sfx_id] as AudioStream
+	player.volume_db = BASE_SFX_DB + linear_to_db(eff_lin) + volume_offset_db
+	player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.play()
 
 

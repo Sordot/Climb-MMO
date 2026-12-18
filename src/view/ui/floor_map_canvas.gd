@@ -1,12 +1,28 @@
 class_name FloorMapCanvas
 extends Control
 ## Custom Metroidvania side-view schematic canvas with persistent Fog-of-War.
-## Renders terrain, ledges, ladders, portals, NPCs, and gathering nodes inside explored chunks,
-## and ALWAYS renders party pins (even inside fog of war) plus local player & corpse pins.
+## Renders terrain, ledges, ladders, and pixel-art landmarks (Portals, Vendors, Banks,
+## Gathering Nodes, Boss Spawns) inside explored chunks, while ALWAYS rendering
+## Party pins (even inside fog of war), Corpse pin, and Local Player pin.
 
 const PAD: float = 16.0
 const WORLD_MIN_Y: float = -420.0
 const WORLD_MAX_Y: float = 64.0
+const ICON_SIZE: float = 16.0
+const ICON_HALF: Vector2 = Vector2(8.0, 8.0)
+
+const MAP_ICON_PATHS: Dictionary = {
+	"player": "res://assets/icons/map/map_player.png",
+	"party": "res://assets/icons/map/map_party.png",
+	"vendor": "res://assets/icons/map/map_vendor.png",
+	"bank": "res://assets/icons/map/map_bank.png",
+	"portal": "res://assets/icons/map/map_portal.png",
+	"node": "res://assets/icons/map/map_node.png",
+	"corpse": "res://assets/icons/map/map_corpse.png",
+	"boss": "res://assets/icons/map/map_boss.png",
+}
+
+static var _icon_cache: Dictionary = {}
 
 var floor_node: FloorBase = null
 var floor_id: String = ""
@@ -18,9 +34,37 @@ var party_pins: Array = []
 var corpse_info: Dictionary = {}
 
 
+static func get_map_icon(icon_key: String) -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	if _icon_cache.has(icon_key):
+		return _icon_cache[icon_key] as Texture2D
+	var res_path: String = str(MAP_ICON_PATHS.get(icon_key, ""))
+	if res_path.is_empty():
+		return null
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	_icon_cache[icon_key] = tex
+	return tex
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+
+
 func _draw() -> void:
 	var rect: Rect2 = Rect2(Vector2.ZERO, size)
 	draw_rect(rect, Color(0.05, 0.06, 0.08, 1.0), true)
+	draw_rect(rect, Color(0.20, 0.25, 0.34, 1.0), false, 1.0)
 
 	if not is_instance_valid(floor_node):
 		return
@@ -40,12 +84,6 @@ func _draw() -> void:
 	var offset_x: float = PAD + (draw_w - world_w * scale_uniform) * 0.5
 	var offset_y: float = PAD + (draw_h - world_h * scale_uniform) * 0.5
 
-	var to_map: Callable = func(wp: Vector2) -> Vector2:
-		return Vector2(
-			offset_x + (wp.x - min_x) * scale_uniform,
-			offset_y + (wp.y - WORLD_MIN_Y) * scale_uniform
-		)
-
 	# 1. Draw explored chunk backdrops (unexplored areas stay dark fog of war).
 	for key_val: Variant in explored_chunks.keys():
 		var parts: PackedStringArray = str(key_val).split(",")
@@ -53,9 +91,13 @@ func _draw() -> void:
 			continue
 		var cx: int = int(parts[0])
 		var cy: int = int(parts[1])
-		var chunk_tl: Vector2 = Vector2(float(cx) * NetworkSession.FOG_CHUNK_WIDTH, float(cy) * NetworkSession.FOG_CHUNK_HEIGHT)
-		var p0: Vector2 = to_map.call(chunk_tl) as Vector2
-		var p1: Vector2 = to_map.call(chunk_tl + Vector2(NetworkSession.FOG_CHUNK_WIDTH, NetworkSession.FOG_CHUNK_HEIGHT)) as Vector2
+		var wx0: float = float(cx) * NetworkSession.FOG_CHUNK_WIDTH
+		var wy0: float = float(cy) * NetworkSession.FOG_CHUNK_HEIGHT
+		var p0: Vector2 = Vector2(offset_x + (wx0 - min_x) * scale_uniform, offset_y + (wy0 - WORLD_MIN_Y) * scale_uniform)
+		var p1: Vector2 = Vector2(
+			offset_x + (wx0 + NetworkSession.FOG_CHUNK_WIDTH - min_x) * scale_uniform,
+			offset_y + (wy0 + NetworkSession.FOG_CHUNK_HEIGHT - WORLD_MIN_Y) * scale_uniform
+		)
 		draw_rect(Rect2(p0, p1 - p0), Color(0.14, 0.17, 0.22, 1.0), true)
 
 	# 2. Draw SolidTerrainLayer cells inside explored chunks.
@@ -66,7 +108,10 @@ func _draw() -> void:
 			var wp: Vector2 = Vector2(float(cell.x) * 32.0 + 16.0, float(cell.y) * 32.0 + 16.0)
 			if not _is_explored(wp):
 				continue
-			var mp: Vector2 = to_map.call(Vector2(float(cell.x) * 32.0, float(cell.y) * 32.0)) as Vector2
+			var mp: Vector2 = Vector2(
+				offset_x + (float(cell.x) * 32.0 - min_x) * scale_uniform,
+				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_uniform
+			)
 			draw_rect(Rect2(mp, Vector2(tile_px + 0.5, tile_px + 0.5)), Color(0.42, 0.48, 0.56, 1.0), true)
 
 	# 3. Draw OneWayPlatformsLayer ledges inside explored chunks.
@@ -78,7 +123,10 @@ func _draw() -> void:
 			var wp: Vector2 = Vector2(float(cell.x) * 32.0 + 16.0, float(cell.y) * 32.0 + 6.0)
 			if not _is_explored(wp):
 				continue
-			var mp: Vector2 = to_map.call(Vector2(float(cell.x) * 32.0, float(cell.y) * 32.0)) as Vector2
+			var mp: Vector2 = Vector2(
+				offset_x + (float(cell.x) * 32.0 - min_x) * scale_uniform,
+				offset_y + (float(cell.y) * 32.0 - WORLD_MIN_Y) * scale_uniform
+			)
 			draw_rect(Rect2(mp, Vector2(tile_w + 0.5, ledge_h)), Color(0.48, 0.72, 0.94, 1.0), true)
 
 	# 4. Draw ClimbableLadders inside explored chunks.
@@ -87,49 +135,116 @@ func _draw() -> void:
 		var bot_wp: Vector2 = Vector2(ladder.global_position.x, ladder.get_bottom_y())
 		if not _is_explored((top_wp + bot_wp) * 0.5) and not _is_explored(bot_wp):
 			continue
-		draw_line(to_map.call(top_wp) as Vector2, to_map.call(bot_wp) as Vector2, Color(0.84, 0.62, 0.34, 1.0), 3.0)
+		var p_top: Vector2 = Vector2(offset_x + (top_wp.x - min_x) * scale_uniform, offset_y + (top_wp.y - WORLD_MIN_Y) * scale_uniform)
+		var p_bot: Vector2 = Vector2(offset_x + (bot_wp.x - min_x) * scale_uniform, offset_y + (bot_wp.y - WORLD_MIN_Y) * scale_uniform)
+		draw_line(p_top, p_bot, Color(0.84, 0.62, 0.34, 1.0), 3.0)
 
-	# 5. Draw Landmarks (Portals, NPCs, Gathering Nodes) once uncovered.
+	# 5. Draw Explored Landmarks (Portals, Vendors, Banks, Gathering Nodes, Boss Spawns) with pixel icons.
+	var portal_tex: Texture2D = get_map_icon("portal")
 	for portal: ZonePortal in floor_node.get_portals():
+		if not portal.visible:
+			continue
 		if not _is_explored(portal.global_position + Vector2(0.0, -24.0)):
 			continue
-		var mp: Vector2 = to_map.call(portal.global_position + Vector2(0.0, -32.0)) as Vector2
-		draw_rect(Rect2(mp - Vector2(5.0, 7.0), Vector2(10.0, 14.0)), portal.arch_color, true)
+		var mp: Vector2 = Vector2(
+			offset_x + (portal.global_position.x - min_x) * scale_uniform,
+			offset_y + (portal.global_position.y - 32.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		var tint: Color = Color(
+			clampf(portal.arch_color.r + 0.16, 0.0, 1.0),
+			clampf(portal.arch_color.g + 0.16, 0.0, 1.0),
+			clampf(portal.arch_color.b + 0.16, 0.0, 1.0),
+			1.0
+		)
+		_draw_marker(portal_tex, mp, tint, Vector2(10.0, 14.0))
 
+	var vendor_tex: Texture2D = get_map_icon("vendor")
 	for vendor: VendorNpc in floor_node.get_vendors():
 		if not _is_explored(vendor.global_position + Vector2(0.0, -24.0)):
 			continue
-		var mp: Vector2 = to_map.call(vendor.global_position + Vector2(0.0, -24.0)) as Vector2
-		draw_rect(Rect2(mp - Vector2(4.0, 4.0), Vector2(8.0, 8.0)), Color(0.98, 0.82, 0.28, 1.0), true)
+		var mp: Vector2 = Vector2(
+			offset_x + (vendor.global_position.x - min_x) * scale_uniform,
+			offset_y + (vendor.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		_draw_marker(vendor_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.98, 0.82, 0.28, 1.0))
 
+	var bank_tex: Texture2D = get_map_icon("bank")
+	for bank: BankNpc in floor_node.get_banks():
+		if not _is_explored(bank.global_position + Vector2(0.0, -24.0)):
+			continue
+		var mp: Vector2 = Vector2(
+			offset_x + (bank.global_position.x - min_x) * scale_uniform,
+			offset_y + (bank.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		_draw_marker(bank_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.54, 0.72, 0.98, 1.0))
+
+	var node_tex: Texture2D = get_map_icon("node")
 	for gnode: GatheringNode in floor_node.get_gathering_nodes():
 		if not _is_explored(gnode.global_position + Vector2(0.0, -16.0)):
 			continue
-		var mp: Vector2 = to_map.call(gnode.global_position + Vector2(0.0, -12.0)) as Vector2
+		var mp: Vector2 = Vector2(
+			offset_x + (gnode.global_position.x - min_x) * scale_uniform,
+			offset_y + (gnode.global_position.y - 16.0 - WORLD_MIN_Y) * scale_uniform
+		)
 		var col: Color = gnode.config.node_color if gnode.config != null else Color(0.35, 0.9, 0.55, 1.0)
-		draw_circle(mp, 4.0, col)
+		var tint: Color = Color(
+			clampf(col.r + 0.18, 0.0, 1.0),
+			clampf(col.g + 0.18, 0.0, 1.0),
+			clampf(col.b + 0.18, 0.0, 1.0),
+			1.0
+		)
+		_draw_marker(node_tex, mp, tint, Vector2(8.0, 8.0), col)
+
+	var boss_tex: Texture2D = get_map_icon("boss")
+	for spawn: MobSpawnMarker in floor_node.get_mob_spawn_markers():
+		if spawn.mob_config == null or not spawn.mob_config.is_boss:
+			continue
+		if not _is_explored(spawn.global_position + Vector2(0.0, -24.0)):
+			continue
+		var mp: Vector2 = Vector2(
+			offset_x + (spawn.global_position.x - min_x) * scale_uniform,
+			offset_y + (spawn.global_position.y - 32.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		_draw_marker(boss_tex, mp, Color.WHITE, Vector2(12.0, 12.0), Color(0.95, 0.25, 0.45, 1.0))
 
 	# 6. Always draw Corpse Pin on the corpse's floor so Ghosts can navigate back.
 	if bool(corpse_info.get("is_ghost", false)) and str(corpse_info.get("floor_id", "")) == floor_id:
 		var cpos: Vector2 = corpse_info.get("position", Vector2.ZERO) as Vector2
-		var cmp: Vector2 = to_map.call(cpos + Vector2(0.0, -16.0)) as Vector2
-		draw_line(cmp + Vector2(-6.0, -6.0), cmp + Vector2(6.0, 6.0), Color(0.48, 0.95, 1.0, 1.0), 2.0)
-		draw_line(cmp + Vector2(6.0, -6.0), cmp + Vector2(-6.0, 6.0), Color(0.48, 0.95, 1.0, 1.0), 2.0)
+		var cmp: Vector2 = Vector2(
+			offset_x + (cpos.x - min_x) * scale_uniform,
+			offset_y + (cpos.y - 18.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		var corpse_tex: Texture2D = get_map_icon("corpse")
+		_draw_marker(corpse_tex, cmp, Color.WHITE, Vector2(10.0, 10.0), Color(0.48, 0.95, 1.0, 1.0))
 
 	# 7. ALWAYS draw Party Member Pins even inside unexplored Fog of War!
+	var party_tex: Texture2D = get_map_icon("party")
 	for pin_val: Variant in party_pins:
 		var pin: Array = pin_val as Array
 		if pin.size() < 4:
 			continue
-		var p_wp: Vector2 = Vector2(float(pin[1]), float(pin[2]) - 24.0)
-		var p_mp: Vector2 = to_map.call(p_wp) as Vector2
-		draw_circle(p_mp, 5.5, Color(0.32, 0.96, 0.52, 1.0))
-		draw_arc(p_mp, 7.5, 0.0, TAU, 16, Color.WHITE, 1.2)
+		var p_mp: Vector2 = Vector2(
+			offset_x + (float(pin[1]) - min_x) * scale_uniform,
+			offset_y + (float(pin[2]) - 24.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		_draw_marker(party_tex, p_mp, Color.WHITE, Vector2(10.0, 10.0), Color(0.32, 0.96, 0.52, 1.0))
 
 	# 8. Draw Local Player Pin on top.
-	var lmp: Vector2 = to_map.call(local_player_pos + Vector2(0.0, -24.0)) as Vector2
-	draw_circle(lmp, 5.0, Color(1.0, 0.95, 0.42, 1.0))
-	draw_arc(lmp, 7.5, 0.0, TAU, 16, Color.WHITE, 1.5)
+	var lmp: Vector2 = Vector2(
+		offset_x + (local_player_pos.x - min_x) * scale_uniform,
+		offset_y + (local_player_pos.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+	)
+	var player_tex: Texture2D = get_map_icon("player")
+	_draw_marker(player_tex, lmp, Color.WHITE, Vector2(10.0, 10.0), Color(1.0, 0.95, 0.42, 1.0))
+
+
+func _draw_marker(tex: Texture2D, center: Vector2, modulate_col: Color, fallback_size: Vector2, fallback_col: Color = Color.WHITE) -> void:
+	var snapped: Vector2 = Vector2(floorf(center.x), floorf(center.y))
+	if tex != null:
+		draw_texture(tex, snapped - ICON_HALF, modulate_col)
+	else:
+		var fc: Color = fallback_col if fallback_col != Color.WHITE else modulate_col
+		draw_rect(Rect2(snapped - fallback_size * 0.5, fallback_size), fc, true)
 
 
 func _is_explored(world_pos: Vector2) -> bool:

@@ -10,6 +10,7 @@ signal unequip_requested(slot_key: String)
 
 var read_only: bool = false
 
+var _crest_rect: TextureRect = null
 var _identity_label: Label = null
 var _rig: LayeredCharacterRig = null
 ## slot_key -> ItemSlotWidget
@@ -23,6 +24,7 @@ var _stat_bhp_lbl: Label = null
 
 var _last_equipped_ids: Dictionary = {}
 var _last_identity: String = ""
+var _last_crest_class: String = ""
 var _last_stats_sig: String = ""
 
 
@@ -39,13 +41,28 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# 1. Identity banner (Class, Level, optional XP / Ghost tag)
+	# 1. Identity banner (Class Crest + Class, Level, optional XP / Ghost tag)
+	var id_row: HBoxContainer = HBoxContainer.new()
+	id_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	id_row.add_theme_constant_override(&"separation", 6)
+	add_child(id_row)
+
+	_crest_rect = TextureRect.new()
+	_crest_rect.custom_minimum_size = Vector2(20.0, 20.0)
+	_crest_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_crest_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_crest_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_crest_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_crest_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crest_rect.visible = false
+	id_row.add_child(_crest_rect)
+
 	_identity_label = Label.new()
 	_identity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UiThemeFactory.apply_bold_font(_identity_label, 12)
 	_identity_label.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
 	_identity_label.text = "Lv 1 Knight"
-	add_child(_identity_label)
+	id_row.add_child(_identity_label)
 
 	# 2. Symmetrical 6-slot paper-doll frame
 	var doll_card: PanelContainer = PanelContainer.new()
@@ -207,10 +224,16 @@ func update_sheet(
 	max_mana: int,
 	bonus_dmg: int,
 	bonus_def: int,
-	bonus_hp: int
+	bonus_hp: int,
+	class_id: String = ""
 ) -> void:
 	if DisplayServer.get_name() == "headless" or _identity_label == null:
 		return
+
+	if not class_id.is_empty() and class_id != _last_crest_class and _crest_rect != null:
+		_last_crest_class = class_id
+		_crest_rect.texture = UiThemeFactory.get_class_crest(class_id)
+		_crest_rect.visible = _crest_rect.texture != null
 
 	if identity_text != _last_identity:
 		_last_identity = identity_text

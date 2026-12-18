@@ -24,3 +24,4 @@ visual_color = Color(0.68, 0.46, 0.24, 1)
 visual_size = Vector2(6, 18)
 visual_offset = Vector2(-14, -24)
 icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/offhand_wooden_buckler.png"

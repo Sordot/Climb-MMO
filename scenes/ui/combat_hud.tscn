@@ -10,30 +10,67 @@ script = ExtResource("1_hud")
 visible = false
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 48.0
-offset_bottom = 140.0
+offset_top = 42.0
+offset_bottom = 148.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="BossPanel" type="PanelContainer" parent="TopCenterBoss"]
-custom_minimum_size = Vector2(440, 0)
+custom_minimum_size = Vector2(468, 0)
 layout_mode = 2
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="TopCenterBoss/BossPanel"]
 layout_mode = 2
-theme_override_constants/separation = 3
+theme_override_constants/separation = 4
 mouse_filter = 2
 
-[node name="BossTitleLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox"]
+[node name="BossHeaderRow" type="HBoxContainer" parent="TopCenterBoss/BossPanel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-modulate = Color(0.95, 0.72, 1, 1)
-text = "Stoneback Matriarch — Phase 1"
+theme_override_constants/separation = 7
+alignment = 1
+mouse_filter = 2
+
+[node name="BossSkullIcon" type="TextureRect" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BossTitleLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Stoneback Matriarch"
 horizontal_alignment = 1
 
+[node name="PhasePip1" type="PanelContainer" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="Lbl" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow/PhasePip1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 9
+text = "P1"
+
+[node name="PhasePip2" type="PanelContainer" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="Lbl" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossHeaderRow/PhasePip2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 9
+text = "P2"
+
 [node name="BossHpBar" type="ProgressBar" parent="TopCenterBoss/BossPanel/VBox"]
-custom_minimum_size = Vector2(0, 18)
+custom_minimum_size = Vector2(0, 20)
 layout_mode = 2
 mouse_filter = 2
 value = 100.0
@@ -52,11 +89,15 @@ text = "680 / 680"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="BossAlertLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox"]
+[node name="BossAlertPanel" type="PanelContainer" parent="TopCenterBoss/BossPanel/VBox"]
 visible = false
 layout_mode = 2
+mouse_filter = 2
+
+[node name="BossAlertLabel" type="Label" parent="TopCenterBoss/BossPanel/VBox/BossAlertPanel"]
+layout_mode = 2
+mouse_filter = 2
 theme_override_font_sizes/font_size = 11
-modulate = Color(1, 0.42, 0.96, 1)
 text = "CAVERN TREMOR INCOMING!"
 horizontal_alignment = 1
 
@@ -82,20 +123,20 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -196.0
+offset_top = -212.0
 offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="BottomCenter"]
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(382, 0)
 layout_mode = 2
 mouse_filter = 2
 
 [node name="VBox" type="VBoxContainer" parent="BottomCenter/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 5
 mouse_filter = 2
 
 [node name="PlayerStatusRow" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
@@ -105,28 +146,53 @@ theme_override_constants/separation = 5
 alignment = 1
 mouse_filter = 2
 
-[node name="HeaderLabel" type="Label" parent="BottomCenter/Panel/VBox"]
+[node name="UnitRow" type="HBoxContainer" parent="BottomCenter/Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+mouse_filter = 2
+
+[node name="CrestFrame" type="PanelContainer" parent="BottomCenter/Panel/VBox/UnitRow"]
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="ClassCrestRect" type="TextureRect" parent="BottomCenter/Panel/VBox/UnitRow/CrestFrame"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+texture_filter = 1
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 3
+
+[node name="BarsVBox" type="VBoxContainer" parent="BottomCenter/Panel/VBox/UnitRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 3
+mouse_filter = 2
+
+[node name="HeaderLabel" type="Label" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 text = "Knight  [Out of Combat]"
-horizontal_alignment = 1
+horizontal_alignment = 0
 
-[node name="HpBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
+[node name="HpBar" type="ProgressBar" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox"]
 custom_minimum_size = Vector2(0, 18)
 layout_mode = 2
 mouse_filter = 2
 value = 100.0
 show_percentage = false
 
-[node name="ShieldOverlay" type="ColorRect" parent="BottomCenter/Panel/VBox/HpBar"]
+[node name="ShieldOverlay" type="ColorRect" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar"]
 visible = false
 offset_right = 80.0
 offset_bottom = 18.0
 mouse_filter = 2
-color = Color(0.42, 0.94, 1, 0.6)
+color = Color(0.42, 0.94, 1, 0.56)
 
-[node name="HpLabel" type="Label" parent="BottomCenter/Panel/VBox/HpBar"]
+[node name="HpLabel" type="Label" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -139,15 +205,15 @@ text = "HP: 140 / 140"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ManaBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
+[node name="ManaBar" type="ProgressBar" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox"]
 visible = false
-custom_minimum_size = Vector2(0, 16)
+custom_minimum_size = Vector2(0, 15)
 layout_mode = 2
 mouse_filter = 2
 value = 100.0
 show_percentage = false
 
-[node name="ManaLabel" type="Label" parent="BottomCenter/Panel/VBox/ManaBar"]
+[node name="ManaLabel" type="Label" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox/ManaBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -155,19 +221,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "Mana: 100 / 100"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="XpBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
+[node name="XpBar" type="ProgressBar" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox"]
 custom_minimum_size = Vector2(0, 13)
 layout_mode = 2
 mouse_filter = 2
 value = 0.0
 show_percentage = false
 
-[node name="XpLabel" type="Label" parent="BottomCenter/Panel/VBox/XpBar"]
+[node name="XpLabel" type="Label" parent="BottomCenter/Panel/VBox/UnitRow/BarsVBox/XpBar"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -182,7 +248,7 @@ vertical_alignment = 1
 
 [node name="CastBar" type="ProgressBar" parent="BottomCenter/Panel/VBox"]
 visible = false
-custom_minimum_size = Vector2(0, 15)
+custom_minimum_size = Vector2(0, 16)
 layout_mode = 2
 mouse_filter = 2
 show_percentage = false
@@ -526,6 +592,15 @@ vertical_alignment = 1
 layout_mode = 2
 theme_override_constants/separation = 6
 mouse_filter = 2
+
+[node name="GoldIcon" type="TextureRect" parent="BottomCenter/Panel/VBox/UtilityRow"]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="GoldLabel" type="Label" parent="BottomCenter/Panel/VBox/UtilityRow"]
 layout_mode = 2

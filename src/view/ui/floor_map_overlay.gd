@@ -16,6 +16,8 @@ var _last_drawn_layer: String = ""
 @onready var _title_label: Label = $Center/Panel/VBox/Header/TitleLabel
 @onready var _close_button: Button = $Center/Panel/VBox/Header/CloseButton
 @onready var _canvas: FloorMapCanvas = $Center/Panel/VBox/MapCanvas
+@onready var _legend_bar: PanelContainer = $Center/Panel/VBox/LegendBar
+@onready var _legend_row: HBoxContainer = $Center/Panel/VBox/LegendBar/LegendVBox/LegendRow
 
 
 func _ready() -> void:
@@ -25,6 +27,7 @@ func _ready() -> void:
 		return
 	visible = false
 	UiThemeFactory.apply_theme(self)
+	_setup_legend()
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(func() -> void:
 		_close_button.release_focus()
@@ -35,6 +38,59 @@ func _ready() -> void:
 			_dirty = true
 			_refresh_canvas()
 	)
+
+
+func _setup_legend() -> void:
+	if _legend_bar != null:
+		_legend_bar.add_theme_stylebox_override(
+			&"panel",
+			UiThemeFactory.make_box(
+				UiThemeFactory.COL_SECTION_BG,
+				UiThemeFactory.COL_SECTION_BORDER,
+				1, 4, 10, 5
+			)
+		)
+	if _legend_row == null:
+		return
+	var entries: Array = [
+		["player", "You", Color.WHITE, Color(1.0, 0.90, 0.48, 1.0)],
+		["party", "Party", Color.WHITE, Color(0.42, 0.95, 0.60, 1.0)],
+		["vendor", "Vendor", Color.WHITE, Color(0.98, 0.84, 0.44, 1.0)],
+		["bank", "Bank", Color.WHITE, Color(0.68, 0.82, 1.0, 1.0)],
+		["portal", "Portal", Color(0.64, 0.88, 1.0, 1.0), Color(0.76, 0.86, 0.98, 1.0)],
+		["node", "Node", Color(0.45, 0.96, 0.68, 1.0), Color(0.70, 0.92, 0.80, 1.0)],
+		["corpse", "Corpse", Color.WHITE, Color(0.56, 0.94, 1.0, 1.0)],
+		["boss", "Boss", Color.WHITE, Color(0.98, 0.56, 0.68, 1.0)],
+	]
+	for entry_val: Variant in entries:
+		var entry: Array = entry_val as Array
+		var key: String = str(entry[0])
+		var text: String = str(entry[1])
+		var icon_tint: Color = entry[2] as Color
+		var label_tint: Color = entry[3] as Color
+
+		var chip: HBoxContainer = HBoxContainer.new()
+		chip.add_theme_constant_override("separation", 4)
+		chip.alignment = BoxContainer.ALIGNMENT_CENTER
+
+		var icon_rect: TextureRect = TextureRect.new()
+		icon_rect.texture = FloorMapCanvas.get_map_icon(key)
+		icon_rect.custom_minimum_size = Vector2(16.0, 16.0)
+		icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon_rect.modulate = icon_tint
+		icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(icon_rect)
+
+		var lbl: Label = Label.new()
+		lbl.text = text
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", label_tint)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(lbl)
+
+		_legend_row.add_child(chip)
 
 
 func bind_session(session: NetworkSession) -> void:

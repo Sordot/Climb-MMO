@@ -305,6 +305,12 @@ func trigger_attack_anim() -> void:
 		_rig.trigger_attack_anim()
 
 
+func get_silhouette_snapshot() -> Dictionary:
+	if _rig != null:
+		return _rig.get_silhouette_snapshot()
+	return {}
+
+
 func trigger_block_flash(is_heavy: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return

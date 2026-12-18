@@ -18,6 +18,7 @@ var _paper_doll: CharacterPaperDollWidget = null
 var _bag_slots: Array[ItemSlotWidget] = []
 
 # Live combat stats for the Character Sheet summary (fed from local PlayerSnapshot)
+var _cls_id: String = "knight"
 var _cls_display_name: String = "Knight"
 var _char_level: int = 1
 var _char_xp: int = 0
@@ -162,7 +163,8 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 	var next_max_hp: int = int(roundf(snap.max_hp))
 	var next_max_mp: int = int(roundf(snap.max_mana))
 	if (
-		next_cls == _cls_display_name
+		snap.class_id == _cls_id
+		and next_cls == _cls_display_name
 		and snap.level == _char_level
 		and snap.xp == _char_xp
 		and snap.xp_to_next == _char_xp_to_next
@@ -172,6 +174,7 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 		and snap.is_ghost == _char_is_ghost
 	):
 		return
+	_cls_id = snap.class_id
 	_cls_display_name = next_cls
 	_char_level = snap.level
 	_char_xp = snap.xp
@@ -226,7 +229,8 @@ func _refresh_paper_doll() -> void:
 		_char_max_mana,
 		int(roundf(bonus_dmg)),
 		int(roundf(bonus_def)),
-		int(roundf(bonus_hp))
+		int(roundf(bonus_hp)),
+		_cls_id
 	)
 
 

@@ -5,7 +5,7 @@ extends Node2D
 ## renders split-Z pixel-styled 1-for-1 danger zones (z_index = -1 behind entities) and crisp overhead
 ## pixel warning icons + progress bars (z_index = 6 on top), strictly redrawing only during WINDUP.
 
-signal windup_started(world_pos: Vector2, is_boss_mob: bool)
+signal windup_started(world_pos: Vector2, is_boss_mob: bool, telegraph_kind: int)
 
 
 class StatusAggroOverlay extends Node2D:
@@ -281,6 +281,12 @@ var _emissive_sprite: AnimatedSprite2D = null
 var _last_emissive_anim: StringName = &""
 var _last_emissive_frame: int = -1
 var _last_emissive_flip: bool = false
+var _dissolving: bool = false
+var _dissolve_elapsed: float = 0.0
+var _dissolve_hitstop_sec: float = 0.0
+var _dissolve_total_sec: float = 0.40
+var _last_hp: float = 100.0
+var _was_damaged: bool = false
 
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
@@ -564,11 +570,14 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	_is_slowed = snap.is_slowed
 
 	if prev_state != EnemyController.AIState.WINDUP and ai_state == EnemyController.AIState.WINDUP:
-		windup_started.emit(snap.position, is_boss)
+		windup_started.emit(snap.position, is_boss, telegraph_kind)
 		_hit_anim_timer = 0.0
 		_windup_anim_time = 0.0
 		_windup_redraw_accum = 0.0
 
+	if snap.hp < snap.max_hp - 0.5:
+		_was_damaged = true
+	_last_hp = snap.hp
 	var ratio: float = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
 	_hp_fill.size.x = 38.0 * ratio
 
@@ -752,7 +761,68 @@ func _build_overlay_signature() -> String:
 	return "|".join(parts)
 
 
+func was_damaged_in_combat() -> bool:
+	return _was_damaged or _last_hp <= 0.0
+
+
+func get_dissolve_accent_color() -> Color:
+	if is_boss:
+		return Color(0.95, 0.28, 0.68, 1.0)
+	return _config.body_color if _config != null else Color(0.68, 0.56, 0.88, 1.0)
+
+
+## Plays a purely client-side defeat flash + vertical dissolve before freeing (never called on phase swap/zone exit).
+func start_defeat_dissolve(is_boss_kill: bool) -> void:
+	if _dissolving:
+		return
+	if DisplayServer.get_name() == "headless":
+		queue_free()
+		return
+	_dissolving = true
+	_dissolve_elapsed = 0.0
+	_dissolve_hitstop_sec = 0.085 if is_boss_kill else 0.055
+	_dissolve_total_sec = 0.52 if is_boss_kill else 0.38
+	for ui_node: CanvasItem in [_hp_bg, _hp_fill, _state_label, _telegraph_bar, _overlay_draw, _telegraph_ground, _telegraph_hud]:
+		if ui_node != null:
+			ui_node.visible = false
+	if _uses_sprite and _body_sprite != null:
+		_body_sprite.pause()
+		_body_sprite.modulate = Color(2.8, 2.8, 2.8, 1.0)
+	if _emissive_sprite != null and _emissive_sprite.visible:
+		_emissive_sprite.modulate = Color(2.4, 2.0, 2.6, 1.0)
+	elif _body_rect != null:
+		_body_rect.color = Color.WHITE
+
+
 func _process(delta: float) -> void:
+	if _dissolving:
+		_dissolve_elapsed += delta
+		if _dissolve_elapsed < _dissolve_hitstop_sec:
+			var shake: Vector2 = Vector2(randf_range(-3.5, 3.5), randf_range(-2.2, 2.2))
+			if _uses_sprite and _sprite_pivot != null:
+				_sprite_pivot.position = shake
+			elif _body_rect != null:
+				_body_rect.position = _base_body_pos + shake
+			return
+		var dt_after: float = _dissolve_elapsed - _dissolve_hitstop_sec
+		var fade_dur: float = maxf(0.12, _dissolve_total_sec - _dissolve_hitstop_sec)
+		var t_dis: float = clampf(dt_after / fade_dur, 0.0, 1.0)
+		var alpha: float = 1.0 - t_dis * t_dis
+		if _uses_sprite and _sprite_pivot != null:
+			_sprite_pivot.position = Vector2(0.0, 6.0 * t_dis)
+			_sprite_pivot.scale = Vector2(1.0 + 0.14 * t_dis, maxf(0.08, 1.0 - 0.72 * t_dis))
+			var tint_d: Color = Color(1.0, 0.55, 0.85, alpha) if is_boss else Color(0.85, 0.88, 0.96, alpha)
+			if _body_sprite != null:
+				_body_sprite.modulate = tint_d
+			if _emissive_sprite != null and _emissive_sprite.visible:
+				_emissive_sprite.modulate = Color(1.4, 0.8, 1.4, alpha)
+		elif _body_rect != null:
+			_body_rect.position = _base_body_pos + Vector2(0.0, 6.0 * t_dis)
+			_body_rect.modulate.a = alpha
+		if _dissolve_elapsed >= _dissolve_total_sec:
+			queue_free()
+		return
+
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 		if _hit_flash_timer <= 0.0:

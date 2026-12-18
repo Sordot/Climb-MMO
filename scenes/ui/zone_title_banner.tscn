@@ -1,0 +1,50 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/zone_title_banner.gd" id="1_banner"]
+
+[node name="ZoneTitleBanner" type="CanvasLayer"]
+layer = 19
+script = ExtResource("1_banner")
+
+[node name="TopCenter" type="CenterContainer" parent="."]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 86.0
+offset_bottom = 186.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="BannerPanel" type="PanelContainer" parent="TopCenter"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="TopCenter/BannerPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+mouse_filter = 2
+
+[node name="TopRule" type="ColorRect" parent="TopCenter/BannerPanel/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.95, 0.76, 0.3, 0.75)
+
+[node name="TitleLabel" type="Label" parent="TopCenter/BannerPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+text = "Floor 1 — Sanctuary Hub"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="TopCenter/BannerPanel/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "Refuge of the Ascenders  ·  Levels 1–3"
+horizontal_alignment = 1
+
+[node name="BottomRule" type="ColorRect" parent="TopCenter/BannerPanel/VBox"]
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.95, 0.76, 0.3, 0.75)

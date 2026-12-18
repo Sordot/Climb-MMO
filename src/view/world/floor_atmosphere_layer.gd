@@ -135,6 +135,176 @@ class AmbientMoteLayer extends Node2D:
 			draw_rect(Rect2(Vector2(x, _my[i]), Vector2(sz, sz)), col, true)
 
 
+## Pooled rising ember sparks above braziers & subtle cavern ceiling water droplets (0 extra PointLight2Ds).
+class MicroLifeLayer extends Node2D:
+	var cull_min_x: float = -10000.0
+	var cull_max_x: float = 10000.0
+	var ember_color: Color = Color(1.0, 0.72, 0.28, 0.88)
+	var boss_ember_color: Color = Color(1.0, 0.34, 0.78, 0.92)
+	var boss_phase2: bool = false
+
+	var _ember_count: int = 0
+	var _ex: PackedFloat32Array = PackedFloat32Array()
+	var _ey: PackedFloat32Array = PackedFloat32Array()
+	var _eox: PackedFloat32Array = PackedFloat32Array()
+	var _eoy: PackedFloat32Array = PackedFloat32Array()
+	var _evy: PackedFloat32Array = PackedFloat32Array()
+	var _elife: PackedFloat32Array = PackedFloat32Array()
+	var _edur: PackedFloat32Array = PackedFloat32Array()
+	var _ephase: PackedFloat32Array = PackedFloat32Array()
+	var _eboss: PackedByteArray = PackedByteArray()
+
+	var _drop_count: int = 0
+	var _drop_min_x: float = 64.0
+	var _drop_max_x: float = 1160.0
+	var _dx: PackedFloat32Array = PackedFloat32Array()
+	var _dy: PackedFloat32Array = PackedFloat32Array()
+	var _dvy: PackedFloat32Array = PackedFloat32Array()
+	var _dstate: PackedByteArray = PackedByteArray() # 0=waiting, 1=falling, 2=splashing
+	var _dtimer: PackedFloat32Array = PackedFloat32Array()
+	var _drop_color: Color = Color(0.58, 0.86, 0.96, 0.78)
+	var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+	func init_micro_life(
+		seed_val: int,
+		brazier_pts: Array[Vector2],
+		boss_brazier_pts: Array[Vector2],
+		enable_droplets: bool,
+		drop_x_min: float,
+		drop_x_max: float,
+		drop_tint: Color
+	) -> void:
+		_rng.seed = seed_val + 4041
+		var all_pts: Array[Vector2] = []
+		var is_boss_flags: Array[int] = []
+		for p: Vector2 in brazier_pts:
+			all_pts.append(p)
+			is_boss_flags.append(0)
+		for bp: Vector2 in boss_brazier_pts:
+			all_pts.append(bp)
+			is_boss_flags.append(1)
+
+		if not all_pts.is_empty():
+			_ember_count = mini(32, all_pts.size() * 4)
+			_ex.resize(_ember_count)
+			_ey.resize(_ember_count)
+			_eox.resize(_ember_count)
+			_eoy.resize(_ember_count)
+			_evy.resize(_ember_count)
+			_elife.resize(_ember_count)
+			_edur.resize(_ember_count)
+			_ephase.resize(_ember_count)
+			_eboss.resize(_ember_count)
+			for i: int in range(_ember_count):
+				var src_idx: int = i % all_pts.size()
+				var src: Vector2 = all_pts[src_idx]
+				_eox[i] = src.x
+				_eoy[i] = src.y - 24.0
+				_eboss[i] = is_boss_flags[src_idx]
+				_respawn_ember(i, true)
+
+		if enable_droplets and drop_x_max > drop_x_min + 64.0:
+			_drop_count = 7
+			_drop_min_x = drop_x_min
+			_drop_max_x = drop_x_max
+			_drop_color = drop_tint
+			_dx.resize(_drop_count)
+			_dy.resize(_drop_count)
+			_dvy.resize(_drop_count)
+			_dstate.resize(_drop_count)
+			_dtimer.resize(_drop_count)
+			for j: int in range(_drop_count):
+				_dx[j] = _rng.randf_range(_drop_min_x, _drop_max_x)
+				_dy[j] = _rng.randf_range(-320.0, -240.0)
+				_dvy[j] = 0.0
+				_dstate[j] = 0
+				_dtimer[j] = _rng.randf_range(0.4, 5.2)
+
+	func _respawn_ember(idx: int, random_age: bool) -> void:
+		var dur: float = _rng.randf_range(1.1, 2.2)
+		_edur[idx] = dur
+		_elife[idx] = _rng.randf_range(0.0, dur) if random_age else 0.0
+		_evy[idx] = _rng.randf_range(-34.0, -18.0)
+		_ephase[idx] = _rng.randf_range(0.0, TAU)
+		_ex[idx] = _eox[idx] + _rng.randf_range(-6.0, 6.0)
+		_ey[idx] = _eoy[idx] + (_evy[idx] * _elife[idx])
+
+	func step_micro_life(delta: float, vis_min_x: float, vis_max_x: float) -> void:
+		cull_min_x = vis_min_x
+		cull_max_x = vis_max_x
+		var any_vis: bool = false
+
+		for i: int in range(_ember_count):
+			_elife[i] += delta
+			if _elife[i] >= _edur[i]:
+				_respawn_ember(i, false)
+			else:
+				_ephase[i] += delta * 4.2
+				_ex[i] += sin(_ephase[i]) * 8.5 * delta
+				_ey[i] += _evy[i] * delta
+			if _ex[i] >= cull_min_x and _ex[i] <= cull_max_x:
+				any_vis = true
+
+		for j: int in range(_drop_count):
+			var st: int = _dstate[j]
+			if st == 0:
+				_dtimer[j] -= delta
+				if _dtimer[j] <= 0.0:
+					_dstate[j] = 1
+					_dx[j] = _rng.randf_range(_drop_min_x, _drop_max_x)
+					_dy[j] = _rng.randf_range(-320.0, -255.0)
+					_dvy[j] = 45.0
+			elif st == 1:
+				_dvy[j] = minf(380.0, _dvy[j] + 560.0 * delta)
+				_dy[j] += _dvy[j] * delta
+				if _dy[j] >= -1.0:
+					_dy[j] = -1.0
+					_dstate[j] = 2
+					_dtimer[j] = 0.22
+				if _dx[j] >= cull_min_x and _dx[j] <= cull_max_x:
+					any_vis = true
+			else:
+				_dtimer[j] -= delta
+				if _dtimer[j] <= 0.0:
+					_dstate[j] = 0
+					_dtimer[j] = _rng.randf_range(1.6, 5.8)
+				if _dx[j] >= cull_min_x and _dx[j] <= cull_max_x:
+					any_vis = true
+
+		if any_vis:
+			queue_redraw()
+
+	func _draw() -> void:
+		for i: int in range(_ember_count):
+			var x: float = _ex[i]
+			if x < cull_min_x or x > cull_max_x:
+				continue
+			var t: float = clampf(_elife[i] / maxf(0.05, _edur[i]), 0.0, 1.0)
+			var a: float = sin(t * PI)
+			var base_c: Color = boss_ember_color if (boss_phase2 and _eboss[i] == 1) else ember_color
+			var col: Color = Color(base_c.r, base_c.g, base_c.b, base_c.a * a)
+			var sz: float = 2.0 if t < 0.65 else 1.5
+			draw_rect(Rect2(Vector2(floorf(x), floorf(_ey[i])), Vector2(sz, sz)), col, true)
+
+		for j: int in range(_drop_count):
+			var st: int = _dstate[j]
+			if st == 0:
+				continue
+			var x: float = _dx[j]
+			if x < cull_min_x or x > cull_max_x:
+				continue
+			if st == 1:
+				draw_rect(Rect2(Vector2(floorf(x), floorf(_dy[j]) - 4.0), Vector2(1.5, 4.5)), _drop_color, true)
+			else:
+				var sp_t: float = 1.0 - clampf(_dtimer[j] / 0.22, 0.0, 1.0)
+				var sp_a: float = (1.0 - sp_t) * _drop_color.a
+				var r: float = lerpf(2.0, 6.0, sp_t)
+				var sc: Color = Color(_drop_color.r, _drop_color.g, _drop_color.b, sp_a)
+				draw_rect(Rect2(Vector2(floorf(x - r), -2.0), Vector2(2.0, 2.0)), sc, true)
+				draw_rect(Rect2(Vector2(floorf(x + r - 1.0), -2.0), Vector2(2.0, 2.0)), sc, true)
+				draw_rect(Rect2(Vector2(floorf(x - 1.0), floorf(-2.0 - 3.0 * sin(sp_t * PI))), Vector2(2.0, 2.0)), sc, true)
+
+
 class ParallaxSheetEntry extends RefCounted:
 	var node: Node2D = null
 	var follow_x: float = 0.55
@@ -147,6 +317,7 @@ var _braziers: Array[BrazierEntry] = []
 var _static_glows: Array[StaticGlowEntry] = []
 var _parallax_sheets: Array[ParallaxSheetEntry] = []
 var _mote_layer: AmbientMoteLayer = null
+var _micro_life_layer: MicroLifeLayer = null
 var _time: float = 0.0
 var _mote_accum: float = 0.0
 var _boss_phase2_active: bool = false
@@ -229,6 +400,29 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	_mote_layer.init_motes(cfg.cavern_seed, 28)
 	_mote_layer.visible = not _bot_lightweight
 	add_child(_mote_layer)
+
+	# 6. Pooled rising brazier embers + Floor 1/2 cavern ceiling water droplets (0 extra PointLight2Ds, --bot skipped).
+	_micro_life_layer = MicroLifeLayer.new()
+	_micro_life_layer.name = "MicroLifeLayer"
+	_micro_life_layer.z_index = 5
+	_micro_life_layer.light_mask = 0
+	_micro_life_layer.material = LightTextureCache.get_unshaded_material()
+	_micro_life_layer.ember_color = cfg.brazier_color.lightened(0.24)
+	_micro_life_layer.boss_ember_color = cfg.boss_phase2_color.lightened(0.18)
+	var enable_drops: bool = (cfg.cavern_seed == 101 or cfg.cavern_seed == 202)
+	var drop_tint: Color = Color(0.52, 0.92, 0.80, 0.78) if cfg.cavern_seed == 202 else Color(0.62, 0.82, 0.98, 0.72)
+	_micro_life_layer.init_micro_life(
+		cfg.cavern_seed,
+		cfg.brazier_positions,
+		cfg.boss_brazier_positions,
+		enable_drops,
+		48.0,
+		bounds.y - 48.0,
+		drop_tint
+	)
+	_micro_life_layer.visible = not _bot_lightweight
+	add_child(_micro_life_layer)
+
 	_active_light_count = _braziers.size() + _static_glows.size()
 
 
@@ -236,6 +430,8 @@ func set_bot_lightweight_mode(enabled: bool) -> void:
 	_bot_lightweight = enabled
 	if is_instance_valid(_mote_layer):
 		_mote_layer.visible = not _bot_lightweight
+	if is_instance_valid(_micro_life_layer):
+		_micro_life_layer.visible = not _bot_lightweight
 
 
 func get_active_light_count() -> int:
@@ -458,6 +654,8 @@ func set_boss_phase_2(active: bool) -> void:
 	if _disabled or _boss_phase2_active == active:
 		return
 	_boss_phase2_active = active
+	if is_instance_valid(_micro_life_layer):
+		_micro_life_layer.boss_phase2 = active
 
 
 func _process(delta: float) -> void:
@@ -515,13 +713,18 @@ func _process(delta: float) -> void:
 			enabled_lights += 1
 	_active_light_count = enabled_lights
 
-	# 2. Throttled 30 Hz frustum-culled ambient spore motes (disabled on --bot clients).
-	if not _bot_lightweight and is_instance_valid(_mote_layer):
+	# 2. Throttled 30 Hz frustum-culled ambient spore motes & micro-life embers/droplets (disabled on --bot clients).
+	if not _bot_lightweight and (is_instance_valid(_mote_layer) or is_instance_valid(_micro_life_layer)):
 		_mote_accum += delta
 		if _mote_accum >= 0.0333:
 			var step_dt: float = _mote_accum
 			_mote_accum = 0.0
-			_mote_layer.step_motes(step_dt, cam_pos.x - half_vis_w - 48.0, cam_pos.x + half_vis_w + 48.0)
+			var v_min: float = cam_pos.x - half_vis_w - 48.0
+			var v_max: float = cam_pos.x + half_vis_w + 48.0
+			if is_instance_valid(_mote_layer):
+				_mote_layer.step_motes(step_dt, v_min, v_max)
+			if is_instance_valid(_micro_life_layer):
+				_micro_life_layer.step_micro_life(step_dt, v_min, v_max)
 
 	# 3. Center-anchored single-quad parallax (runs at priority 100 after FollowCamera, zero 1-frame lag).
 	if has_cam and not _parallax_sheets.is_empty():

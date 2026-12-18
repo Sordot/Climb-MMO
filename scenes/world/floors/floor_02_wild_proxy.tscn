@@ -1,7 +1,7 @@
 [gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_02_wild_proxy.gd" id="1_script"]
-[ext_resource type="TileSet" path="res://assets/greybox/greybox_floor02_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/floor_02_tileset.tres" id="2_tileset"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
 [ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
@@ -22,9 +22,10 @@ offset_top = -540.0
 offset_right = 1560.0
 offset_bottom = 220.0
 mouse_filter = 2
-color = Color(0.07, 0.13, 0.10, 1)
+color = Color(0.05, 0.08, 0.11, 1)
 
 [node name="SafeZoneBackdrop" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = -416.0
 offset_top = -384.0
 offset_right = 0.0
@@ -33,6 +34,7 @@ mouse_filter = 2
 color = Color(0.11, 0.20, 0.15, 0.72)
 
 [node name="SafeZoneLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = -380.0
 offset_top = -150.0
 offset_right = -40.0
@@ -43,6 +45,7 @@ text = "FLOOR 2: WILD PROXY HUB
 horizontal_alignment = 1
 
 [node name="PhaseThresholdLine" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = -3.0
 offset_top = -384.0
 offset_right = 3.0
@@ -51,6 +54,7 @@ mouse_filter = 2
 color = Color(0.95, 0.68, 0.22, 0.65)
 
 [node name="PhaseThresholdLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = -95.0
 offset_top = -360.0
 offset_right = 95.0
@@ -61,6 +65,7 @@ HUB <-> WILD WING"
 horizontal_alignment = 1
 
 [node name="CombatWingLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = 100.0
 offset_top = -150.0
 offset_right = 400.0
@@ -70,10 +75,20 @@ text = "FLOOR 2: WILD WING
 (Phased Layer)"
 horizontal_alignment = 1
 
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
 [node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="Props" type="Node2D" parent="."]

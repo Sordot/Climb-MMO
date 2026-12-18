@@ -24,3 +24,4 @@ visual_color = Color(0.96, 0.78, 0.34, 1)
 visual_size = Vector2(22, 8)
 visual_offset = Vector2(21, -24)
 icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_boar_tusk_cleaver.png"

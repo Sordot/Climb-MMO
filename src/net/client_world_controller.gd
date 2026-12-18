@@ -5,6 +5,7 @@ extends Node
 
 signal vendor_range_exited()
 signal bank_range_exited()
+signal boss_slain(boss_name: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
 const REMOTE_PROXY_SCENE: PackedScene = preload("res://scenes/entities/player/remote_player_proxy.tscn")
@@ -42,6 +43,14 @@ var _local_step_timer: float = 0.0
 var _local_ladder_timer: float = 0.0
 var _local_gather_timer: float = 0.0
 var _was_local_gathering: bool = false
+var _was_local_stealthed: bool = false
+var _afterimage_remaining: int = 0
+var _afterimage_timer: float = 0.0
+var _afterimage_tint: Color = Color(0.55, 0.88, 1.0, 0.56)
+var _dungeon_state_initialized: bool = false
+var _boss_was_defeated: bool = false
+var _last_boss_pos: Vector2 = Vector2.ZERO
+var _suppress_dissolve_ticks: int = 0
 
 var _is_ghost: bool = false
 var _corpse_floor_id: String = ""
@@ -106,6 +115,13 @@ func clear_world() -> void:
 	_current_atmosphere = null
 	_was_near_vendor = false
 	_was_near_bank = false
+	_was_local_stealthed = false
+	_afterimage_remaining = 0
+	_afterimage_timer = 0.0
+	_dungeon_state_initialized = false
+	_boss_was_defeated = false
+	_last_boss_pos = Vector2.ZERO
+	_suppress_dissolve_ticks = 2
 	_current_floor_id = ""
 	_last_displacement_epoch = -1
 	_last_local_snap = null
@@ -184,6 +200,8 @@ func set_corpse_state(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vecto
 	_corpse_pos = corpse_pos
 	if _is_ghost:
 		_clear_skill_buffer()
+	if ghost_changed:
+		_suppress_dissolve_ticks = 2
 	if is_instance_valid(_local_player):
 		_local_player.is_ghost = _is_ghost
 		if ghost_changed:
@@ -211,6 +229,7 @@ func _sync_corpse_marker() -> void:
 
 
 func on_phase_changed(new_layer_id: String = "") -> void:
+	_suppress_dissolve_ticks = 2
 	if not new_layer_id.is_empty():
 		_current_layer_id = new_layer_id
 		_update_zone_ambience()
@@ -262,16 +281,17 @@ func set_text_input_focused(focused: bool) -> void:
 
 
 func show_local_speech_bubble(sender_peer_id: int, text: String) -> void:
+	var pretty: String = ChatBox.prettify_item_tokens(text)
 	if sender_peer_id == _local_peer_id:
 		if is_instance_valid(_local_player):
 			var pvis: Node = _local_player.get_node_or_null("Visuals")
 			if pvis is PlayerVisuals:
-				(pvis as PlayerVisuals).show_speech_bubble(text)
+				(pvis as PlayerVisuals).show_speech_bubble(pretty)
 		return
 	if _remote_proxies.has(sender_peer_id):
 		var proxy: RemotePlayerProxy = _remote_proxies[sender_peer_id] as RemotePlayerProxy
 		if is_instance_valid(proxy):
-			proxy.show_speech_bubble(text)
+			proxy.show_speech_bubble(pretty)
 
 
 func find_nearest_interactable_peer(max_dist: float = PEER_INTERACT_RADIUS) -> Dictionary:
@@ -371,8 +391,30 @@ func is_bot_enabled() -> bool:
 func apply_dungeon_state(arena_sealed: bool, boss_defeated: bool) -> void:
 	if not is_instance_valid(_current_floor):
 		return
+	var newly_slain: bool = _dungeon_state_initialized and boss_defeated and not _boss_was_defeated
+	_dungeon_state_initialized = true
+	_boss_was_defeated = boss_defeated
 	_current_floor.set_arena_sealed(arena_sealed)
 	_current_floor.set_boss_defeated(boss_defeated)
+
+	# Guardrail: Fire boss shatter, trauma, and "STONEBACK MATRIARCH SLAIN" strictly on true live boss kill!
+	if newly_slain:
+		var bpos: Vector2 = _last_boss_pos if _last_boss_pos != Vector2.ZERO else get_local_player_position()
+		for uid_val: Variant in _enemy_proxies.keys():
+			var uid: int = int(uid_val)
+			var ep: EnemyProxy = _enemy_proxies[uid] as EnemyProxy
+			if is_instance_valid(ep) and ep.is_boss:
+				bpos = ep.global_position
+				_enemy_proxies.erase(uid)
+				ep.start_defeat_dissolve(true)
+				break
+		if is_instance_valid(_vfx_layer):
+			_vfx_layer.spawn_defeat_burst(bpos, true)
+		if is_instance_valid(_camera):
+			_camera.add_trauma(0.55, Vector2(0.0, -1.0))
+		if _audio_manager != null:
+			_audio_manager.play_sfx("boss_shatter", bpos, get_local_player_position(), true, 0.5, true)
+		boss_slain.emit("Stoneback Matriarch")
 
 
 func has_active_player() -> bool:
@@ -495,6 +537,8 @@ func sample_and_predict(delta: float) -> Array:
 	var prev_state: PlayerController.MoveState = _local_player.current_state
 	var prev_vy: float = _local_player.velocity.y
 	_local_player.step_simulation(frame, delta)
+	if is_instance_valid(_vfx_layer):
+		_vfx_layer.set_local_player_position(_local_player.global_position)
 	_step_local_movement_feedback(prev_state, prev_vy, delta)
 
 	_pending_inputs.append(frame)
@@ -504,7 +548,7 @@ func sample_and_predict(delta: float) -> Array:
 		var dropped: PlayerInputFrame = _pending_inputs.pop_front() as PlayerInputFrame
 		_predicted_positions.erase(dropped.seq)
 
-	_update_world_prompts()
+	_update_world_prompts(delta)
 
 	var batch: Array = []
 	var start_idx: int = maxi(0, _pending_inputs.size() - REDUNDANT_INPUT_SEND_COUNT)
@@ -552,8 +596,20 @@ func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_
 		elif curr_state == PlayerController.MoveState.DODGE_ROLL:
 			if is_instance_valid(_vfx_layer):
 				_vfx_layer.spawn_dust_burst(feet_pos, 6, 75.0, 35.0)
+			if _audio_manager != null:
+				_audio_manager.play_movement_sfx("dodge_whoosh", feet_pos, feet_pos, true, -2.0)
+			_trigger_local_afterimage_burst(4, Color(0.58, 0.88, 1.0, 0.52))
 
-	# Cadenced Walk vs. Auto-Run footsteps (+ subtle Auto-Run dust puffs).
+	# Step staggered silhouette afterimages during Dodge Roll, Arcane Blink, or Bandit Vanish.
+	if _afterimage_remaining > 0:
+		_afterimage_timer -= delta
+		if _afterimage_timer <= 0.0:
+			_afterimage_timer = 0.045
+			_afterimage_remaining -= 1
+			if is_instance_valid(_vfx_layer) and is_instance_valid(_local_visuals):
+				_vfx_layer.spawn_silhouette_afterimage(feet_pos, _local_visuals.get_silhouette_snapshot(), _afterimage_tint, 0.22)
+
+	# Cadenced Walk vs. Auto-Run footsteps (+ subtle Auto-Run dust puffs, moss steps on Floor 2).
 	if curr_state == PlayerController.MoveState.WALK or curr_state == PlayerController.MoveState.RUN:
 		var is_run: bool = (curr_state == PlayerController.MoveState.RUN)
 		var cadence: float = 0.24 if is_run else 0.36
@@ -561,7 +617,8 @@ func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_
 		if _local_step_timer <= 0.0:
 			_local_step_timer = cadence
 			if _audio_manager != null:
-				_audio_manager.play_movement_sfx("footstep_stone", feet_pos, feet_pos, true, -18.0 if is_run else -20.5)
+				var step_sfx: String = "footstep_moss" if _current_floor_id == "floor_02" else "footstep_stone"
+				_audio_manager.play_movement_sfx(step_sfx, feet_pos, feet_pos, true, -18.0 if is_run else -20.5)
 			if is_run and is_instance_valid(_vfx_layer):
 				_vfx_layer.spawn_dust_burst(feet_pos, 2, 34.0, 26.0)
 	else:
@@ -625,15 +682,29 @@ func _on_remote_movement_feedback(kind: String, world_pos: Vector2, intensity: f
 			_vfx_layer.spawn_dust_burst(world_pos + Vector2(0.0, -14.0), 3, 42.0, 38.0, puff_col)
 	elif kind == "step_run" or kind == "step_walk":
 		if _audio_manager != null:
-			_audio_manager.play_movement_sfx("footstep_stone", world_pos, listener_pos, false, -18.5 if kind == "step_run" else -20.5)
+			var r_step_sfx: String = "footstep_moss" if _current_floor_id == "floor_02" else "footstep_stone"
+			_audio_manager.play_movement_sfx(r_step_sfx, world_pos, listener_pos, false, -18.5 if kind == "step_run" else -20.5)
 		if kind == "step_run" and is_instance_valid(_vfx_layer):
 			_vfx_layer.spawn_dust_burst(world_pos, 2, 26.0, 20.0)
+
+
+func _trigger_local_afterimage_burst(count: int, tint: Color) -> void:
+	if _bot_enabled or _is_ghost or not is_instance_valid(_local_player) or not is_instance_valid(_local_visuals):
+		return
+	if is_instance_valid(_vfx_layer):
+		_vfx_layer.spawn_silhouette_afterimage(_local_player.global_position, _local_visuals.get_silhouette_snapshot(), tint, 0.24)
+	_afterimage_tint = tint
+	_afterimage_remaining = maxi(0, count - 1)
+	_afterimage_timer = 0.045
 
 
 func _is_pointer_over_interactive_ui() -> bool:
 	var hovered: Control = get_viewport().gui_get_hovered_control()
 	if hovered == null:
 		return false
+	# Guardrail: Keep unfocused non-link areas of ChatBox LogText transparent to LMB/RMB world combat.
+	if hovered.name == "LogText":
+		return ChatBox.is_hovering_item_link() or ChatBox.is_input_active()
 	if hovered is BaseButton or hovered is LineEdit:
 		return true
 	var curr: Node = hovered
@@ -763,6 +834,8 @@ func play_combat_events(events: Array) -> void:
 			var sfx_id: String = str(ev[7]) if ev.size() >= 8 else ""
 			if actor_peer > 0 and (kind == "aoe_ring" or kind == "tether"):
 				_trigger_player_attack_anim(actor_peer)
+			if kind == "blink_flash" and actor_peer == _local_peer_id:
+				_trigger_local_afterimage_burst(3, Color(0.45, 0.88, 1.0, 0.60))
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
@@ -826,17 +899,25 @@ func _trigger_player_block_flash(peer_id: int, is_heavy: bool) -> void:
 			rproxy.trigger_block_flash(is_heavy)
 
 
-func _on_enemy_windup_started(world_pos: Vector2, is_boss_mob: bool) -> void:
+func _on_enemy_windup_started(world_pos: Vector2, is_boss_mob: bool, telegraph_kind: int) -> void:
+	var listener_pos: Vector2 = get_local_player_position()
+	if is_boss_mob and (telegraph_kind == 3 or telegraph_kind == 4):
+		if _audio_manager != null:
+			_audio_manager.play_sfx("boss_roar", world_pos, listener_pos, true, 1.0, true)
+		if is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 780.0:
+			_camera.add_trauma(0.36 if telegraph_kind == 4 else 0.24, Vector2(0.0, -0.6))
+		return
 	if _audio_manager == null:
 		return
-	var listener_pos: Vector2 = get_local_player_position()
-	var sfx: String = "enemy_telegraph"
-	_audio_manager.play_sfx(sfx, world_pos, listener_pos, is_boss_mob, 1.0 if is_boss_mob else -1.5, is_boss_mob)
+	_audio_manager.play_sfx("enemy_telegraph", world_pos, listener_pos, is_boss_mob, 1.0 if is_boss_mob else -1.5, is_boss_mob)
 
 
 func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 	_local_player.in_combat = snap.in_combat
 	_local_player.is_ghost = snap.is_ghost
+	if snap.is_stealthed and not _was_local_stealthed and not snap.is_ghost:
+		_trigger_local_afterimage_burst(3, Color(0.66, 0.44, 1.0, 0.58))
+	_was_local_stealthed = snap.is_stealthed
 	if snap.is_ghost:
 		_clear_skill_buffer()
 	var pvis: PlayerVisuals = _local_visuals
@@ -922,6 +1003,8 @@ func _update_remote_peer(snap: PlayerSnapshot) -> void:
 func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 	var seen_mobs: Dictionary = {}
 	var active_boss: EnemySnapshot = null
+	if _suppress_dissolve_ticks > 0:
+		_suppress_dissolve_ticks -= 1
 	for pkt_val: Variant in enemy_packets:
 		var snap: EnemySnapshot = EnemySnapshot.from_packet(pkt_val as Array)
 		if snap.mob_uid <= 0:
@@ -929,6 +1012,7 @@ func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 		seen_mobs[snap.mob_uid] = true
 		if snap.is_boss and snap.hp > 0.0 and active_boss == null:
 			active_boss = snap
+			_last_boss_pos = snap.position
 		if _enemy_proxies.has(snap.mob_uid):
 			var existing: EnemyProxy = _enemy_proxies[snap.mob_uid] as EnemyProxy
 			if is_instance_valid(existing):
@@ -946,10 +1030,25 @@ func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 		var uid: int = int(uid_val)
 		if not seen_mobs.has(uid):
 			dead_mobs.append(uid)
+	var listener_pos: Vector2 = get_local_player_position()
 	for uid: int in dead_mobs:
 		var proxy: EnemyProxy = _enemy_proxies[uid] as EnemyProxy
 		_enemy_proxies.erase(uid)
-		if is_instance_valid(proxy):
+		if not is_instance_valid(proxy):
+			continue
+		# Guardrail: Trigger defeat dissolve strictly on true in-zone combat kills (never phase swap/zone exit/corpse release).
+		if _suppress_dissolve_ticks <= 0 and proxy.was_damaged_in_combat():
+			if proxy.is_boss:
+				proxy.start_defeat_dissolve(true)
+			else:
+				var dpos: Vector2 = proxy.global_position
+				var dcol: Color = proxy.get_dissolve_accent_color()
+				proxy.start_defeat_dissolve(false)
+				if is_instance_valid(_vfx_layer):
+					_vfx_layer.spawn_defeat_burst(dpos, false, dcol)
+				if _audio_manager != null:
+					_audio_manager.play_sfx("enemy_dissolve", dpos, listener_pos, false, -1.0)
+		else:
 			proxy.queue_free()
 	return active_boss
 
@@ -1014,7 +1113,7 @@ func _sync_traps(trap_packets: Array) -> void:
 			proxy.queue_free()
 
 
-func _update_world_prompts() -> void:
+func _update_world_prompts(delta: float = 0.016) -> void:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
 		return
 
@@ -1034,8 +1133,10 @@ func _update_world_prompts() -> void:
 	for vendor: VendorNpc in _current_floor.get_vendors():
 		var in_prompt_range: bool = not _is_ghost and vendor.is_position_in_range(feet_pos)
 		vendor.set_prompt_visible(in_prompt_range)
-		if not _is_ghost and feet_pos.distance_to(vendor.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
+		var v_dist: float = feet_pos.distance_to(vendor.global_position)
+		if not _is_ghost and v_dist <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_vendor = true
+		vendor.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and v_dist <= 220.0, _ui_panel_blocks_skills)
 
 	if _was_near_vendor and not near_any_vendor:
 		vendor_range_exited.emit()
@@ -1045,8 +1146,10 @@ func _update_world_prompts() -> void:
 	for bank: BankNpc in _current_floor.get_banks():
 		var in_bank_prompt: bool = not _is_ghost and bank.is_position_in_range(feet_pos)
 		bank.set_prompt_visible(in_bank_prompt)
-		if not _is_ghost and feet_pos.distance_to(bank.global_position) <= BANK_AUTO_CLOSE_RADIUS:
+		var b_dist: float = feet_pos.distance_to(bank.global_position)
+		if not _is_ghost and b_dist <= BANK_AUTO_CLOSE_RADIUS:
 			near_any_bank = true
+		bank.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and b_dist <= 220.0, _ui_panel_blocks_skills)
 
 	if _was_near_bank and not near_any_bank:
 		bank_range_exited.emit()

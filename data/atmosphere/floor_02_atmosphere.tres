@@ -23,3 +23,7 @@ mote_color = Color(0.58, 0.92, 0.76, 0.38)
 cavern_seed = 202
 ambience_hub_id = "sanctuary"
 ambience_wild_id = "depths"
+brazier_base_sheet_path = "res://assets/sprites/props/sanctuary_brazier_base.png"
+brazier_flame_sheet_path = "res://assets/sprites/props/sanctuary_brazier_flame.png"
+parallax_far_texture_path = "res://assets/sprites/world/floor_02_parallax_far.png"
+parallax_mid_texture_path = "res://assets/sprites/world/floor_02_parallax_mid.png"

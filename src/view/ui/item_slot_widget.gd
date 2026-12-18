@@ -1,9 +1,10 @@
 class_name ItemSlotWidget
 extends Panel
-## Reusable pooled 48x48 WoW-style icon slot (Slice 0.8b).
+## Reusable pooled 48x48 WoW-style icon slot (Slice 0.8b / 0.8e).
 ## Renders exact 1x 32x32 pixel-art icons (TEXTURE_FILTER_NEAREST) over dark recessed inset slots,
-## with rarity borders, stack counts, durability warnings, empty-slot watermarks, dirty-checked
-## in-place updates, zero-flicker tooltips, and live tooltip sync under stationary cursors.
+## with rarity borders, stack or have/need counts, durability warnings, trade-staged highlights,
+## empty-slot watermarks, dirty-checked in-place updates, zero-flicker tooltips, and live
+## stationary-cursor tooltip sync (with CanvasLayer visibility safety).
 
 signal right_clicked(slot: ItemSlotWidget)
 signal left_clicked(slot: ItemSlotWidget)
@@ -25,6 +26,8 @@ static var _sb_rarity: Dictionary = {}
 static var _sb_rarity_hover: Dictionary = {}
 static var _sb_broken: StyleBoxFlat = null
 static var _sb_broken_hover: StyleBoxFlat = null
+static var _sb_staged: StyleBoxFlat = null
+static var _sb_staged_hover: StyleBoxFlat = null
 static var _watermark_cache: Dictionary = {}
 
 var slot_index: int = -1
@@ -34,6 +37,9 @@ var _cfg: ItemConfig = null
 var _inst: ItemInstance = null
 var _action_hint: String = ""
 var _dimmed: bool = false
+var _count_override: String = ""
+var _count_color: Color = Color.WHITE
+var _staged_highlight: bool = false
 var _is_hovered: bool = false
 var _last_sig: String = ""
 var _last_applied_sb: StyleBoxFlat = null
@@ -43,6 +49,7 @@ var _icon_rect: TextureRect = null
 var _broken_tint: ColorRect = null
 var _dur_pip: ColorRect = null
 var _bop_pip: ColorRect = null
+var _staged_tag: Label = null
 var _stack_label: Label = null
 
 
@@ -54,6 +61,8 @@ static func _ensure_styles() -> void:
 	_sb_empty_hover = UiThemeFactory.make_box(Color(0.075, 0.092, 0.135, 0.96), Color(0.42, 0.52, 0.70, 0.95), 1, 4, 0, 0)
 	_sb_broken = UiThemeFactory.make_box(Color(0.18, 0.05, 0.06, 0.96), UiThemeFactory.COL_DANGER, 2, 4, 0, 0)
 	_sb_broken_hover = UiThemeFactory.make_box(Color(0.24, 0.07, 0.08, 0.98), Color(1.0, 0.58, 0.58, 1.0), 2, 4, 0, 0)
+	_sb_staged = UiThemeFactory.make_box(Color(0.14, 0.12, 0.05, 0.98), UiThemeFactory.COL_GOLD, 2, 4, 0, 0)
+	_sb_staged_hover = UiThemeFactory.make_box(Color(0.20, 0.17, 0.08, 0.98), Color(1.0, 0.94, 0.56, 1.0), 2, 4, 0, 0)
 
 	for r_val: int in [
 		ItemConfig.Rarity.COMMON,
@@ -100,6 +109,8 @@ func _init(p_equip_slot_key: String = "", p_slot_index: int = -1) -> void:
 	custom_minimum_size = SLOT_SIZE
 	size = SLOT_SIZE
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	# Guardrail: Never steal GUI focus from ChatInput when Shift+Left-Clicking to link items.
+	focus_mode = Control.FOCUS_NONE
 
 
 func _ready() -> void:
@@ -112,7 +123,7 @@ func _ready() -> void:
 	mouse_exited.connect(_on_mouse_exited)
 	if _cfg != null or _inst != null:
 		_last_sig = ""
-		set_slot_data(_cfg, _inst, _action_hint, _dimmed)
+		set_slot_data(_cfg, _inst, _action_hint, _dimmed, _count_override, _count_color, _staged_highlight)
 	else:
 		_apply_style()
 
@@ -172,7 +183,20 @@ func _build_children() -> void:
 	_bop_pip.visible = false
 	add_child(_bop_pip)
 
-	# Bottom-right bold outlined stack count (xN when quantity > 1).
+	# Top-left compact gold badge when bag item is staged inside an active Trade offer.
+	_staged_tag = Label.new()
+	_staged_tag.name = "StagedTag"
+	_staged_tag.text = "IN"
+	_staged_tag.position = Vector2(3.0, 1.0)
+	_staged_tag.size = Vector2(22.0, 14.0)
+	_staged_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.apply_bold_font(_staged_tag, 9)
+	UiThemeFactory.apply_hud_outline(_staged_tag, 2)
+	_staged_tag.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
+	_staged_tag.visible = false
+	add_child(_staged_tag)
+
+	# Bottom-right bold outlined stack count (or custom have/need count in Crafting).
 	_stack_label = Label.new()
 	_stack_label.name = "StackLabel"
 	_stack_label.position = Vector2(2.0, 30.0)
@@ -200,15 +224,30 @@ func has_item() -> bool:
 
 
 func clear_slot() -> void:
-	set_slot_data(null, null, "", false)
+	set_slot_data(null, null, "", false, "", Color.WHITE, false)
 
 
-func set_slot_data(cfg: ItemConfig, inst: ItemInstance, action_hint: String = "", dimmed: bool = false) -> void:
+func set_slot_data(
+	cfg: ItemConfig,
+	inst: ItemInstance,
+	action_hint: String = "",
+	dimmed: bool = false,
+	count_override: String = "",
+	count_color: Color = Color.WHITE,
+	staged_highlight: bool = false
+) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var sig: String
-	if cfg != null and inst != null:
-		sig = "%s|%d|%d|%d|%s|%d" % [cfg.item_id, inst.instance_uid, inst.quantity, inst.durability, action_hint, 1 if dimmed else 0]
+	if cfg != null:
+		var uid_v: int = inst.instance_uid if inst != null else -1
+		var qty_v: int = inst.quantity if inst != null else 0
+		var dur_v: int = inst.durability if inst != null else -1
+		sig = "%s|%d|%d|%d|%s|%d|%s|%x|%d" % [
+			cfg.item_id, uid_v, qty_v, dur_v, action_hint,
+			1 if dimmed else 0, count_override, count_color.to_rgba32(),
+			1 if staged_highlight else 0
+		]
 	else:
 		sig = "EMPTY|%s|%d" % [equip_slot_key, 1 if dimmed else 0]
 	if sig == _last_sig:
@@ -219,34 +258,43 @@ func set_slot_data(cfg: ItemConfig, inst: ItemInstance, action_hint: String = ""
 	_inst = inst
 	_action_hint = action_hint
 	_dimmed = dimmed
+	_count_override = count_override
+	_count_color = count_color
+	_staged_highlight = staged_highlight
 
 	if _icon_rect == null:
 		return
 
-	if _cfg != null and _inst != null:
+	if _cfg != null:
 		_icon_rect.texture = _cfg.icon
 		_icon_rect.visible = _cfg.icon != null
-		_icon_rect.modulate = Color(0.55, 0.58, 0.65, 0.65) if _dimmed else Color.WHITE
+		_icon_rect.modulate = Color(0.50, 0.52, 0.60, 0.62) if _dimmed else Color.WHITE
 		if _watermark_rect != null:
 			_watermark_rect.visible = false
 
 		var is_bop: bool = _cfg.is_bop or _cfg.bind_type == ItemConfig.BindType.BOP
 		_bop_pip.visible = is_bop
+		_staged_tag.visible = _staged_highlight
 
-		var is_broken: bool = _cfg.max_durability > 0 and _inst.durability <= 0
-		var is_low_dur: bool = _cfg.max_durability > 0 and not is_broken and (float(_inst.durability) / float(_cfg.max_durability)) <= 0.30
+		var is_broken: bool = _inst != null and _cfg.max_durability > 0 and _inst.durability <= 0
+		var is_low_dur: bool = _inst != null and _cfg.max_durability > 0 and not is_broken and (float(_inst.durability) / float(_cfg.max_durability)) <= 0.30
 		_broken_tint.visible = is_broken
-		if is_broken:
+		if is_broken and not _staged_highlight:
 			_dur_pip.visible = true
 			_dur_pip.color = UiThemeFactory.COL_DANGER
-		elif is_low_dur:
+		elif is_low_dur and not _staged_highlight:
 			_dur_pip.visible = true
 			_dur_pip.color = UiThemeFactory.COL_AMBER
 		else:
 			_dur_pip.visible = false
 
-		if _inst.quantity > 1:
+		if not _count_override.is_empty():
+			_stack_label.text = _count_override
+			_stack_label.add_theme_color_override(&"font_color", _count_color)
+			_stack_label.visible = true
+		elif _inst != null and _inst.quantity > 1:
 			_stack_label.text = "%d" % _inst.quantity
+			_stack_label.add_theme_color_override(&"font_color", Color.WHITE)
 			_stack_label.visible = true
 		else:
 			_stack_label.visible = false
@@ -256,6 +304,7 @@ func set_slot_data(cfg: ItemConfig, inst: ItemInstance, action_hint: String = ""
 		_broken_tint.visible = false
 		_dur_pip.visible = false
 		_bop_pip.visible = false
+		_staged_tag.visible = false
 		_stack_label.visible = false
 		if _watermark_rect != null:
 			_watermark_rect.visible = (_watermark_rect.texture != null)
@@ -268,7 +317,7 @@ func set_slot_data(cfg: ItemConfig, inst: ItemInstance, action_hint: String = ""
 		if not _is_actually_visible():
 			_is_hovered = false
 			_apply_style()
-		elif _cfg != null and _inst != null:
+		elif _cfg != null:
 			TooltipOverlay.show_item(_cfg, _inst, _action_hint)
 		else:
 			TooltipOverlay.hide_now()
@@ -288,9 +337,11 @@ func _is_actually_visible() -> bool:
 func _apply_style() -> void:
 	_ensure_styles()
 	var target: StyleBoxFlat = _sb_empty_hover if _is_hovered else _sb_empty
-	if _cfg != null and _inst != null:
-		var is_broken: bool = _cfg.max_durability > 0 and _inst.durability <= 0
-		if is_broken:
+	if _cfg != null:
+		var is_broken: bool = _inst != null and _cfg.max_durability > 0 and _inst.durability <= 0
+		if _staged_highlight:
+			target = _sb_staged_hover if _is_hovered else _sb_staged
+		elif is_broken:
 			target = _sb_broken_hover if _is_hovered else _sb_broken
 		else:
 			var r_key: int = int(_cfg.rarity)
@@ -306,7 +357,7 @@ func _apply_style() -> void:
 func _on_mouse_entered() -> void:
 	_is_hovered = true
 	_apply_style()
-	if _cfg != null and _inst != null:
+	if _cfg != null:
 		TooltipOverlay.show_item(_cfg, _inst, _action_hint)
 
 
@@ -324,9 +375,15 @@ func _gui_input(event: InputEvent) -> void:
 		# Guardrail: Always consume clicks on slots so inputs never leak into world combat.
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			accept_event()
-			if has_item():
+			if _cfg != null:
 				right_clicked.emit(self)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
-			if has_item():
+			if mb.shift_pressed:
+				# Guardrail: Strict Open-Chat Gate — ONLY link when ChatInput is actively open/focused.
+				# When chat is closed, Shift+Left-Click is a complete no-op for linking and never opens chat.
+				if _cfg != null and ChatBox.is_input_active():
+					ChatBox.insert_item_link(_cfg)
+				return
+			if _cfg != null:
 				left_clicked.emit(self)

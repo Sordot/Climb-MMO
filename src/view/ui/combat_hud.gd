@@ -1,9 +1,8 @@
 class_name CombatHud
 extends CanvasLayer
-## Client-only compact combat HUD (Slice 0.6e icon-based ability bar).
-## Displays HP bar + Spirit Barrier shield overlay, Mana bar (hidden for non-Mana classes),
-## XP bar, unified Cast / Gather channel bar, sleek 48x48 pixel-art icon slots + dedicated [Q]
-## Potion slot, contextual empowerment border glows, and panel shortcuts (M/C/T/I).
+## Client-only unified obsidian-and-gold Combat HUD & Boss Health Frame (Slice 0.10 M3).
+## Preserves 100% of dirty-checking caches and eliminates status-row queue_free() churn
+## via pre-pooled StatusChip widgets for both the player unit frame and Sunken Den boss bar.
 
 signal toggle_inventory_requested()
 signal toggle_map_requested()
@@ -11,18 +10,125 @@ signal toggle_crafting_requested()
 signal toggle_talents_requested()
 
 const SLOT_SIZE_PX: float = 48.0
+const STATUS_CHIP_POOL_SIZE: int = 6
+
+
+## Subtle 10% tick notches over the XP bar (zero extra nodes or idle redraws).
+class XpNotchOverlay extends Control:
+	func _draw() -> void:
+		if DisplayServer.get_name() == "headless" or size.x < 20.0:
+			return
+		var col: Color = Color(0.03, 0.04, 0.07, 0.42)
+		for i: int in range(1, 10):
+			var x: float = floorf(size.x * (float(i) / 10.0))
+			draw_line(Vector2(x, 1.0), Vector2(x, size.y - 1.0), col, 1.0)
+
+
+## Pre-pooled compact obsidian buff/debuff chip (zero queue_free()/Label.new() churn).
+class StatusChip extends PanelContainer:
+	var cfg: StatusEffectConfig = null
+	var rem_sec: float = 0.0
+	var stacks: int = 1
+	var hovered: bool = false
+	var code_lbl: Label = null
+	var time_lbl: Label = null
+	var sweep_bar: ColorRect = null
+	var _last_accent_rgba: int = 0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = Vector2(54.0, 20.0)
+		visible = false
+
+	func build_ui() -> void:
+		var vbox: VBoxContainer = VBoxContainer.new()
+		vbox.add_theme_constant_override(&"separation", 1)
+		vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(vbox)
+
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 4)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(row)
+
+		code_lbl = Label.new()
+		code_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiThemeFactory.apply_bold_font(code_lbl, 9)
+		UiThemeFactory.apply_hud_outline(code_lbl, 1)
+		row.add_child(code_lbl)
+
+		time_lbl = Label.new()
+		time_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		time_lbl.add_theme_font_size_override(&"font_size", 9)
+		time_lbl.add_theme_color_override(&"font_color", Color(0.86, 0.90, 0.96, 0.95))
+		row.add_child(time_lbl)
+
+		var track: ColorRect = ColorRect.new()
+		track.custom_minimum_size = Vector2(0.0, 2.0)
+		track.color = Color(0.08, 0.10, 0.14, 0.9)
+		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vbox.add_child(track)
+
+		sweep_bar = ColorRect.new()
+		sweep_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+		sweep_bar.size = Vector2(46.0, 2.0)
+		sweep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(sweep_bar)
+
+		mouse_entered.connect(func() -> void:
+			hovered = true
+			if cfg != null:
+				TooltipOverlay.show_status(cfg, rem_sec, stacks)
+		)
+		mouse_exited.connect(func() -> void:
+			hovered = false
+			TooltipOverlay.hide_now()
+		)
+
+	func update_data(p_cfg: StatusEffectConfig, code: String, col: Color, p_rem: float, dur: float, p_stacks: int) -> void:
+		cfg = p_cfg
+		rem_sec = maxf(0.0, p_rem)
+		stacks = p_stacks
+		var rgba: int = col.to_rgba32()
+		if rgba != _last_accent_rgba:
+			_last_accent_rgba = rgba
+			var sb: StyleBoxFlat = UiThemeFactory.make_box(
+				Color(0.055, 0.065, 0.095, 0.95),
+				Color(col.r, col.g, col.b, 0.90),
+				1, 3, 5, 2
+			)
+			sb.border_width_left = 3
+			add_theme_stylebox_override(&"panel", sb)
+			code_lbl.add_theme_color_override(&"font_color", col.lightened(0.18))
+			sweep_bar.color = col
+		code_lbl.text = "%sx%d" % [code, stacks] if stacks > 1 else code
+		time_lbl.text = "%.1fs" % rem_sec
+		var frac: float = clampf(rem_sec / maxf(0.1, dur), 0.0, 1.0)
+		sweep_bar.anchor_right = frac
+		visible = true
+		if hovered and cfg != null:
+			TooltipOverlay.show_status(cfg, rem_sec, stacks)
+
+	func clear_chip() -> void:
+		if hovered:
+			hovered = false
+			TooltipOverlay.hide_now()
+		cfg = null
+		visible = false
+
 
 var _class_config: ClassConfig = null
 var _local_peer_id: int = 0
 var _talent_ranks: Dictionary = {}
 var _equip_bonus_damage: float = 0.0
-var _hovering_status_tooltip: bool = false
 var _hovered_slot_idx: int = -1
 var _hovered_potion_slot: bool = false
 var _last_player_status_sig: String = ""
 var _last_boss_status_sig: String = ""
 
-# Dirty-check caches to eliminate 30 Hz theme/text/allocation churn in apply_snapshot().
+# Dirty-check caches (zero 30 Hz theme/text/allocation churn in apply_snapshot).
 var _resolved_cache_dirty: bool = true
 var _cached_slot_cooldowns: PackedFloat32Array = PackedFloat32Array()
 var _cached_class_id: String = ""
@@ -38,7 +144,7 @@ var _last_xp: int = -1
 var _last_xp_next: int = -1
 var _last_xp_level: int = -1
 var _last_gold: int = -1
-var _last_cast_label: String = ""
+var _last_cast_text: String = ""
 var _last_slot_cd_text: Array[String] = []
 var _last_slot_oom: Array[int] = []
 var _last_slot_dim: Array[int] = []
@@ -48,35 +154,47 @@ var _last_potion_count: int = -1
 var _last_potion_dim: int = -1
 var _last_potion_sb: StyleBoxFlat = null
 var _last_boss_title: String = ""
+var _last_boss_phase: int = -1
 var _last_boss_hp_text: String = ""
 var _last_boss_aggro_text: String = ""
 var _last_boss_alert_text: String = ""
 
-# Cached slot border styles
+# Cached slot & frame styles
 var _sb_normal: StyleBoxFlat = null
 var _sb_hover: StyleBoxFlat = null
 var _sb_glow_gold: StyleBoxFlat = null
 var _sb_glow_violet: StyleBoxFlat = null
 var _sb_glow_cyan: StyleBoxFlat = null
 var _sb_glow_ember: StyleBoxFlat = null
+var _sb_pip_active: StyleBoxFlat = null
+var _sb_pip_p2: StyleBoxFlat = null
+var _sb_pip_inactive: StyleBoxFlat = null
 
 @onready var _boss_container: Control = $TopCenterBoss
-@onready var _boss_title_label: Label = $TopCenterBoss/BossPanel/VBox/BossTitleLabel
+@onready var _boss_panel: PanelContainer = $TopCenterBoss/BossPanel
+@onready var _boss_skull_icon: TextureRect = $TopCenterBoss/BossPanel/VBox/BossHeaderRow/BossSkullIcon
+@onready var _boss_title_label: Label = $TopCenterBoss/BossPanel/VBox/BossHeaderRow/BossTitleLabel
+@onready var _phase_pip_1: PanelContainer = $TopCenterBoss/BossPanel/VBox/BossHeaderRow/PhasePip1
+@onready var _phase_pip_2: PanelContainer = $TopCenterBoss/BossPanel/VBox/BossHeaderRow/PhasePip2
 @onready var _boss_hp_bar: ProgressBar = $TopCenterBoss/BossPanel/VBox/BossHpBar
 @onready var _boss_hp_label: Label = $TopCenterBoss/BossPanel/VBox/BossHpBar/BossHpLabel
-@onready var _boss_alert_label: Label = $TopCenterBoss/BossPanel/VBox/BossAlertLabel
+@onready var _boss_alert_panel: PanelContainer = $TopCenterBoss/BossPanel/VBox/BossAlertPanel
+@onready var _boss_alert_label: Label = $TopCenterBoss/BossPanel/VBox/BossAlertPanel/BossAlertLabel
 @onready var _boss_aggro_label: Label = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossAggroLabel
 @onready var _boss_status_row: HBoxContainer = $TopCenterBoss/BossPanel/VBox/BossMetaRow/BossStatusRow
 
+@onready var _main_panel: PanelContainer = $BottomCenter/Panel
 @onready var _player_status_row: HBoxContainer = $BottomCenter/Panel/VBox/PlayerStatusRow
-@onready var _header_label: Label = $BottomCenter/Panel/VBox/HeaderLabel
-@onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/HpBar
-@onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/HpBar/ShieldOverlay
-@onready var _hp_label: Label = $BottomCenter/Panel/VBox/HpBar/HpLabel
-@onready var _mana_bar: ProgressBar = $BottomCenter/Panel/VBox/ManaBar
-@onready var _mana_label: Label = $BottomCenter/Panel/VBox/ManaBar/ManaLabel
-@onready var _xp_bar: ProgressBar = $BottomCenter/Panel/VBox/XpBar
-@onready var _xp_label: Label = $BottomCenter/Panel/VBox/XpBar/XpLabel
+@onready var _crest_frame: PanelContainer = $BottomCenter/Panel/VBox/UnitRow/CrestFrame
+@onready var _class_crest_rect: TextureRect = $BottomCenter/Panel/VBox/UnitRow/CrestFrame/ClassCrestRect
+@onready var _header_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HeaderLabel
+@onready var _hp_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar
+@onready var _shield_overlay: ColorRect = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar/ShieldOverlay
+@onready var _hp_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/HpBar/HpLabel
+@onready var _mana_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/ManaBar
+@onready var _mana_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/ManaBar/ManaLabel
+@onready var _xp_bar: ProgressBar = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/XpBar
+@onready var _xp_label: Label = $BottomCenter/Panel/VBox/UnitRow/BarsVBox/XpBar/XpLabel
 @onready var _cast_bar: ProgressBar = $BottomCenter/Panel/VBox/CastBar
 @onready var _cast_label: Label = $BottomCenter/Panel/VBox/CastBar/CastLabel
 @onready var _hotbar_box: HBoxContainer = $BottomCenter/Panel/VBox/Hotbar
@@ -86,6 +204,7 @@ var _sb_glow_ember: StyleBoxFlat = null
 @onready var _potion_key_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/KeyLabel
 @onready var _potion_count_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/CountLabel
 @onready var _potion_cd_lbl: Label = $BottomCenter/Panel/VBox/Hotbar/PotionSlot/CooldownLabel
+@onready var _gold_icon: TextureRect = $BottomCenter/Panel/VBox/UtilityRow/GoldIcon
 @onready var _gold_label: Label = $BottomCenter/Panel/VBox/UtilityRow/GoldLabel
 @onready var _map_button: Button = $BottomCenter/Panel/VBox/UtilityRow/MapButton
 @onready var _craft_button: Button = $BottomCenter/Panel/VBox/UtilityRow/CraftButton
@@ -98,6 +217,8 @@ var _slot_keys: Array[Label] = []
 var _slot_costs: Array[Label] = []
 var _slot_cd_fills: Array[ColorRect] = []
 var _slot_cd_labels: Array[Label] = []
+var _player_status_pool: Array[StatusChip] = []
+var _boss_status_pool: Array[StatusChip] = []
 
 
 func _ready() -> void:
@@ -108,20 +229,40 @@ func _ready() -> void:
 	visible = false
 	UiThemeFactory.apply_theme(self)
 	_build_slot_styles()
-	_style_progress_bar(_hp_bar, Color(0.84, 0.22, 0.26, 1.0))
-	_style_progress_bar(_mana_bar, Color(0.24, 0.54, 0.96, 1.0))
-	_style_progress_bar(_xp_bar, Color(0.58, 0.38, 0.92, 1.0))
-	_style_progress_bar(_cast_bar, Color(0.94, 0.66, 0.20, 1.0))
-	_style_progress_bar(_boss_hp_bar, Color(0.80, 0.20, 0.50, 1.0))
+	_style_unit_and_boss_frames()
+	_style_progress_bar(_hp_bar, Color(0.80, 0.20, 0.24, 1.0), Color(0.98, 0.42, 0.44, 0.35))
+	_style_progress_bar(_mana_bar, Color(0.20, 0.50, 0.94, 1.0), Color(0.55, 0.80, 1.0, 0.35))
+	_style_progress_bar(_xp_bar, Color(0.54, 0.34, 0.90, 1.0), Color(0.78, 0.62, 1.0, 0.30))
+	_style_progress_bar(_cast_bar, Color(0.92, 0.62, 0.18, 1.0), Color(1.0, 0.88, 0.46, 0.40))
+	_style_progress_bar(_boss_hp_bar, Color(0.78, 0.16, 0.44, 1.0), Color(1.0, 0.42, 0.72, 0.38))
+
+	# Segmented 10% XP bar notches (zero idle redraws).
+	if _xp_bar != null:
+		var notches: XpNotchOverlay = XpNotchOverlay.new()
+		notches.name = "XpNotchOverlay"
+		notches.set_anchors_preset(Control.PRESET_FULL_RECT)
+		notches.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_xp_bar.add_child(notches)
+		_xp_bar.move_child(notches, 0)
+
 	_boss_container.visible = false
-	_boss_alert_label.visible = false
+	_boss_alert_panel.visible = false
 	_cast_bar.visible = false
 	_shield_overlay.visible = false
 
+	UiThemeFactory.apply_bold_font(_header_label, 12)
+	UiThemeFactory.apply_bold_font(_boss_title_label, 14)
+	UiThemeFactory.apply_bold_font(_boss_alert_label, 11)
+	UiThemeFactory.apply_bold_font(_boss_hp_label, 11)
 	for lbl: Control in [_header_label, _hp_label, _mana_label, _xp_label, _cast_label, _boss_title_label, _boss_hp_label, _boss_alert_label, _boss_aggro_label, _gold_label]:
 		UiThemeFactory.apply_hud_outline(lbl, 2)
 	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
 		btn.focus_mode = Control.FOCUS_NONE
+
+	if _gold_icon != null:
+		_gold_icon.texture = UiThemeFactory.get_gold_coin_texture()
+	if _boss_skull_icon != null:
+		_boss_skull_icon.texture = FloorMapCanvas.get_map_icon("boss")
 
 	_map_button.pressed.connect(func() -> void: _map_button.release_focus(); toggle_map_requested.emit())
 	_craft_button.pressed.connect(func() -> void: _craft_button.release_focus(); toggle_crafting_requested.emit())
@@ -130,22 +271,81 @@ func _ready() -> void:
 
 	_cache_hotbar_nodes()
 	_setup_potion_slot()
+	_init_status_pools()
+
+
+func _style_unit_and_boss_frames() -> void:
+	if _main_panel != null:
+		var main_sb: StyleBoxFlat = UiThemeFactory.make_box(
+			Color(0.048, 0.058, 0.088, 0.96),
+			Color(0.46, 0.42, 0.30, 0.94),
+			2, 6, 10, 8
+		)
+		_main_panel.add_theme_stylebox_override(&"panel", main_sb)
+	if _crest_frame != null:
+		var crest_sb: StyleBoxFlat = UiThemeFactory.make_box(
+			Color(0.032, 0.040, 0.062, 0.98),
+			Color(0.66, 0.56, 0.30, 0.92),
+			1, 5, 4, 4
+		)
+		_crest_frame.add_theme_stylebox_override(&"panel", crest_sb)
+	if _boss_panel != null:
+		var boss_sb: StyleBoxFlat = UiThemeFactory.make_box(
+			Color(0.065, 0.042, 0.078, 0.96),
+			Color(0.78, 0.24, 0.46, 0.96),
+			2, 6, 12, 8
+		)
+		boss_sb.border_width_top = 3
+		_boss_panel.add_theme_stylebox_override(&"panel", boss_sb)
+	if _boss_alert_panel != null:
+		_boss_alert_panel.add_theme_stylebox_override(
+			&"panel",
+			UiThemeFactory.make_box(Color(0.20, 0.06, 0.14, 0.92), Color(0.96, 0.42, 0.84, 0.90), 1, 4, 8, 2)
+		)
+	_sb_pip_active = UiThemeFactory.make_box(Color(0.26, 0.14, 0.18, 0.96), Color(1.0, 0.78, 0.32, 0.96), 1, 3, 5, 1)
+	_sb_pip_p2 = UiThemeFactory.make_box(Color(0.32, 0.08, 0.26, 0.98), Color(1.0, 0.34, 0.82, 0.98), 1, 3, 5, 1)
+	_sb_pip_inactive = UiThemeFactory.make_box(Color(0.07, 0.07, 0.10, 0.85), Color(0.26, 0.24, 0.32, 0.72), 1, 3, 5, 1)
+	for pip: PanelContainer in [_phase_pip_1, _phase_pip_2]:
+		if pip != null:
+			pip.add_theme_stylebox_override(&"panel", _sb_pip_inactive)
+			var plbl: Label = pip.get_node_or_null("Lbl") as Label
+			if plbl != null:
+				UiThemeFactory.apply_bold_font(plbl, 9)
+
+
+func _init_status_pools() -> void:
+	for i: int in range(STATUS_CHIP_POOL_SIZE):
+		var pchip: StatusChip = StatusChip.new()
+		pchip.name = "PlayerStatusChip_%d" % i
+		_player_status_row.add_child(pchip)
+		pchip.build_ui()
+		_player_status_pool.append(pchip)
+
+		var bchip: StatusChip = StatusChip.new()
+		bchip.name = "BossStatusChip_%d" % i
+		_boss_status_row.add_child(bchip)
+		bchip.build_ui()
+		_boss_status_pool.append(bchip)
 
 
 func _build_slot_styles() -> void:
-	_sb_normal = UiThemeFactory.make_box(Color(0.06, 0.075, 0.11, 0.96), Color(0.26, 0.33, 0.46, 0.92), 1, 4, 0, 0)
-	_sb_hover = UiThemeFactory.make_box(Color(0.10, 0.13, 0.19, 0.98), Color(0.56, 0.74, 0.98, 0.98), 2, 4, 0, 0)
+	_sb_normal = UiThemeFactory.make_box(Color(0.055, 0.068, 0.102, 0.96), Color(0.30, 0.35, 0.48, 0.92), 1, 4, 0, 0)
+	_sb_hover = UiThemeFactory.make_box(Color(0.10, 0.13, 0.19, 0.98), Color(0.62, 0.78, 1.0, 0.98), 2, 4, 0, 0)
 	_sb_glow_gold = UiThemeFactory.make_box(Color(0.16, 0.13, 0.05, 0.98), Color(1.0, 0.84, 0.28, 1.0), 2, 4, 0, 0)
 	_sb_glow_violet = UiThemeFactory.make_box(Color(0.14, 0.07, 0.18, 0.98), Color(0.84, 0.56, 1.0, 1.0), 2, 4, 0, 0)
 	_sb_glow_cyan = UiThemeFactory.make_box(Color(0.06, 0.15, 0.20, 0.98), Color(0.36, 0.92, 1.0, 1.0), 2, 4, 0, 0)
 	_sb_glow_ember = UiThemeFactory.make_box(Color(0.18, 0.08, 0.04, 0.98), Color(1.0, 0.54, 0.18, 1.0), 2, 4, 0, 0)
 
 
-func _style_progress_bar(bar: ProgressBar, fill_color: Color) -> void:
+func _style_progress_bar(bar: ProgressBar, fill_color: Color, top_bevel: Color) -> void:
 	if bar == null:
 		return
 	bar.modulate = Color.WHITE
-	bar.add_theme_stylebox_override(&"fill", UiThemeFactory.make_box(fill_color, Color(1.0, 1.0, 1.0, 0.18), 0, 3, 0, 0))
+	var bg_sb: StyleBoxFlat = UiThemeFactory.make_box(Color(0.032, 0.040, 0.064, 0.96), Color(0.28, 0.33, 0.44, 0.92), 1, 3, 0, 0)
+	bar.add_theme_stylebox_override(&"background", bg_sb)
+	var fill_sb: StyleBoxFlat = UiThemeFactory.make_box(fill_color, top_bevel, 0, 3, 0, 0)
+	fill_sb.border_width_top = 1
+	bar.add_theme_stylebox_override(&"fill", fill_sb)
 
 
 func set_local_peer_id(peer_id: int) -> void:
@@ -297,6 +497,9 @@ func set_class_config(cfg: ClassConfig) -> void:
 	if _class_config == null:
 		return
 	_cached_class_id = _class_config.class_id
+	if _class_crest_rect != null:
+		_class_crest_rect.texture = UiThemeFactory.get_class_crest(_cached_class_id)
+		_class_crest_rect.visible = _class_crest_rect.texture != null
 
 	_mana_bar.visible = _class_config.uses_mana
 	var slot_count: int = mini(_slot_panels.size(), PlayerCombatState.SKILL_SLOT_COUNT)
@@ -320,7 +523,6 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		return
 	var prof_t0: int = Time.get_ticks_usec() if DevDebugOverlay.perf_spike_logging_enabled else 0
 
-	# Guardrail: Immediately invalidate cached resolved skill stats if class_id or level changed.
 	if snap.class_id != _cached_class_id or snap.level != _cached_level:
 		_cached_class_id = snap.class_id
 		_cached_level = snap.level
@@ -332,15 +534,15 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	var next_header: String
 	var next_header_col: Color
 	if snap.is_ghost:
-		next_header = "%s  [GHOST — Return to Corpse & Press E]" % cls_name
+		next_header = "%s  ·  GHOST (Return to Corpse & Press E)" % cls_name
 		next_header_col = Color(0.58, 0.94, 1.0, 1.0)
 	else:
-		var combat_tag: String = "  [IN COMBAT]" if snap.in_combat else "  [Out of Combat]"
+		var combat_tag: String = "  ·  IN COMBAT" if snap.in_combat else "  ·  Out of Combat"
 		var block_tag: String = "  [BLOCKING]" if snap.is_blocking else ""
 		var chi_tag: String = "  [CHI +25%]" if snap.chi_empowered else ""
 		var stealth_tag: String = "  [STEALTH]" if snap.is_stealthed else ""
 		next_header = "%s%s%s%s%s" % [cls_name, combat_tag, block_tag, chi_tag, stealth_tag]
-		next_header_col = Color(0.75, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.56, 0.36, 1.0) if snap.in_combat else Color(0.75, 0.92, 0.82, 1.0))
+		next_header_col = Color(0.78, 0.64, 1.0, 1.0) if snap.is_stealthed else (Color(1.0, 0.60, 0.36, 1.0) if snap.in_combat else Color(0.84, 0.92, 0.88, 1.0))
 	if next_header != _last_header_text:
 		_last_header_text = next_header
 		_header_label.text = next_header
@@ -386,11 +588,11 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 		if snap.xp_to_next > 0:
 			_xp_bar.max_value = float(snap.xp_to_next)
 			_xp_bar.value = clampf(float(snap.xp), 0.0, float(snap.xp_to_next))
-			_xp_label.text = "Lv %d  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
+			_xp_label.text = "Lv %d  ·  XP: %d / %d" % [snap.level, snap.xp, snap.xp_to_next]
 		else:
 			_xp_bar.max_value = 1.0
 			_xp_bar.value = 1.0
-			_xp_label.text = "Lv %d  MAX LEVEL" % snap.level
+			_xp_label.text = "Lv %d  ·  MAX LEVEL" % snap.level
 
 	if snap.gold != _last_gold:
 		_last_gold = snap.gold
@@ -400,14 +602,15 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 	if _cast_bar.visible != show_cast:
 		_cast_bar.visible = show_cast
 	if show_cast:
+		var pct_cast: int = int(roundf(clampf(snap.cast_progress, 0.0, 1.0) * 100.0))
 		_cast_bar.value = snap.cast_progress * 100.0
-		if _cast_label != null and snap.channel_label != _last_cast_label:
-			_last_cast_label = snap.channel_label
-			_cast_label.text = snap.channel_label
+		var next_cast_txt: String = "%s  (%d%%)" % [snap.channel_label, pct_cast]
+		if _cast_label != null and next_cast_txt != _last_cast_text:
+			_last_cast_text = next_cast_txt
+			_cast_label.text = next_cast_txt
 
 	var is_casting_pyro: bool = show_cast and snap.channel_label.contains("Pyroclasm")
 
-	# Update 48x48 Skill Icon Slots (zero per-snapshot Dictionary/theme churn)
 	var slot_count: int = mini(PlayerCombatState.SKILL_SLOT_COUNT, _slot_panels.size())
 	for i: int in range(slot_count):
 		if not _slot_panels[i].visible:
@@ -455,7 +658,6 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 			_last_slot_sb[i] = target_sb
 			_slot_panels[i].add_theme_stylebox_override(&"panel", target_sb)
 
-	# Update dedicated 48x48 [Q] Health Potion Slot
 	if _potion_slot != null:
 		var pot_on_cd: bool = snap.potion_cooldown > 0.02
 		if _potion_cd_fill.visible != pot_on_cd:
@@ -493,7 +695,7 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 			_last_potion_sb = pot_sb
 			_potion_slot.add_theme_stylebox_override(&"panel", pot_sb)
 
-	_refresh_status_row(_player_status_row, snap.statuses, true)
+	_refresh_status_pool(_player_status_row, _player_status_pool, snap.statuses, true)
 	if prof_t0 > 0:
 		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 
@@ -502,16 +704,12 @@ func _resolve_slot_glow(skill: SkillConfig, snap: PlayerSnapshot, is_casting_pyr
 	if skill == null or snap.is_ghost:
 		return null
 	var sid: String = skill.skill_id
-	# Monk Chi Empowerment -> golden glow on Spirit Barrier & Mending Pulse
 	if snap.chi_empowered and (sid == "monk_spirit_barrier" or sid == "monk_mending_pulse"):
 		return _sb_glow_gold
-	# Bandit Vanish -> violet-gold glow on melee openers
 	if snap.is_stealthed and (sid == "bandit_twin_daggers" or sid == "bandit_serrated_cut" or sid == "bandit_shadow_lunge"):
 		return _sb_glow_violet
-	# Knight Shield Block -> cyan glow while actively guarding
 	if snap.is_blocking and sid == "knight_block":
 		return _sb_glow_cyan
-	# Wizard Pyroclasm -> ember-orange glow during its 0.40s cast windup
 	if is_casting_pyro and sid == "wizard_pyroclasm":
 		return _sb_glow_ember
 	return null
@@ -525,25 +723,35 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 		if _boss_container.visible:
 			_boss_container.visible = false
 			_last_boss_title = ""
+			_last_boss_phase = -1
 			_last_boss_hp_text = ""
 			_last_boss_aggro_text = ""
 			_last_boss_alert_text = ""
+			_refresh_status_pool(_boss_status_row, _boss_status_pool, [], false)
 		if prof_t0 > 0:
 			DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 		return
 
 	if not _boss_container.visible:
 		_boss_container.visible = true
-	var phase_label: String = "Phase 2 (Enraged)" if boss_snap.boss_phase >= 2 else "Phase 1"
+
 	var display_name: String = "Stoneback Matriarch" if boss_snap.mob_id == "stoneback_matriarch" else boss_snap.mob_id.capitalize()
-	var next_btitle: String = "%s — %s" % [display_name, phase_label]
+	var phase_suffix: String = "  ·  ENRAGED" if boss_snap.boss_phase >= 2 else ""
+	var next_btitle: String = "%s%s" % [display_name, phase_suffix]
 	if next_btitle != _last_boss_title:
 		_last_boss_title = next_btitle
 		_boss_title_label.text = next_btitle
-		_boss_title_label.modulate = Color(1.0, 0.45, 0.95, 1.0) if boss_snap.boss_phase >= 2 else Color(0.95, 0.78, 1.0, 1.0)
+		_boss_title_label.modulate = Color(1.0, 0.50, 0.92, 1.0) if boss_snap.boss_phase >= 2 else Color(1.0, 0.86, 0.92, 1.0)
+
+	if boss_snap.boss_phase != _last_boss_phase:
+		_last_boss_phase = boss_snap.boss_phase
+		if _phase_pip_1 != null:
+			_phase_pip_1.add_theme_stylebox_override(&"panel", _sb_pip_active if boss_snap.boss_phase == 1 else _sb_pip_inactive)
+		if _phase_pip_2 != null:
+			_phase_pip_2.add_theme_stylebox_override(&"panel", _sb_pip_p2 if boss_snap.boss_phase >= 2 else _sb_pip_inactive)
 
 	var pct: int = int(roundf(100.0 * clampf(boss_snap.hp / maxf(1.0, boss_snap.max_hp), 0.0, 1.0)))
-	var next_bhp: String = "%d / %d (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
+	var next_bhp: String = "%d / %d  (%d%%)" % [int(roundf(boss_snap.hp)), int(roundf(boss_snap.max_hp)), pct]
 	if next_bhp != _last_boss_hp_text:
 		_last_boss_hp_text = next_bhp
 		_boss_hp_bar.max_value = maxf(1.0, boss_snap.max_hp)
@@ -567,25 +775,25 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 			_boss_aggro_label.text = next_aggro
 			_boss_aggro_label.modulate = next_aggro_col
 
-	_refresh_status_row(_boss_status_row, boss_snap.statuses, false)
+	_refresh_status_pool(_boss_status_row, _boss_status_pool, boss_snap.statuses, false)
 
 	var next_alert: String = ""
 	var next_alert_col: Color = Color.WHITE
 	if boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 3:
-		next_alert = "CAVERN TREMOR INCOMING! (Shield / Heal!)"
-		next_alert_col = Color(1.0, 0.42, 0.96, 1.0)
+		next_alert = "CAVERN TREMOR INCOMING!  (Shield / Heal!)"
+		next_alert_col = Color(1.0, 0.46, 0.96, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 4:
 		next_alert = "PHASE 2 TRANSITION — ADD SPAWNING!"
-		next_alert_col = Color(0.92, 0.56, 1.0, 1.0)
+		next_alert_col = Color(0.94, 0.58, 1.0, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.WINDUP and boss_snap.telegraph_kind == 2:
 		next_alert = "CRUSHING CHARGE — BLOCK / DODGE!"
-		next_alert_col = Color(1.0, 0.52, 0.32, 1.0)
+		next_alert_col = Color(1.0, 0.56, 0.34, 1.0)
 	elif boss_snap.ai_state == EnemyController.AIState.EVADE_RESET:
 		next_alert = "BOSS EVADING / RESETTING"
 		next_alert_col = Color(0.8, 0.86, 1.0, 1.0)
 	if next_alert != _last_boss_alert_text:
 		_last_boss_alert_text = next_alert
-		_boss_alert_label.visible = not next_alert.is_empty()
+		_boss_alert_panel.visible = not next_alert.is_empty()
 		if not next_alert.is_empty():
 			_boss_alert_label.text = next_alert
 			_boss_alert_label.modulate = next_alert_col
@@ -593,12 +801,14 @@ func apply_boss_snapshot(boss_snap: EnemySnapshot) -> void:
 		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
 
 
-func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: bool) -> void:
-	if row == null:
+## Zero-churn pre-pooled StatusChip refresh (replaces queue_free() / Label.new()).
+func _refresh_status_pool(row: HBoxContainer, pool: Array[StatusChip], statuses: Array, is_player_row: bool) -> void:
+	if row == null or pool.is_empty():
 		return
-	var sig_parts: Array[String] = []
-	for s_val: Variant in statuses:
-		var arr: Array = s_val as Array
+	var sig_parts: PackedStringArray = PackedStringArray()
+	var count: int = mini(statuses.size(), pool.size())
+	for i: int in range(count):
+		var arr: Array = statuses[i] as Array
 		if arr.size() >= 4:
 			sig_parts.append("%s:%.1f:%d" % [str(arr[0]), snappedf(float(arr[1]), 0.1), int(arr[3])])
 	var sig: String = "|".join(sig_parts)
@@ -611,40 +821,22 @@ func _refresh_status_row(row: HBoxContainer, statuses: Array, is_player_row: boo
 			return
 		_last_boss_status_sig = sig
 
-	if _hovering_status_tooltip:
-		_hovering_status_tooltip = false
-		TooltipOverlay.hide_now()
-
-	for child: Node in row.get_children():
-		child.queue_free()
-
-	row.visible = not statuses.is_empty()
-	for s_val: Variant in statuses:
-		var arr: Array = s_val as Array
+	row.visible = count > 0
+	for i: int in range(pool.size()):
+		var chip: StatusChip = pool[i]
+		if i >= count:
+			if chip.visible:
+				chip.clear_chip()
+			continue
+		var arr: Array = statuses[i] as Array
 		if arr.size() < 4:
+			chip.clear_chip()
 			continue
 		var eid: String = str(arr[0])
 		var rem: float = float(arr[1])
+		var dur: float = maxf(0.1, float(arr[2]))
 		var stacks: int = int(arr[3])
 		var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
 		var code: String = cfg.badge_code if cfg != null else eid.left(3).to_upper()
 		var col: Color = cfg.badge_color if cfg != null else Color(0.82, 0.86, 0.95, 1.0)
-		var pill: Label = Label.new()
-		pill.mouse_filter = Control.MOUSE_FILTER_PASS
-		pill.add_theme_font_size_override(&"font_size", 10)
-		pill.modulate = col
-		var stack_str: String = "x%d " % stacks if stacks > 1 else ""
-		pill.text = "[%s %s%.1fs]" % [code, stack_str, maxf(0.0, rem)]
-		if cfg != null:
-			var cap_cfg: StatusEffectConfig = cfg
-			var cap_rem: float = rem
-			var cap_st: int = stacks
-			pill.mouse_entered.connect(func() -> void:
-				_hovering_status_tooltip = true
-				TooltipOverlay.show_status(cap_cfg, cap_rem, cap_st)
-			)
-			pill.mouse_exited.connect(func() -> void:
-				_hovering_status_tooltip = false
-				TooltipOverlay.hide_now()
-			)
-		row.add_child(pill)
+		chip.update_data(cfg, code, col, rem, dur, stacks)

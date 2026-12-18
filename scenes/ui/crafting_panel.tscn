@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -260.0
-offset_top = -205.0
-offset_right = 260.0
-offset_bottom = 145.0
+offset_left = -292.0
+offset_top = -245.0
+offset_right = 292.0
+offset_bottom = 143.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -25,13 +25,21 @@ theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
+
+[node name="HeaderIcon" type="TextureRect" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Professions & Crafting [C]"
+text = "Crafting & Professions  [C]"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
 custom_minimum_size = Vector2(26, 24)
@@ -43,42 +51,132 @@ text = "X"
 [node name="ProfCard" type="PanelContainer" parent="Panel/VBox"]
 layout_mode = 2
 
-[node name="ProfVBox" type="VBoxContainer" parent="Panel/VBox/ProfCard"]
+[node name="ProfGrid" type="GridContainer" parent="Panel/VBox/ProfCard"]
 layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="ProfHeader" type="Label" parent="Panel/VBox/ProfCard/ProfVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-modulate = Color(0.74, 0.84, 0.96, 1)
-text = "Professions (Lv 1–99)"
-
-[node name="ProfBox" type="GridContainer" parent="Panel/VBox/ProfCard/ProfVBox"]
-layout_mode = 2
-theme_override_constants/h_separation = 12
-theme_override_constants/v_separation = 4
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 3
 columns = 2
 
-[node name="RecipeCard" type="PanelContainer" parent="Panel/VBox"]
+[node name="BodySplit" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="DirectoryCard" type="PanelContainer" parent="Panel/VBox/BodySplit"]
+custom_minimum_size = Vector2(236, 0)
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="RecipeVBox" type="VBoxContainer" parent="Panel/VBox/RecipeCard"]
+[node name="DirVBox" type="VBoxContainer" parent="Panel/VBox/BodySplit/DirectoryCard"]
 layout_mode = 2
 theme_override_constants/separation = 5
 
-[node name="RecipeHeader" type="Label" parent="Panel/VBox/RecipeCard/RecipeVBox"]
+[node name="DirHeader" type="Label" parent="Panel/VBox/BodySplit/DirectoryCard/DirVBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 modulate = Color(0.74, 0.84, 0.96, 1)
-text = "Recipes (Out of Combat)  ·  Hover to preview item"
+text = "Recipes (Out of Combat)"
 
-[node name="RecipeScroll" type="ScrollContainer" parent="Panel/VBox/RecipeCard/RecipeVBox"]
+[node name="DirScroll" type="ScrollContainer" parent="Panel/VBox/BodySplit/DirectoryCard/DirVBox"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="RecipeBox" type="VBoxContainer" parent="Panel/VBox/RecipeCard/RecipeVBox/RecipeScroll"]
+[node name="DirList" type="VBoxContainer" parent="Panel/VBox/BodySplit/DirectoryCard/DirVBox/DirScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
+
+[node name="DetailCard" type="PanelContainer" parent="Panel/VBox/BodySplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="DetailVBox" type="VBoxContainer" parent="Panel/VBox/BodySplit/DetailCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="OutputRow" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OutputSlotHost" type="CenterContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow"]
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+
+[node name="OutputInfo" type="VBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="OutputTitle" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow/OutputInfo"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+text = "Select a Recipe"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="OutputSubtitle" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow/OutputInfo"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.70, 0.78, 0.90, 1)
+text = "Alchemy · Consumable"
+
+[node name="RewardLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow/OutputInfo"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(1, 0.86, 0.34, 1)
+text = "+30 Prof XP · +50 1st Craft XP"
+
+[node name="Divider" type="HSeparator" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+
+[node name="ReagentsHeader" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.74, 0.84, 0.96, 1)
+text = "Required Reagents  ·  Hover slots for details"
+
+[node name="ReagentsRow" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Spacer" type="Control" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="FooterDivider" type="HSeparator" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+
+[node name="FooterRow" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="BagReadout" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/FooterRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.76, 0.82, 0.92, 1)
+text = "Bag: 0 / 16"
+
+[node name="GoldIcon" type="TextureRect" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/FooterRow"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GoldLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/FooterRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 12
+modulate = Color(1, 0.86, 0.34, 1)
+text = "0g"
+
+[node name="CraftButton" type="Button" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/FooterRow"]
+custom_minimum_size = Vector2(118, 28)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Craft"

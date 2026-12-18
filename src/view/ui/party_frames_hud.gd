@@ -15,12 +15,14 @@ class MemberCardWidget extends RefCounted:
 	var is_ghost: bool = false
 	var is_leader: bool = false
 	var root: PanelContainer = null
+	var crest_rect: TextureRect = null
 	var name_btn: Button = null
 	var hp_bar: ProgressBar = null
 	var shield_rect: ColorRect = null
 	var hp_lbl: Label = null
 	var mp_bar: ProgressBar = null
 	var status_lbl: RichTextLabel = null
+	var last_class_key: String = ""
 	var last_name_text: String = ""
 	var last_hp_text: String = ""
 	var last_status_bb: String = ""
@@ -185,6 +187,19 @@ func _create_member_card(mid: int) -> MemberCardWidget:
 	vb.add_theme_constant_override(&"separation", 2)
 	card.add_child(vb)
 
+	var hdr_row: HBoxContainer = HBoxContainer.new()
+	hdr_row.add_theme_constant_override(&"separation", 4)
+	vb.add_child(hdr_row)
+
+	var crest: TextureRect = TextureRect.new()
+	crest.custom_minimum_size = Vector2(16.0, 16.0)
+	crest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hdr_row.add_child(crest)
+
 	var name_btn: Button = Button.new()
 	name_btn.flat = true
 	name_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -198,7 +213,7 @@ func _create_member_card(mid: int) -> MemberCardWidget:
 		)
 	else:
 		name_btn.disabled = true
-	vb.add_child(name_btn)
+	hdr_row.add_child(name_btn)
 
 	var hp_bar: ProgressBar = ProgressBar.new()
 	hp_bar.custom_minimum_size = Vector2(0.0, 12.0)
@@ -243,6 +258,7 @@ func _create_member_card(mid: int) -> MemberCardWidget:
 	vb.add_child(status_lbl)
 
 	w.root = card
+	w.crest_rect = crest
 	w.name_btn = name_btn
 	w.hp_bar = hp_bar
 	w.shield_rect = srect
@@ -272,6 +288,12 @@ func _update_member_card(w: MemberCardWidget, m: Dictionary, leader_peer_id: int
 	if w.last_leader_style != leader_int:
 		w.last_leader_style = leader_int
 		w.root.add_theme_stylebox_override(&"panel", _sb_card_leader if w.is_leader else _sb_card_normal)
+
+	var cls_key: String = cls_name.to_lower()
+	if cls_key != w.last_class_key and w.crest_rect != null:
+		w.last_class_key = cls_key
+		w.crest_rect.texture = UiThemeFactory.get_class_crest(cls_key)
+		w.crest_rect.visible = w.crest_rect.texture != null
 
 	var leader_tag: String = "[L] " if w.is_leader else ""
 	var self_tag: String = " (You)" if mid == _local_peer_id else ""

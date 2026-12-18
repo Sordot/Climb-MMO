@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -310.0
-offset_top = -180.0
-offset_right = 310.0
-offset_bottom = 135.0
+offset_left = -320.0
+offset_top = -245.0
+offset_right = 320.0
+offset_bottom = 127.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -25,30 +25,53 @@ theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ClassCrest" type="TextureRect" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
 [node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
-text = "Talents [T]"
+theme_override_font_sizes/font_size = 15
+text = "Knight Talents  [T]"
+
+[node name="PointsBadge" type="Label" parent="Panel/VBox/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Unspent: 0"
 
 [node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+custom_minimum_size = Vector2(26, 24)
 layout_mode = 2
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "X"
-
-[node name="PointsLabel" type="Label" parent="Panel/VBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-modulate = Color(0.95, 0.86, 0.36, 1)
-text = "Available Points: 0"
 
 [node name="TreesBox" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="Footer" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="ResetButton" type="Button" parent="Panel/VBox"]
+[node name="HintLabel" type="Label" parent="Panel/VBox/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 11
+modulate = Color(0.72, 0.78, 0.88, 1)
+text = "Left-click a node to learn  ·  1 point earned at Lv 3, 6, 9"
+
+[node name="ResetButton" type="Button" parent="Panel/VBox/Footer"]
+custom_minimum_size = Vector2(190, 26)
 layout_mode = 2
 focus_mode = 0
+theme_override_font_sizes/font_size = 11
 text = "Reset Talents (10g — Hub Only)"

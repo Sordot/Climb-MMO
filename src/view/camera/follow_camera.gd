@@ -121,10 +121,15 @@ func _unhandled_input(event: InputEvent) -> void:
 func add_trauma(amount: float, push_dir: Vector2 = Vector2.ZERO) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_trauma = clampf(_trauma + maxf(0.0, amount), 0.0, 1.0)
+	var clamped_amt: float = clampf(amount, 0.0, 0.85)
+	if clamped_amt <= 0.0:
+		return
+	# Diminishing soft-cap stacking keeps rapid AoE impacts crisp without nauseating oscillation.
+	var headroom: float = maxf(0.0, 0.88 - _trauma)
+	_trauma = minf(0.88, _trauma + minf(clamped_amt, headroom * 0.85 + clamped_amt * 0.15))
 	if push_dir.length_squared() > 0.001:
-		var punch_mag: float = clampf(amount * 14.0, 1.5, 9.0)
-		_directional_punch = (_directional_punch + push_dir.normalized() * punch_mag).limit_length(10.0)
+		var punch_mag: float = clampf(clamped_amt * 12.5, 1.2, 8.0)
+		_directional_punch = (_directional_punch + push_dir.normalized() * punch_mag).limit_length(8.5)
 
 
 func _process(delta: float) -> void:

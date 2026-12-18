@@ -1,9 +1,10 @@
 class_name CombatVfxLayer
 extends Node2D
-## Client-only combat kinesthetics & feedback layer (Slice 0.5.5).
-## Renders glowing crescent melee smear arcs, directional hit-spark particles,
-## dash/blink/dodge silhouette afterimages, Monk ally light tethers, AoE rings,
-## subtle Wizard mouse-aim reticle, and weight-styled floating combat text.
+## Client-only combat kinesthetics & feedback layer (Slice 0.5.5 -> 0.10).
+## Renders animated pixel melee slashes, directional hit/metallic block sparks,
+## real frame-captured silhouette afterimages, enemy/boss defeat dissolve bursts,
+## Monk ally light tethers, AoE rings, subtle aim reticle, and anti-stacking
+## multi-lane floating combat text (32 pooled slots, zero Label.new()/queue_free() churn).
 ## Strictly disabled on --headless servers (zero Engine.time_scale changes).
 
 class VfxItem extends RefCounted:
@@ -17,6 +18,10 @@ class VfxItem extends RefCounted:
 	var is_heavy: bool = false
 	var elapsed: float = 0.0
 	var duration: float = 0.22
+	var body_tex: Texture2D = null
+	var gear_textures: Array[Texture2D] = []
+	var flip_h: bool = false
+	var sprite_offset: Vector2 = Vector2(0.0, -24.0)
 
 
 class SparkParticle extends RefCounted:
@@ -37,22 +42,53 @@ class DustParticle extends RefCounted:
 	var duration: float = 0.24
 
 
-const MAX_VFX_ITEMS: int = 48
-const MAX_SPARKS: int = 96
-const MAX_DUSTS: int = 64
-const FLOATING_TEXT_POOL_SIZE: int = 24
-
-
 class FloatingTextSlot extends RefCounted:
 	var label: Label = null
 	var active: bool = false
 	var start_pos: Vector2 = Vector2.ZERO
+	var anchor_pos: Vector2 = Vector2.ZERO
+	var arc_dx: float = 0.0
 	var rise_px: float = 26.0
 	var elapsed: float = 0.0
 	var duration: float = 0.72
 	var start_scale: float = 1.0
 	var pop_scale: float = 1.0
 	var base_color: Color = Color.WHITE
+
+
+const MAX_VFX_ITEMS: int = 56
+const MAX_SPARKS: int = 112
+const MAX_DUSTS: int = 72
+const FLOATING_TEXT_POOL_SIZE: int = 32
+const OVERLAP_RADIUS_X: float = 46.0
+const OVERLAP_RADIUS_Y: float = 18.0
+const OVERLAP_STEP_Y: float = 17.0
+const MAX_OVERLAP_PUSH_Y: float = 68.0
+
+const VFX_SLASH_PATH: String = "res://assets/sprites/vfx/vfx_melee_slash.png"
+const VFX_IMPACT_PATH: String = "res://assets/sprites/vfx/vfx_impact_burst.png"
+const VFX_SHIELD_PATH: String = "res://assets/sprites/vfx/vfx_shield_flare.png"
+const VFX_LEVELUP_PATH: String = "res://assets/sprites/vfx/vfx_levelup_pillar.png"
+
+static var _vfx_tex_cache: Dictionary = {}
+
+
+static func _get_vfx_tex(res_path: String) -> Texture2D:
+	if _vfx_tex_cache.has(res_path):
+		return _vfx_tex_cache[res_path] as Texture2D
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = ResourceLoader.load(res_path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.load_from_file(abs_path)
+			if img != null and not img.is_empty():
+				tex = ImageTexture.create_from_image(img)
+	_vfx_tex_cache[res_path] = tex
+	return tex
 
 
 var show_aim_reticle: bool = false
@@ -67,6 +103,8 @@ var _dusts: Array[DustParticle] = []
 var _dust_pool: Array[DustParticle] = []
 var _text_pool: Array[FloatingTextSlot] = []
 var _active_text_count: int = 0
+var _dmg_arc_sign: float = 1.0
+var _local_player_pos: Vector2 = Vector2(-99999.0, -99999.0)
 var _bot_lightweight: bool = false
 var _disabled: bool = false
 
@@ -80,12 +118,17 @@ func _ready() -> void:
 		return
 	z_index = 20
 	light_mask = 0
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	material = LightTextureCache.get_unshaded_material()
 	_init_floating_text_pool()
 
 
 func set_bot_lightweight_mode(enabled: bool) -> void:
 	_bot_lightweight = enabled
+
+
+func set_local_player_position(world_pos: Vector2) -> void:
+	_local_player_pos = world_pos
 
 
 func _init_floating_text_pool() -> void:
@@ -96,10 +139,10 @@ func _init_floating_text_pool() -> void:
 		lbl.light_mask = 0
 		lbl.material = unshaded
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		lbl.custom_minimum_size = Vector2(110.0, 24.0)
+		lbl.custom_minimum_size = Vector2(124.0, 26.0)
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		lbl.pivot_offset = Vector2(55.0, 12.0)
-		lbl.add_theme_color_override(&"font_outline_color", Color(0.05, 0.06, 0.09, 0.88))
+		lbl.pivot_offset = Vector2(62.0, 13.0)
+		lbl.add_theme_color_override(&"font_outline_color", Color(0.03, 0.04, 0.07, 0.94))
 		add_child(lbl)
 		var slot: FloatingTextSlot = FloatingTextSlot.new()
 		slot.label = lbl
@@ -115,6 +158,10 @@ func _alloc_vfx() -> VfxItem:
 		item.param_b = 0.0
 		item.dir_x = 1.0
 		item.is_heavy = false
+		item.body_tex = null
+		item.gear_textures.clear()
+		item.flip_h = false
+		item.sprite_offset = Vector2(0.0, -24.0)
 		return item
 	return VfxItem.new()
 
@@ -160,6 +207,95 @@ func spawn_dust_burst(
 	queue_redraw()
 
 
+## Spawns a real frame-captured silhouette afterimage (Guardrail: exact flip_h & foot-anchor offset, zero rig duplication).
+func spawn_silhouette_afterimage(
+	feet_pos: Vector2,
+	snapshot: Dictionary,
+	tint: Color,
+	duration: float = 0.22
+) -> void:
+	if _disabled or _bot_lightweight or snapshot.is_empty():
+		return
+	if _vfx_items.size() >= MAX_VFX_ITEMS:
+		return
+	var body_t: Texture2D = snapshot.get("body_tex", null) as Texture2D
+	if body_t == null:
+		return
+	var item: VfxItem = _alloc_vfx()
+	item.kind = "silhouette_afterimage"
+	item.pos = feet_pos
+	item.color = tint
+	item.duration = maxf(0.10, duration)
+	item.body_tex = body_t
+	item.flip_h = bool(snapshot.get("flip_h", false))
+	item.sprite_offset = snapshot.get("offset", Vector2(0.0, -24.0)) as Vector2
+	var raw_gear: Array = snapshot.get("gear_textures", []) as Array
+	for gt_val: Variant in raw_gear:
+		if gt_val is Texture2D:
+			item.gear_textures.append(gt_val as Texture2D)
+	_vfx_items.append(item)
+	queue_redraw()
+
+
+## Spawns pooled dissolve smoke puffs for normal mobs, or a crimson-violet obsidian shatter burst for Stoneback Matriarch.
+func spawn_defeat_burst(feet_pos: Vector2, is_boss: bool, accent_color: Color = Color(0.76, 0.56, 0.94, 1.0)) -> void:
+	if _disabled:
+		return
+	var center: Vector2 = feet_pos + Vector2(0.0, -34.0 if is_boss else -16.0)
+	if is_boss:
+		# Dramatic crimson-violet obsidian shatter ring + radiating shards + rising embers
+		if _vfx_items.size() < MAX_VFX_ITEMS:
+			var ring: VfxItem = _alloc_vfx()
+			ring.kind = "aoe_ring"
+			ring.pos = center
+			ring.color = Color(0.95, 0.24, 0.68, 1.0)
+			ring.param_a = 128.0
+			ring.duration = 0.48
+			_vfx_items.append(ring)
+		if not _bot_lightweight:
+			var room_sp: int = mini(26, MAX_SPARKS - _sparks.size())
+			for i: int in range(room_sp):
+				var sp: SparkParticle = _alloc_spark()
+				var ang: float = (TAU * float(i) / maxf(1.0, float(room_sp))) + randf_range(-0.18, 0.18)
+				var spd: float = randf_range(120.0, 310.0)
+				sp.pos = center + Vector2(randf_range(-16.0, 16.0), randf_range(-16.0, 16.0))
+				sp.vel = Vector2.RIGHT.rotated(ang) * spd + Vector2(0.0, randf_range(-120.0, -20.0))
+				sp.color = Color(1.0, 0.34, 0.66, 1.0) if (i % 3 == 0) else (Color(0.72, 0.36, 1.0, 1.0) if (i % 3 == 1) else Color(1.0, 0.86, 0.48, 1.0))
+				sp.size = randf_range(3.0, 5.2)
+				sp.duration = randf_range(0.32, 0.58)
+				_sparks.append(sp)
+			var room_d: int = mini(16, MAX_DUSTS - _dusts.size())
+			for j: int in range(room_d):
+				var d: DustParticle = _alloc_dust()
+				d.pos = center + Vector2(randf_range(-28.0, 28.0), randf_range(-18.0, 18.0))
+				d.vel = Vector2(randf_range(-65.0, 65.0), randf_range(-115.0, -35.0))
+				d.color = Color(0.42, 0.22, 0.52, 0.90) if (j % 2 == 0) else Color(0.96, 0.46, 0.72, 0.86)
+				d.size = 4.0 if (j % 2 == 0) else 3.0
+				d.duration = randf_range(0.34, 0.56)
+				_dusts.append(d)
+	else:
+		if not _bot_lightweight:
+			var room_d2: int = mini(9, MAX_DUSTS - _dusts.size())
+			for k: int in range(room_d2):
+				var d2: DustParticle = _alloc_dust()
+				d2.pos = center + Vector2(randf_range(-12.0, 12.0), randf_range(-10.0, 10.0))
+				d2.vel = Vector2(randf_range(-42.0, 42.0), randf_range(-78.0, -24.0))
+				d2.color = accent_color.lerp(Color(0.86, 0.84, 0.92, 0.85), 0.35)
+				d2.size = 3.0 if (k % 2 == 0) else 2.0
+				d2.duration = randf_range(0.24, 0.44)
+				_dusts.append(d2)
+			var room_s2: int = mini(5, MAX_SPARKS - _sparks.size())
+			for m: int in range(room_s2):
+				var sp2: SparkParticle = _alloc_spark()
+				sp2.pos = center + Vector2(randf_range(-8.0, 8.0), randf_range(-6.0, 6.0))
+				sp2.vel = Vector2(randf_range(-75.0, 75.0), randf_range(-110.0, -35.0))
+				sp2.color = accent_color.lightened(0.32)
+				sp2.size = 2.2
+				sp2.duration = randf_range(0.18, 0.30)
+				_sparks.append(sp2)
+	queue_redraw()
+
+
 func set_aim_reticle(active: bool, world_pos: Vector2, color: Color = Color(0.55, 0.88, 1.0, 0.72)) -> void:
 	if _disabled:
 		return
@@ -187,35 +323,56 @@ func push_events(events: Array) -> void:
 		var color: Color = Color.hex(int(ev[3]))
 
 		if kind == "text":
+			var txt_str: String = str(ev[4])
 			var style: int = int(roundf(float(ev[5])))
-			_spawn_floating_text(str(ev[4]), world_pos, color, style)
+			_spawn_floating_text(txt_str, world_pos, color, style)
+			if txt_str.contains("LEVEL UP") and _vfx_items.size() < MAX_VFX_ITEMS:
+				var lv: VfxItem = _alloc_vfx()
+				lv.kind = "levelup_pillar"
+				lv.pos = world_pos + Vector2(0.0, 22.0)
+				lv.color = Color.WHITE
+				lv.duration = 0.56
+				_vfx_items.append(lv)
+				drew_canvas_vfx = true
 		elif kind == "hit_impact":
 			var dir_x: float = float(ev[4])
 			var heavy: bool = int(ev[5]) != 0
 			_spawn_sparks(world_pos, color, dir_x, 12 if heavy else 6, heavy)
+			if _vfx_items.size() < MAX_VFX_ITEMS:
+				var burst: VfxItem = _alloc_vfx()
+				burst.kind = "impact_burst"
+				burst.pos = world_pos
+				burst.color = color
+				burst.is_heavy = heavy
+				burst.duration = 0.20 if heavy else 0.14
+				_vfx_items.append(burst)
 			drew_canvas_vfx = true
 		elif kind == "shield_block_hit":
 			var dir_x: float = float(ev[4])
 			var heavy: bool = int(ev[5]) != 0
-			_spawn_sparks(world_pos, Color(0.55, 0.96, 1.0, 1.0), dir_x, 14 if heavy else 7, heavy)
+			# Crisp directional metallic white-gold sparks + cyan guard shards on Knight Shield Block!
+			_spawn_sparks(world_pos, Color(0.55, 0.96, 1.0, 1.0), dir_x, 10 if heavy else 5, heavy)
+			_spawn_sparks(world_pos, Color(1.0, 0.90, 0.52, 1.0), -dir_x, 12 if heavy else 7, true)
 			if _vfx_items.size() < MAX_VFX_ITEMS:
-				var ring: VfxItem = _alloc_vfx()
-				ring.kind = "aoe_ring"
-				ring.pos = world_pos
-				ring.color = Color(0.45, 0.95, 1.0, 1.0)
-				ring.param_a = 38.0 if heavy else 22.0
-				ring.duration = 0.24 if heavy else 0.16
-				_vfx_items.append(ring)
+				var flare: VfxItem = _alloc_vfx()
+				flare.kind = "shield_flare"
+				flare.pos = world_pos
+				flare.color = Color(0.75, 0.98, 1.0, 1.0)
+				flare.dir_x = dir_x
+				flare.is_heavy = heavy
+				flare.duration = 0.24 if heavy else 0.17
+				_vfx_items.append(flare)
 			drew_canvas_vfx = true
 		elif kind == "afterimage":
-			if _vfx_items.size() < MAX_VFX_ITEMS:
+			# Server-sent fallback afterimage (e.g. remote Blink/Vanish); local & mapped rigs prefer silhouette_afterimage.
+			if not _bot_lightweight and _vfx_items.size() < MAX_VFX_ITEMS:
 				var ghost: VfxItem = _alloc_vfx()
 				ghost.kind = "afterimage"
 				ghost.pos = world_pos
 				ghost.color = color
 				ghost.dir_x = float(ev[4])
 				ghost.duration = maxf(0.12, float(ev[5]))
-				ghost.is_heavy = ev.size() >= 7 and int(ev[6]) != 0 # crouched flag
+				ghost.is_heavy = ev.size() >= 7 and int(ev[6]) != 0
 				_vfx_items.append(ghost)
 				drew_canvas_vfx = true
 		elif kind == "tether":
@@ -229,18 +386,19 @@ func push_events(events: Array) -> void:
 				_vfx_items.append(beam)
 				drew_canvas_vfx = true
 		elif kind == "dot_tick":
-			var is_heal_tick: bool = float(ev[5]) > 0.5
-			var room: int = mini(4, MAX_SPARKS - _sparks.size())
-			for i: int in range(room):
-				var sp: SparkParticle = _alloc_spark()
-				sp.pos = world_pos + Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0))
-				sp.vel = Vector2(randf_range(-32.0, 32.0), randf_range(-95.0, -45.0) if is_heal_tick else randf_range(-55.0, -15.0))
-				sp.color = color.lerp(Color.WHITE, 0.25)
-				sp.size = 2.4
-				sp.duration = randf_range(0.18, 0.28)
-				_sparks.append(sp)
-			if room > 0:
-				drew_canvas_vfx = true
+			if not _bot_lightweight:
+				var is_heal_tick: bool = float(ev[5]) > 0.5
+				var room: int = mini(4, MAX_SPARKS - _sparks.size())
+				for i: int in range(room):
+					var sp: SparkParticle = _alloc_spark()
+					sp.pos = world_pos + Vector2(randf_range(-10.0, 10.0), randf_range(-8.0, 8.0))
+					sp.vel = Vector2(randf_range(-32.0, 32.0), randf_range(-95.0, -45.0) if is_heal_tick else randf_range(-55.0, -15.0))
+					sp.color = color.lerp(Color.WHITE, 0.25)
+					sp.size = 2.4
+					sp.duration = randf_range(0.18, 0.28)
+					_sparks.append(sp)
+				if room > 0:
+					drew_canvas_vfx = true
 		elif kind == "sfx" or kind == "tremor_hit":
 			continue
 		else:
@@ -264,6 +422,8 @@ func push_events(events: Array) -> void:
 
 
 func _spawn_sparks(origin: Vector2, color: Color, dir_x: float, count: int, is_heavy: bool) -> void:
+	if _bot_lightweight:
+		return
 	var room: int = MAX_SPARKS - _sparks.size()
 	if room <= 0:
 		return
@@ -297,58 +457,133 @@ func _spawn_floating_text(text: String, world_pos: Vector2, color: Color, style:
 	else:
 		_active_text_count += 1
 
+	var upper: String = text.to_upper()
+	var is_xp: bool = upper.contains("XP") or upper.contains("LEVEL UP")
+	var is_callout: bool = (
+		is_xp
+		or style == CombatZoneRuntime.TEXT_STYLE_BLOCK
+		or style == CombatZoneRuntime.TEXT_STYLE_INFO
+		or upper.contains("BLOCK")
+		or upper.contains("STAGGER")
+		or upper.contains("EVADE")
+		or upper.contains("TAUNT")
+		or upper.contains("ROOT")
+		or upper.contains("VANISH")
+		or upper.contains("IMMUNE")
+	)
+	var is_heal: bool = (style == CombatZoneRuntime.TEXT_STYLE_HEAL) or (text.begins_with("+") and not is_xp)
+	var near_local: bool = world_pos.distance_squared_to(_local_player_pos + Vector2(0.0, -24.0)) <= 2200.0
+	var is_incoming_dmg: bool = (not is_callout and not is_heal) and (style == CombatZoneRuntime.TEXT_STYLE_BUMP or (near_local and text.begins_with("-")))
+
 	var font_sz: int = 13
-	var rise_px: float = 26.0
-	var life_sec: float = 0.72
+	var rise_px: float = 28.0
+	var life_sec: float = 0.74
 	var start_scale: float = 1.0
 	var pop_scale: float = 1.0
+	var lane_offset: Vector2 = Vector2.ZERO
+	var arc_dx: float = 0.0
+	var final_color: Color = color
 
-	match style:
-		CombatZoneRuntime.TEXT_STYLE_HEAVY:
-			font_sz = 17
-			rise_px = 36.0
-			life_sec = 0.88
-			start_scale = 0.65
-			pop_scale = 1.32
-		CombatZoneRuntime.TEXT_STYLE_BLOCK:
-			font_sz = 15
-			rise_px = 32.0
-			life_sec = 0.80
-			start_scale = 0.72
-			pop_scale = 1.24
-		CombatZoneRuntime.TEXT_STYLE_HEAL:
-			font_sz = 15
-			rise_px = 30.0
-			life_sec = 0.80
-			start_scale = 0.80
-			pop_scale = 1.18
-		CombatZoneRuntime.TEXT_STYLE_BUMP:
-			font_sz = 10
-			rise_px = 16.0
-			life_sec = 0.52
-			start_scale = 0.95
-			pop_scale = 1.0
-		_:
-			font_sz = 13
-			rise_px = 26.0
-			life_sec = 0.72
+	if is_callout:
+		# Centered clean vertical feed for status & progression callouts
+		font_sz = 15 if (style == CombatZoneRuntime.TEXT_STYLE_BLOCK or upper.contains("LEVEL UP")) else 12
+		rise_px = 38.0 if upper.contains("LEVEL UP") else 32.0
+		life_sec = 0.96 if (is_xp or upper.contains("LEVEL UP")) else 0.84
+		start_scale = 0.74
+		pop_scale = 1.28 if (style == CombatZoneRuntime.TEXT_STYLE_BLOCK or upper.contains("LEVEL UP")) else 1.14
+		lane_offset = Vector2(0.0, -20.0)
+		if upper.contains("BLOCK"):
+			final_color = Color(0.54, 0.86, 1.0, 1.0)
+		elif upper.contains("STAGGER"):
+			final_color = Color(1.0, 0.78, 0.24, 1.0)
+		elif upper.contains("EVADE"):
+			final_color = Color(0.76, 0.82, 0.92, 1.0)
+		elif is_xp:
+			final_color = Color(1.0, 0.88, 0.36, 1.0)
+	elif is_heal:
+		# Right-side emerald heal lane
+		font_sz = 14
+		rise_px = 32.0
+		life_sec = 0.82
+		start_scale = 0.82
+		pop_scale = 1.18
+		lane_offset = Vector2(24.0 + randf_range(-4.0, 6.0), -14.0)
+		arc_dx = 6.0
+		final_color = Color(0.38, 0.94, 0.60, 1.0)
+	elif is_incoming_dmg:
+		# Left-side incoming damage lane (keeps self-damage distinct from heals & outgoing hits)
+		font_sz = 11 if style == CombatZoneRuntime.TEXT_STYLE_BUMP else 14
+		rise_px = 20.0 if style == CombatZoneRuntime.TEXT_STYLE_BUMP else 30.0
+		life_sec = 0.56 if style == CombatZoneRuntime.TEXT_STYLE_BUMP else 0.76
+		start_scale = 0.88
+		pop_scale = 1.08
+		lane_offset = Vector2(-26.0 + randf_range(-6.0, 4.0), -12.0)
+		arc_dx = -10.0
+	elif style == CombatZoneRuntime.TEXT_STYLE_HEAVY:
+		# Bold crit / heavy hit with punchy pop-scale and alternating angled arc
+		font_sz = 18
+		rise_px = 40.0
+		life_sec = 0.92
+		start_scale = 0.60
+		pop_scale = 1.38
+		_dmg_arc_sign = -_dmg_arc_sign
+		lane_offset = Vector2(_dmg_arc_sign * randf_range(8.0, 16.0), -16.0)
+		arc_dx = _dmg_arc_sign * randf_range(16.0, 26.0)
+		if final_color.r > 0.85 and final_color.g > 0.75:
+			final_color = Color(1.0, 0.84, 0.24, 1.0)
+	else:
+		# Crisp standard outgoing damage with subtle alternating arc
+		font_sz = 13
+		rise_px = 26.0
+		life_sec = 0.72
+		start_scale = 0.88
+		pop_scale = 1.08
+		_dmg_arc_sign = -_dmg_arc_sign
+		lane_offset = Vector2(_dmg_arc_sign * randf_range(5.0, 12.0), -10.0)
+		arc_dx = _dmg_arc_sign * randf_range(10.0, 18.0)
 
+	# Active overlap avoidance (capped upward push so rapid multi-hits never float off-screen).
+	var candidate_anchor: Vector2 = world_pos + lane_offset
+	var pushed_y: float = 0.0
+	for _pass: int in range(4):
+		var collided: bool = false
+		for other: FloatingTextSlot in _text_pool:
+			if not other.active or other == chosen:
+				continue
+			var other_y: float = other.label.position.y + 13.0
+			var other_x: float = other.label.position.x + 62.0
+			if absf(candidate_anchor.x - other_x) < OVERLAP_RADIUS_X and absf(candidate_anchor.y - other_y) < OVERLAP_RADIUS_Y:
+				collided = true
+				break
+		if not collided or pushed_y >= MAX_OVERLAP_PUSH_Y:
+			break
+		var step: float = minf(OVERLAP_STEP_Y, MAX_OVERLAP_PUSH_Y - pushed_y)
+		candidate_anchor.y -= step
+		pushed_y += step
+
+	# Guardrail: Explicitly reset every visual field on reused pool slots.
 	chosen.active = true
 	chosen.elapsed = 0.0
 	chosen.duration = life_sec
 	chosen.rise_px = rise_px
+	chosen.arc_dx = arc_dx
 	chosen.start_scale = start_scale
 	chosen.pop_scale = pop_scale
-	chosen.base_color = color
-	chosen.start_pos = world_pos + Vector2(-55.0 + randf_range(-8.0, 8.0), -12.0)
+	chosen.base_color = final_color
+	chosen.anchor_pos = candidate_anchor
+	chosen.start_pos = candidate_anchor - Vector2(62.0, 13.0)
 
 	var lbl: Label = chosen.label
 	lbl.text = text
-	lbl.add_theme_font_size_override(&"font_size", font_sz)
-	lbl.add_theme_constant_override(&"outline_size", 3 if style == CombatZoneRuntime.TEXT_STYLE_HEAVY else 2)
+	if style == CombatZoneRuntime.TEXT_STYLE_HEAVY or is_callout:
+		UiThemeFactory.apply_bold_font(lbl, font_sz)
+	else:
+		lbl.remove_theme_font_override(&"font")
+		lbl.add_theme_font_size_override(&"font_size", font_sz)
+	lbl.add_theme_constant_override(&"outline_size", 3 if (style == CombatZoneRuntime.TEXT_STYLE_HEAVY or is_callout) else 2)
 	lbl.position = chosen.start_pos
 	lbl.scale = Vector2(start_scale, start_scale)
-	lbl.modulate = color
+	lbl.modulate = final_color
 	lbl.visible = true
 
 
@@ -361,24 +596,28 @@ func _process(delta: float) -> void:
 			if slot.elapsed >= slot.duration:
 				slot.active = false
 				slot.label.visible = false
+				slot.label.scale = Vector2.ONE
+				slot.label.modulate = Color.WHITE
 				_active_text_count = maxi(0, _active_text_count - 1)
 				continue
 			var t: float = clampf(slot.elapsed / slot.duration, 0.0, 1.0)
-			# Quad ease-out rise
 			var ease_y: float = 1.0 - (1.0 - t) * (1.0 - t)
+			slot.label.position.x = slot.start_pos.x + slot.arc_dx * ease_y
 			slot.label.position.y = slot.start_pos.y - slot.rise_px * ease_y
-			# Delayed alpha fade over final 70%
-			if t > 0.3:
-				var fade_t: float = (t - 0.3) / 0.7
+			if t > 0.34:
+				var fade_t: float = (t - 0.34) / 0.66
 				slot.label.modulate = Color(slot.base_color.r, slot.base_color.g, slot.base_color.b, slot.base_color.a * (1.0 - fade_t))
-			# Pop-in scale curve over first 0.24s
+			else:
+				slot.label.modulate = slot.base_color
 			if slot.pop_scale > 1.01:
 				var sc: float = 1.0
-				if slot.elapsed < 0.10:
-					sc = lerpf(slot.start_scale, slot.pop_scale, slot.elapsed / 0.10)
-				elif slot.elapsed < 0.24:
-					sc = lerpf(slot.pop_scale, 1.0, (slot.elapsed - 0.10) / 0.14)
+				if slot.elapsed < 0.09:
+					sc = lerpf(slot.start_scale, slot.pop_scale, slot.elapsed / 0.09)
+				elif slot.elapsed < 0.22:
+					sc = lerpf(slot.pop_scale, 1.0, (slot.elapsed - 0.09) / 0.13)
 				slot.label.scale = Vector2(sc, sc)
+			else:
+				slot.label.scale = Vector2.ONE
 
 	if _vfx_items.is_empty() and _sparks.is_empty() and _dusts.is_empty():
 		return
@@ -393,6 +632,8 @@ func _process(delta: float) -> void:
 			_vfx_items[i] = _vfx_items[last_idx]
 			_vfx_items.pop_back()
 			if _vfx_pool.size() < MAX_VFX_ITEMS:
+				item.body_tex = null
+				item.gear_textures.clear()
 				_vfx_pool.append(item)
 		i -= 1
 
@@ -443,17 +684,51 @@ func _draw() -> void:
 		var col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * 0.8)
 
 		if item.kind == "melee_arc":
-			# Glowing crescent smear arc oriented toward dir_x.
-			var radius: float = maxf(item.param_a * 0.52, 24.0)
-			var pivot: Vector2 = item.pos - Vector2(item.dir_x * radius * 0.55, 0.0)
-			var base_ang: float = 0.0 if item.dir_x >= 0.0 else PI
-			var sweep: float = 1.15 if item.is_heavy else 0.92
-			var start_ang: float = base_ang - sweep * 0.55
-			var end_ang: float = base_ang + sweep * 0.55
-			var outer_w: float = (11.0 if item.is_heavy else 7.5) * (1.0 - 0.35 * t)
-			draw_arc(pivot, radius, start_ang, end_ang, 18, Color(item.color.r, item.color.g, item.color.b, alpha * 0.42), outer_w * 1.45)
-			draw_arc(pivot, radius + 2.0, start_ang, end_ang, 18, col, outer_w)
-			draw_arc(pivot, radius + 4.0, start_ang + 0.08, end_ang - 0.08, 16, Color(1.0, 1.0, 1.0, alpha * 0.9), maxf(1.8, outer_w * 0.36))
+			var slash_tex: Texture2D = _get_vfx_tex(VFX_SLASH_PATH)
+			if slash_tex != null:
+				var f_idx: int = mini(3, int(t * 4.0))
+				var src_r: Rect2 = Rect2(float(f_idx * 48), 0.0, 48.0, 36.0)
+				var sc: float = clampf(item.param_a / 42.0, 0.95, 1.55) * (1.18 if item.is_heavy else 1.0)
+				var dw: float = 48.0 * sc
+				var dh: float = 36.0 * sc
+				var tint: Color = Color(item.color.r, item.color.g, item.color.b, minf(1.0, alpha * 1.25))
+				if item.dir_x >= 0.0:
+					draw_texture_rect_region(slash_tex, Rect2(item.pos + Vector2(-dw * 0.42, -dh * 0.5), Vector2(dw, dh)), src_r, tint)
+				else:
+					draw_texture_rect_region(slash_tex, Rect2(item.pos + Vector2(dw * 0.42, -dh * 0.5), Vector2(-dw, dh)), src_r, tint)
+			else:
+				var radius: float = maxf(item.param_a * 0.52, 24.0)
+				var pivot: Vector2 = item.pos - Vector2(item.dir_x * radius * 0.55, 0.0)
+				var base_ang: float = 0.0 if item.dir_x >= 0.0 else PI
+				var sweep: float = 1.15 if item.is_heavy else 0.92
+				draw_arc(pivot, radius, base_ang - sweep * 0.55, base_ang + sweep * 0.55, 18, col, 8.0)
+		elif item.kind == "impact_burst":
+			var imp_tex: Texture2D = _get_vfx_tex(VFX_IMPACT_PATH)
+			if imp_tex != null:
+				var fi: int = mini(2, int(t * 3.0))
+				var s_px: float = 32.0 if item.is_heavy else 24.0
+				var tint_i: Color = Color(item.color.r, item.color.g, item.color.b, minf(1.0, alpha * 1.3))
+				draw_texture_rect_region(imp_tex, Rect2(item.pos - Vector2(s_px * 0.5, s_px * 0.5), Vector2(s_px, s_px)), Rect2(float(fi * 24), 0.0, 24.0, 24.0), tint_i)
+		elif item.kind == "shield_flare" or item.kind == "block_start":
+			var sh_tex: Texture2D = _get_vfx_tex(VFX_SHIELD_PATH)
+			var fdir: float = item.dir_x if item.kind == "shield_flare" else (1.0 if item.param_a >= 0.0 else -1.0)
+			if sh_tex != null:
+				var fs: int = mini(2, int(t * 3.0))
+				var sc_s: float = 1.25 if item.is_heavy else 1.0
+				var sw: float = 28.0 * sc_s
+				var sh: float = 44.0 * sc_s
+				var tint_s: Color = Color(item.color.r, item.color.g, item.color.b, minf(1.0, alpha * 1.3))
+				if fdir >= 0.0:
+					draw_texture_rect_region(sh_tex, Rect2(item.pos + Vector2(-sw * 0.35, -sh * 0.5), Vector2(sw, sh)), Rect2(float(fs * 28), 0.0, 28.0, 44.0), tint_s)
+				else:
+					draw_texture_rect_region(sh_tex, Rect2(item.pos + Vector2(sw * 0.35, -sh * 0.5), Vector2(-sw, sh)), Rect2(float(fs * 28), 0.0, 28.0, 44.0), tint_s)
+			else:
+				draw_arc(item.pos, 22.0 + 10.0 * t, -0.8 if fdir >= 0.0 else PI - 0.8, 0.8 if fdir >= 0.0 else PI + 0.8, 12, Color(0.75, 0.98, 1.0, alpha), 2.5)
+		elif item.kind == "levelup_pillar":
+			var lv_tex: Texture2D = _get_vfx_tex(VFX_LEVELUP_PATH)
+			if lv_tex != null:
+				var fl: int = mini(3, int(t * 4.0))
+				draw_texture_rect_region(lv_tex, Rect2(item.pos + Vector2(-20.0, -72.0), Vector2(40.0, 72.0)), Rect2(float(fl * 40), 0.0, 40.0, 72.0), Color(1.0, 1.0, 1.0, minf(1.0, alpha * 1.4)))
 		elif item.kind == "aoe_ring":
 			var r: float = item.param_a * (0.38 + 0.62 * t)
 			draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.22))
@@ -463,16 +738,19 @@ func _draw() -> void:
 			var r: float = item.param_a * (1.0 - 0.35 * t)
 			draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.55))
 			draw_arc(item.pos, r * 1.25, 0.0, TAU, 24, Color(1.0, 1.0, 1.0, alpha * 0.85), 2.0)
-		elif item.kind == "block_start":
-			var bx: float = item.pos.x
-			var by: float = item.pos.y
-			draw_rect(Rect2(Vector2(bx - 4.0, by - 22.0), Vector2(8.0, 44.0)), col, true)
-			draw_arc(Vector2(bx, by), 22.0 + 10.0 * t, -0.8 if item.param_a >= 0.0 else PI - 0.8, 0.8 if item.param_a >= 0.0 else PI + 0.8, 12, Color(0.75, 0.98, 1.0, alpha), 2.5)
+		elif item.kind == "silhouette_afterimage":
+			if item.body_tex != null:
+				var ghost_col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * item.color.a)
+				var center: Vector2 = item.pos + item.sprite_offset
+				_draw_silhouette_tex(item.body_tex, center, item.flip_h, ghost_col)
+				for gtex: Texture2D in item.gear_textures:
+					if gtex != null:
+						_draw_silhouette_tex(gtex, center, item.flip_h, ghost_col)
 		elif item.kind == "afterimage":
 			var h: float = 28.0 if item.is_heavy else 48.0
 			var rect: Rect2 = Rect2(item.pos + Vector2(-12.0, -h), Vector2(24.0, h))
-			draw_rect(rect, Color(item.color.r, item.color.g, item.color.b, alpha * 0.45), true)
-			draw_rect(rect, Color(1.0, 1.0, 1.0, alpha * 0.35), false, 1.2)
+			draw_rect(rect, Color(item.color.r, item.color.g, item.color.b, alpha * 0.38), true)
+			draw_rect(rect, Color(1.0, 1.0, 1.0, alpha * 0.25), false, 1.0)
 		elif item.kind == "tether":
 			draw_line(item.pos, item.pos_end, Color(item.color.r, item.color.g, item.color.b, alpha * 0.55), 5.5)
 			draw_line(item.pos, item.pos_end, Color(1.0, 1.0, 1.0, alpha * 0.9), 2.0)
@@ -491,7 +769,6 @@ func _draw() -> void:
 		var da: float = (1.0 - dt) * d.color.a
 		draw_rect(Rect2(d.pos - Vector2(d.size * 0.5, d.size * 0.5), Vector2(d.size, d.size)), Color(d.color.r, d.color.g, d.color.b, da), true)
 
-	# Subtle client-only mouse-aim reticle (shown for Wizard / directional aiming).
 	if show_aim_reticle:
 		var r: float = 7.0
 		draw_arc(aim_reticle_pos, r, 0.0, TAU, 20, aim_reticle_color, 1.4)
@@ -499,3 +776,12 @@ func _draw() -> void:
 		draw_line(aim_reticle_pos + Vector2(4.0, 0.0), aim_reticle_pos + Vector2(11.0, 0.0), aim_reticle_color, 1.2)
 		draw_line(aim_reticle_pos + Vector2(0.0, -11.0), aim_reticle_pos + Vector2(0.0, -4.0), aim_reticle_color, 1.2)
 		draw_line(aim_reticle_pos + Vector2(0.0, 4.0), aim_reticle_pos + Vector2(0.0, 11.0), aim_reticle_color, 1.2)
+
+
+func _draw_silhouette_tex(tex: Texture2D, center: Vector2, flipped: bool, tint: Color) -> void:
+	var w: float = float(tex.get_width())
+	var h: float = float(tex.get_height())
+	if flipped:
+		draw_texture_rect(tex, Rect2(center + Vector2(w * 0.5, -h * 0.5), Vector2(-w, h)), false, tint)
+	else:
+		draw_texture_rect(tex, Rect2(center + Vector2(-w * 0.5, -h * 0.5), Vector2(w, h)), false, tint)

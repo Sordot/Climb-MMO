@@ -25,6 +25,55 @@ static var _cached_bold_font: FontVariation = null
 static var _cached_prompt_style: StyleBoxFlat = null
 static var _cached_peer_prompt_style: StyleBoxFlat = null
 static var _cached_gold_coin_tex: Texture2D = null
+static var _cached_ui_icons: Dictionary = {}
+static var _cached_class_crests: Dictionary = {}
+
+
+## Returns a cached 32x32 pixel-art Class Crest from assets/icons/classes/<class_id>.png (headless-safe).
+static func get_class_crest(class_id: String) -> Texture2D:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var key: String = class_id.strip_edges().to_lower()
+	if key.is_empty():
+		return null
+	if _cached_class_crests.has(key):
+		return _cached_class_crests[key] as Texture2D
+	var res_path: String = "res://assets/icons/classes/%s.png" % key
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = load(res_path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.new()
+			if img.load(abs_path) == OK:
+				tex = ImageTexture.create_from_image(img)
+	_cached_class_crests[key] = tex
+	return tex
+
+
+## Returns a cached 16x16 pixel-art UI icon from assets/icons/ui/<name>.png (headless-safe).
+static func get_ui_icon(icon_name: String) -> Texture2D:
+	if DisplayServer.get_name() == "headless" or icon_name.is_empty():
+		return null
+	if _cached_ui_icons.has(icon_name):
+		return _cached_ui_icons[icon_name] as Texture2D
+	var res_path: String = "res://assets/icons/ui/%s.png" % icon_name
+	var tex: Texture2D = null
+	if ResourceLoader.exists(res_path):
+		var res: Resource = load(res_path)
+		if res is Texture2D:
+			tex = res as Texture2D
+	if tex == null:
+		var abs_path: String = ProjectSettings.globalize_path(res_path)
+		if FileAccess.file_exists(abs_path):
+			var img: Image = Image.new()
+			if img.load(abs_path) == OK:
+				tex = ImageTexture.create_from_image(img)
+	_cached_ui_icons[icon_name] = tex
+	return tex
 
 
 ## Returns the cached 16x16 pixel-art gold coin Texture2D (headless-safe).

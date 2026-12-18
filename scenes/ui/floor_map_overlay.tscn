@@ -16,7 +16,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(760, 340)
+custom_minimum_size = Vector2(760, 358)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center/Panel"]
@@ -30,7 +30,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "Floor Map (M)"
+text = "Floor Map [M]"
 
 [node name="CloseButton" type="Button" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
@@ -38,14 +38,27 @@ focus_mode = 0
 text = "X"
 
 [node name="MapCanvas" type="Control" parent="Center/Panel/VBox"]
-custom_minimum_size = Vector2(736, 265)
+custom_minimum_size = Vector2(736, 260)
 layout_mode = 2
 size_flags_vertical = 3
+texture_filter = 1
 script = ExtResource("2_canvas")
 
-[node name="LegendLabel" type="Label" parent="Center/Panel/VBox"]
+[node name="LegendBar" type="PanelContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 11
-modulate = Color(0.76, 0.82, 0.9, 1)
-text = "Yellow = You  |  Green = Party (Always Visible in Fog)  |  Cyan X = Corpse  |  Gold = NPC  |  Nodes/Portals reveal when explored"
+
+[node name="LegendVBox" type="VBoxContainer" parent="Center/Panel/VBox/LegendBar"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="LegendRow" type="HBoxContainer" parent="Center/Panel/VBox/LegendBar/LegendVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="HintLabel" type="Label" parent="Center/Panel/VBox/LegendBar/LegendVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.62, 0.69, 0.78, 1)
+text = "Party & Corpse pins always show through Fog of War  ·  Landmarks reveal as you explore"
 horizontal_alignment = 1

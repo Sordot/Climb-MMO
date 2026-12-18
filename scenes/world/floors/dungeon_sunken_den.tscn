@@ -1,7 +1,7 @@
 [gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/dungeon_sunken_den.gd" id="1_script"]
-[ext_resource type="TileSet" path="res://assets/greybox/greybox_dungeon_tileset.tres" id="2_tileset"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/sunken_den_tileset.tres" id="2_tileset"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
 [ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
@@ -30,6 +30,7 @@ mouse_filter = 2
 color = Color(0.08, 0.06, 0.11, 1)
 
 [node name="AlcoveBackdrop" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = -416.0
 offset_top = -384.0
 offset_right = -32.0
@@ -38,6 +39,7 @@ mouse_filter = 2
 color = Color(0.14, 0.11, 0.19, 0.72)
 
 [node name="AlcoveLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = -390.0
 offset_top = -150.0
 offset_right = -60.0
@@ -48,6 +50,7 @@ text = "SUNKEN DEN — ENTRANCE ALCOVE
 horizontal_alignment = 1
 
 [node name="Trash1Label" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = 140.0
 offset_top = -160.0
 offset_right = 440.0
@@ -57,6 +60,7 @@ text = "TRASH PULL 1 (No Respawn)"
 horizontal_alignment = 1
 
 [node name="Trash2Label" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = 720.0
 offset_top = -240.0
 offset_right = 1020.0
@@ -66,6 +70,7 @@ text = "TRASH PULL 2 (No Respawn)"
 horizontal_alignment = 1
 
 [node name="BossArenaBackdrop" type="ColorRect" parent="VisualMarkers"]
+visible = false
 offset_left = 1216.0
 offset_top = -384.0
 offset_right = 2016.0
@@ -74,6 +79,7 @@ mouse_filter = 2
 color = Color(0.16, 0.08, 0.14, 0.65)
 
 [node name="BossArenaLabel" type="Label" parent="VisualMarkers"]
+visible = false
 offset_left = 1420.0
 offset_top = -220.0
 offset_right = 1820.0
@@ -82,10 +88,20 @@ theme_override_font_sizes/font_size = 15
 text = "BOSS ARENA: STONEBACK MATRIARCH"
 horizontal_alignment = 1
 
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
 [node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
 tile_set = ExtResource("2_tileset")
 
 [node name="ArenaBarrier" type="StaticBody2D" parent="."]

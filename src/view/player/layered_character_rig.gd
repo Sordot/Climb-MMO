@@ -117,6 +117,37 @@ func _build_layer_stack() -> void:
 			_slot_loaded_paths[layer_name] = ""
 
 
+## Captures current SpriteFrames textures + exact flip_h & foot-anchor offset for lightweight silhouette afterimages.
+## Zero node duplication or image allocation (references cached SpriteFrames textures directly).
+func get_silhouette_snapshot() -> Dictionary:
+	if DisplayServer.get_name() == "headless" or _body_sprite == null or _body_sprite.sprite_frames == null:
+		return {}
+	var anim: StringName = _body_sprite.animation
+	var frm: int = _body_sprite.frame
+	if not _body_sprite.sprite_frames.has_animation(anim):
+		return {}
+	var body_cnt: int = _body_sprite.sprite_frames.get_frame_count(anim)
+	if body_cnt <= 0:
+		return {}
+	var body_tex: Texture2D = _body_sprite.sprite_frames.get_frame_texture(anim, clampi(frm, 0, body_cnt - 1))
+	if body_tex == null:
+		return {}
+	var gear_texs: Array[Texture2D] = []
+	for spr: AnimatedSprite2D in _active_gear_sprites:
+		if spr != null and spr.visible and spr.sprite_frames != null and spr.sprite_frames.has_animation(anim):
+			var g_cnt: int = spr.sprite_frames.get_frame_count(anim)
+			if g_cnt > 0:
+				var gt: Texture2D = spr.sprite_frames.get_frame_texture(anim, clampi(frm, 0, g_cnt - 1))
+				if gt != null:
+					gear_texs.append(gt)
+	return {
+		"body_tex": body_tex,
+		"gear_textures": gear_texs,
+		"flip_h": _body_sprite.flip_h,
+		"offset": SPRITE_OFFSET,
+	}
+
+
 ## Updates all 6 equipment layers from equipped_item_ids.
 ## Un-arted items (equip_sheet_path == "") cleanly hide their gear layer (base rig only, zero greybox).
 func apply_equipped_items(equipped_ids: Dictionary) -> void:

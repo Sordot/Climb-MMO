@@ -35,6 +35,8 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _party_frames: PartyFramesHud = $PartyFramesHud
 @onready var _trade_panel: TradePanel = $TradePanel
 @onready var _bank_panel: BankPanel = $BankPanel
+@onready var _loot_toast: LootToastOverlay = $LootToastOverlay
+@onready var _zone_banner: ZoneTitleBanner = $ZoneTitleBanner
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -52,6 +54,15 @@ var _cached_layer_id: String = "-"
 var _cached_level: int = 1
 var _cached_party_id: int = 0
 var _cached_party_members: Array[int] = []
+var _inventory_seeded: bool = false
+var _known_owned_counts: Dictionary = {}
+var _known_equipped_ids: Dictionary = {}
+var _known_gold: int = -1
+var _talents_seeded: bool = false
+var _known_talent_total: int = 0
+var _pending_ui_action: String = ""
+var _pending_ui_action_msec: int = 0
+var _boss_slain_bound_world: ClientWorldController = null
 
 
 func _ready() -> void:
@@ -91,7 +102,7 @@ func _ready() -> void:
 			_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel,
 			_map_overlay, _crafting_panel, _talent_panel, _system_menu,
 			_tooltip_overlay, _peer_context_menu, _inspect_panel, _chat_box,
-			_party_frames, _trade_panel, _bank_panel
+			_party_frames, _trade_panel, _bank_panel, _loot_toast, _zone_banner
 		]:
 			if is_instance_valid(node):
 				node.queue_free()
@@ -117,15 +128,15 @@ func _ready() -> void:
 		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
 		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
 		_combat_hud.toggle_talents_requested.connect(_toggle_talent_panel)
-		_inventory_panel.equip_requested.connect(_session.request_equip_item)
-		_inventory_panel.unequip_requested.connect(_session.request_unequip_slot)
-		_inventory_panel.use_potion_requested.connect(_session.request_use_potion)
-		_inventory_panel.sell_item_requested.connect(_session.request_vendor_sell)
-		_vendor_panel.repair_all_requested.connect(_session.request_vendor_repair)
-		_vendor_panel.buy_item_requested.connect(_session.request_vendor_buy)
-		_vendor_panel.sell_item_requested.connect(_session.request_vendor_sell)
+		_inventory_panel.equip_requested.connect(_on_ui_equip_requested)
+		_inventory_panel.unequip_requested.connect(_on_ui_unequip_requested)
+		_inventory_panel.use_potion_requested.connect(_on_ui_potion_requested)
+		_inventory_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
+		_vendor_panel.repair_all_requested.connect(_on_ui_vendor_repair_requested)
+		_vendor_panel.buy_item_requested.connect(_on_ui_vendor_buy_requested)
+		_vendor_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
 		_vendor_panel.closed.connect(_on_vendor_panel_ui_closed)
-		_crafting_panel.craft_requested.connect(_session.request_craft_recipe)
+		_crafting_panel.craft_requested.connect(_on_ui_craft_requested)
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
 		_map_overlay.bind_session(_session)
@@ -146,8 +157,8 @@ func _ready() -> void:
 		_trade_panel.toggle_lock_requested.connect(_session.request_trade_toggle_lock)
 		_trade_panel.confirm_trade_requested.connect(_session.request_trade_confirm)
 		_trade_panel.cancel_trade_requested.connect(_session.request_trade_cancel)
-		_bank_panel.deposit_item_requested.connect(_session.request_bank_deposit_item)
-		_bank_panel.withdraw_item_requested.connect(_session.request_bank_withdraw_item)
+		_bank_panel.deposit_item_requested.connect(_on_ui_bank_deposit_item)
+		_bank_panel.withdraw_item_requested.connect(_on_ui_bank_withdraw_item)
 		_bank_panel.deposit_gold_requested.connect(_session.request_bank_deposit_gold)
 		_bank_panel.withdraw_gold_requested.connect(_session.request_bank_withdraw_gold)
 		for panel_layer: CanvasLayer in [
@@ -519,11 +530,24 @@ func _on_client_connected(peer_id: int) -> void:
 	if _cli_bot_enabled:
 		_session.set_bot_enabled(true)
 		_system_menu.set_bot_enabled(true)
+		if is_instance_valid(_loot_toast):
+			_loot_toast.set_bot_suppressed(true)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(true)
 	else:
+		if is_instance_valid(_loot_toast):
+			_loot_toast.set_bot_suppressed(false)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(false)
+	_inventory_seeded = false
+	_known_owned_counts.clear()
+	_known_equipped_ids.clear()
+	_known_gold = -1
+	_talents_seeded = false
+	_known_talent_total = 0
+	if is_instance_valid(_zone_banner):
+		_zone_banner.reset_zone_history()
+	_bind_client_world_signals()
 	_system_menu.refresh_audio_controls()
 	_sync_dev_status_to_menu()
 
@@ -531,6 +555,17 @@ func _on_client_connected(peer_id: int) -> void:
 func _on_client_disconnected(reason: String) -> void:
 	if _is_headless:
 		return
+	_inventory_seeded = false
+	_known_owned_counts.clear()
+	_known_equipped_ids.clear()
+	_known_gold = -1
+	_talents_seeded = false
+	_known_talent_total = 0
+	_boss_slain_bound_world = null
+	if is_instance_valid(_loot_toast):
+		_loot_toast.clear_all()
+	if is_instance_valid(_zone_banner):
+		_zone_banner.reset_zone_history()
 	_debug_overlay.visible = false
 	_combat_hud.visible = false
 	_chat_box.visible = false
@@ -553,6 +588,7 @@ func _on_client_disconnected(reason: String) -> void:
 func _on_local_zone_updated(floor_id: String, layer_id: String, level: int) -> void:
 	if _is_headless:
 		return
+	var floor_changed: bool = (floor_id != _cached_floor_id)
 	_cached_floor_id = floor_id
 	_cached_layer_id = layer_id
 	_cached_level = level
@@ -560,7 +596,86 @@ func _on_local_zone_updated(floor_id: String, layer_id: String, level: int) -> v
 		_debug_overlay.set_zone_state(floor_id, layer_id, level)
 	if is_instance_valid(_talent_panel):
 		_talent_panel.set_in_hub(layer_id == "hub")
+	if floor_changed and is_instance_valid(_zone_banner):
+		_zone_banner.show_zone_entry(floor_id)
+	_bind_client_world_signals()
 	_sync_dev_status_to_menu()
+
+
+func _bind_client_world_signals() -> void:
+	if _is_headless or _session == null:
+		return
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw != null and cw != _boss_slain_bound_world:
+		_boss_slain_bound_world = cw
+		if not cw.boss_slain.is_connected(_on_boss_slain):
+			cw.boss_slain.connect(_on_boss_slain)
+
+
+func _on_boss_slain(boss_name: String) -> void:
+	if not _is_headless and is_instance_valid(_zone_banner):
+		_zone_banner.show_boss_slain(boss_name)
+
+
+func _mark_ui_action(action_tag: String) -> void:
+	_pending_ui_action = action_tag
+	_pending_ui_action_msec = Time.get_ticks_msec()
+
+
+func _consume_recent_ui_action(max_age_msec: int = 1200) -> String:
+	if _pending_ui_action.is_empty():
+		return ""
+	if Time.get_ticks_msec() - _pending_ui_action_msec > max_age_msec:
+		_pending_ui_action = ""
+		return ""
+	var act: String = _pending_ui_action
+	_pending_ui_action = ""
+	return act
+
+
+func _on_ui_equip_requested(instance_uid: int) -> void:
+	_mark_ui_action("equip")
+	_session.request_equip_item(instance_uid)
+
+
+func _on_ui_unequip_requested(slot_key: String) -> void:
+	_mark_ui_action("unequip")
+	_session.request_unequip_slot(slot_key)
+
+
+func _on_ui_potion_requested() -> void:
+	_mark_ui_action("potion")
+	_session.request_use_potion()
+
+
+func _on_ui_vendor_buy_requested(item_id: String) -> void:
+	_mark_ui_action("vendor_buy")
+	_session.request_vendor_buy(item_id)
+
+
+func _on_ui_vendor_sell_requested(instance_uid: int) -> void:
+	_mark_ui_action("vendor_sell")
+	_session.request_vendor_sell(instance_uid)
+
+
+func _on_ui_vendor_repair_requested() -> void:
+	_mark_ui_action("vendor_repair")
+	_session.request_vendor_repair()
+
+
+func _on_ui_craft_requested(recipe_id: String) -> void:
+	_mark_ui_action("craft")
+	_session.request_craft_recipe(recipe_id)
+
+
+func _on_ui_bank_deposit_item(instance_uid: int) -> void:
+	_mark_ui_action("bank_deposit")
+	_session.request_bank_deposit_item(instance_uid)
+
+
+func _on_ui_bank_withdraw_item(instance_uid: int) -> void:
+	_mark_ui_action("bank_withdraw")
+	_session.request_bank_withdraw_item(instance_uid)
 
 
 func _on_local_party_updated(party_id: int, member_ids: Array[int]) -> void:
@@ -608,6 +723,8 @@ func _on_bot_toggle_requested() -> void:
 	_session.set_bot_enabled(next_state)
 	if is_instance_valid(_system_menu):
 		_system_menu.set_bot_enabled(next_state)
+	if is_instance_valid(_loot_toast):
+		_loot_toast.set_bot_suppressed(next_state)
 	if is_instance_valid(_debug_overlay):
 		_debug_overlay.show_notice("Dev Auto-Pilot: %s" % ("ON" if next_state else "OFF"), false)
 
@@ -637,6 +754,7 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_trade_panel.update_inventory(payload)
 	if is_instance_valid(_bank_panel):
 		_bank_panel.update_inventory(payload)
+	_process_inventory_feedback(payload)
 	if is_instance_valid(_combat_hud):
 		var bonus_dmg: float = 0.0
 		var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
@@ -649,6 +767,107 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_combat_hud.set_equip_bonus_damage(bonus_dmg)
 
 
+## Guardrail: Diffs combined (bag + equipped) owned totals so unequipping/swapping gear never
+## triggers a false Loot Toast, while suppressing initial login/reconnect and Bank withdrawals.
+func _process_inventory_feedback(payload: Dictionary) -> void:
+	var new_owned: Dictionary = {}
+	var new_equipped: Dictionary = {}
+	var bag_arr: Array = payload.get("bag", []) as Array
+	for item_val: Variant in bag_arr:
+		var d: Dictionary = item_val as Dictionary
+		var iid: String = str(d.get("item_id", ""))
+		var qty: int = maxi(1, int(d.get("quantity", 1)))
+		if not iid.is_empty():
+			new_owned[iid] = int(new_owned.get(iid, 0)) + qty
+	var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
+	for slot_key_val: Variant in eq_dict.keys():
+		var slot_key: String = str(slot_key_val)
+		var d: Dictionary = eq_dict[slot_key] as Dictionary
+		var iid: String = str(d.get("item_id", ""))
+		if not iid.is_empty():
+			new_equipped[slot_key] = iid
+			new_owned[iid] = int(new_owned.get(iid, 0)) + 1
+	var new_gold: int = int(payload.get("gold", 0))
+
+	if not _inventory_seeded:
+		_inventory_seeded = true
+		_known_owned_counts = new_owned
+		_known_equipped_ids = new_equipped
+		_known_gold = new_gold
+		return
+
+	var recent_action: String = _consume_recent_ui_action()
+	var equip_changed: bool = (new_equipped != _known_equipped_ids)
+	var gold_changed: bool = (_known_gold >= 0 and new_gold != _known_gold)
+	var bank_open: bool = is_instance_valid(_bank_panel) and _bank_panel.visible
+	var suppress_toasts: bool = bank_open or recent_action == "bank_withdraw" or recent_action == "bank_deposit"
+
+	# Detect potion consumption (either via [Q] key or Inventory right-click).
+	var prev_pots: int = int(_known_owned_counts.get("health_potion", 0))
+	var cur_pots: int = int(new_owned.get("health_potion", 0))
+	var used_potion: bool = (
+		cur_pots < prev_pots
+		and not bank_open
+		and not (is_instance_valid(_vendor_panel) and _vendor_panel.visible)
+		and not _is_trade_active()
+		and recent_action != "vendor_sell"
+	)
+
+	# Detect genuinely newly acquired items (strictly total bag + equipped delta > 0).
+	var gained_items: Array[Dictionary] = []
+	if not suppress_toasts:
+		for iid_val: Variant in new_owned.keys():
+			var iid: String = str(iid_val)
+			var delta_qty: int = int(new_owned[iid]) - int(_known_owned_counts.get(iid, 0))
+			if delta_qty > 0:
+				var cfg: ItemConfig = ItemRegistry.get_item(iid)
+				if cfg != null:
+					gained_items.append({"cfg": cfg, "qty": delta_qty})
+
+	_known_owned_counts = new_owned
+	_known_equipped_ids = new_equipped
+	_known_gold = new_gold
+
+	var played_primary_sfx: bool = false
+	if recent_action == "craft" and not gained_items.is_empty():
+		if _audio_manager != null:
+			_audio_manager.play_ui_sfx("ui_anvil", -1.0)
+		played_primary_sfx = true
+	elif equip_changed:
+		if _audio_manager != null:
+			_audio_manager.play_ui_sfx("ui_equip", -1.5)
+		played_primary_sfx = true
+	elif used_potion or recent_action == "potion":
+		if _audio_manager != null:
+			_audio_manager.play_ui_sfx("ui_potion", -1.0)
+		played_primary_sfx = true
+	elif gold_changed and (recent_action == "vendor_buy" or recent_action == "vendor_sell" or recent_action == "vendor_repair" or (is_instance_valid(_vendor_panel) and _vendor_panel.visible)):
+		if _audio_manager != null:
+			_audio_manager.play_ui_sfx("ui_coin", -1.5)
+		played_primary_sfx = true
+
+	if not gained_items.is_empty():
+		var src_tag: String = "LOOT RECEIVED"
+		if recent_action == "craft":
+			src_tag = "ITEM CRAFTED"
+		elif recent_action == "vendor_buy":
+			src_tag = "PURCHASED"
+		var best_rarity: int = -1
+		for g: Dictionary in gained_items:
+			var gcfg: ItemConfig = g["cfg"] as ItemConfig
+			var gqty: int = int(g["qty"])
+			if is_instance_valid(_loot_toast):
+				_loot_toast.push_loot(gcfg, gqty, src_tag)
+			best_rarity = maxi(best_rarity, int(gcfg.rarity))
+		if _audio_manager != null:
+			if best_rarity >= int(ItemConfig.Rarity.EPIC):
+				_audio_manager.play_ui_sfx("ui_loot_epic", 0.0, 0.02)
+			elif best_rarity >= int(ItemConfig.Rarity.RARE) and not played_primary_sfx:
+				_audio_manager.play_ui_sfx("ui_loot_epic", -2.5, 0.03)
+			elif not played_primary_sfx:
+				_audio_manager.play_ui_sfx("ui_loot_common", -2.5, 0.05)
+
+
 func _on_local_professions_updated(payload: Dictionary) -> void:
 	if not _is_headless and is_instance_valid(_crafting_panel):
 		_crafting_panel.update_professions(payload)
@@ -657,10 +876,18 @@ func _on_local_professions_updated(payload: Dictionary) -> void:
 func _on_local_talents_updated(payload: Dictionary) -> void:
 	if _is_headless:
 		return
+	var ranks_dict: Dictionary = payload.get("ranks", {}) as Dictionary
+	var total_spent: int = 0
+	for rv: Variant in ranks_dict.values():
+		total_spent += int(rv)
+	if _talents_seeded and total_spent > _known_talent_total and _audio_manager != null:
+		_audio_manager.play_ui_sfx("ui_talent", -1.5)
+	_talents_seeded = true
+	_known_talent_total = total_spent
 	if is_instance_valid(_talent_panel):
 		_talent_panel.update_talents(payload)
 	if is_instance_valid(_combat_hud):
-		_combat_hud.set_talent_ranks(payload.get("ranks", {}) as Dictionary)
+		_combat_hud.set_talent_ranks(ranks_dict)
 
 
 func _on_local_fog_updated(floor_id: String, revealed_chunks: Array) -> void:
@@ -750,6 +977,8 @@ func _on_trade_closed(reason: String, completed: bool) -> void:
 		return
 	if is_instance_valid(_trade_panel):
 		_trade_panel.close_trade_ui()
+	if completed and _audio_manager != null:
+		_audio_manager.play_ui_sfx("ui_coin", -1.0)
 	if not completed and not reason.is_empty() and is_instance_valid(_debug_overlay):
 		_debug_overlay.show_notice(reason, true)
 
