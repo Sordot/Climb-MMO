@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_matriarch"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "stoneback_matriarch"
+description = "Stoneback Matriarch slain in Sunken Den"
+required_count = 1
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_potions"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 5
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "lair_of_the_matriarch"
+title = "Lair of the Matriarch"
+level = 4
+min_level = 4
+giver_npc_id = "expedition_commander"
+turn_in_npc_id = "expedition_commander"
+prerequisite_quest_ids = PackedStringArray("tusk_and_hide")
+summary = "Ascend to Floor 2, enter the Sunken Den dungeon at the far eastern edge, and defeat the Stoneback Matriarch."
+offer_text = "You've proven yourself in the lower Wing, so I'm trusting you with our highest bounty. At the far eastern rim of Floor 2 lies the Sunken Den — lair of the Stoneback Matriarch, an obsidian-plated wyrm whose tremors rattle the very pillars of Sanctuary.\n\nRally allies if you can (up to three climbers per delve), breach the Den, and slay the Matriarch. The expedition bounty is yours upon her fall."
+progress_text = "The Sunken Den awaits at the far east edge of Floor 2. Bring allies, jump her ground shockwaves, and shatter the Stoneback Matriarch."
+completion_text = "By the braziers — the Stoneback Matriarch is no more! Every climber in Sanctuary will speak of your delve. Claim the full expedition bounty; the upper floors await."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_matriarch")])
+reward_xp = 350
+reward_gold = 120
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_potions")])
+choice_items = Array[ExtResource("3_rew")]([])

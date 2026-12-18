@@ -1,6 +1,6 @@
 { "frames": [
    {
-    "filename": "human_rig 0.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 0.aseprite",
     "frame": { "x": 0, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -9,7 +9,7 @@
     "duration": 200
    },
    {
-    "filename": "human_rig 1.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 1.aseprite",
     "frame": { "x": 48, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -18,7 +18,7 @@
     "duration": 200
    },
    {
-    "filename": "human_rig 2.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 2.aseprite",
     "frame": { "x": 96, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -27,7 +27,7 @@
     "duration": 200
    },
    {
-    "filename": "human_rig 3.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 3.aseprite",
     "frame": { "x": 144, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -36,7 +36,7 @@
     "duration": 200
    },
    {
-    "filename": "human_rig 4.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 4.aseprite",
     "frame": { "x": 192, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -45,7 +45,7 @@
     "duration": 130
    },
    {
-    "filename": "human_rig 5.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 5.aseprite",
     "frame": { "x": 240, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -54,7 +54,7 @@
     "duration": 130
    },
    {
-    "filename": "human_rig 6.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 6.aseprite",
     "frame": { "x": 288, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -63,7 +63,7 @@
     "duration": 130
    },
    {
-    "filename": "human_rig 7.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 7.aseprite",
     "frame": { "x": 336, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -72,7 +72,7 @@
     "duration": 130
    },
    {
-    "filename": "human_rig 8.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 8.aseprite",
     "frame": { "x": 384, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -81,7 +81,7 @@
     "duration": 95
    },
    {
-    "filename": "human_rig 9.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 9.aseprite",
     "frame": { "x": 432, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -90,7 +90,7 @@
     "duration": 95
    },
    {
-    "filename": "human_rig 10.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 10.aseprite",
     "frame": { "x": 480, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -99,7 +99,7 @@
     "duration": 95
    },
    {
-    "filename": "human_rig 11.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 11.aseprite",
     "frame": { "x": 528, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -108,7 +108,7 @@
     "duration": 95
    },
    {
-    "filename": "human_rig 12.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 12.aseprite",
     "frame": { "x": 576, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -117,7 +117,7 @@
     "duration": 120
    },
    {
-    "filename": "human_rig 13.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 13.aseprite",
     "frame": { "x": 624, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -126,7 +126,7 @@
     "duration": 120
    },
    {
-    "filename": "human_rig 14.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 14.aseprite",
     "frame": { "x": 672, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -135,7 +135,7 @@
     "duration": 120
    },
    {
-    "filename": "human_rig 15.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 15.aseprite",
     "frame": { "x": 720, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -144,7 +144,7 @@
     "duration": 120
    },
    {
-    "filename": "human_rig 16.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 16.aseprite",
     "frame": { "x": 768, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -153,7 +153,7 @@
     "duration": 160
    },
    {
-    "filename": "human_rig 17.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 17.aseprite",
     "frame": { "x": 816, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -162,7 +162,7 @@
     "duration": 160
    },
    {
-    "filename": "human_rig 18.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 18.aseprite",
     "frame": { "x": 864, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -171,7 +171,7 @@
     "duration": 75
    },
    {
-    "filename": "human_rig 19.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 19.aseprite",
     "frame": { "x": 912, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -180,7 +180,7 @@
     "duration": 75
    },
    {
-    "filename": "human_rig 20.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 20.aseprite",
     "frame": { "x": 960, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -189,7 +189,7 @@
     "duration": 75
    },
    {
-    "filename": "human_rig 21.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 21.aseprite",
     "frame": { "x": 1008, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -198,7 +198,7 @@
     "duration": 85
    },
    {
-    "filename": "human_rig 22.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 22.aseprite",
     "frame": { "x": 1056, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -207,7 +207,7 @@
     "duration": 85
    },
    {
-    "filename": "human_rig 23.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 23.aseprite",
     "frame": { "x": 1104, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -216,7 +216,7 @@
     "duration": 85
    },
    {
-    "filename": "human_rig 24.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 24.aseprite",
     "frame": { "x": 1152, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -225,7 +225,7 @@
     "duration": 160
    },
    {
-    "filename": "human_rig 25.aseprite",
+    "filename": "human_rig (weapon_boar_tusk_cleaver) 25.aseprite",
     "frame": { "x": 1200, "y": 0, "w": 48, "h": 48 },
     "rotated": false,
     "trimmed": false,
@@ -251,11 +251,6 @@
    { "name": "dodge", "from": 18, "to": 20, "direction": "forward", "color": "#000000ff" },
    { "name": "attack", "from": 21, "to": 23, "direction": "forward", "color": "#000000ff" },
    { "name": "cast", "from": 24, "to": 25, "direction": "forward", "color": "#000000ff" }
-  ],
-  "layers": [
-   { "name": "weapon_boar_tusk_cleaver", "opacity": 255, "blendMode": "normal" }
-  ],
-  "slices": [
   ]
  }
 }

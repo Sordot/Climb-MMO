@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_vendor"]
+script = ExtResource("3_opt")
+label = "Browse Wares & Repair Gear"
+next_node_id = ""
+service_action = "OPEN_VENDOR"
+
+[sub_resource type="Resource" id="opt_gather"]
+script = ExtResource("3_opt")
+label = "Where can I gather crafting supplies?"
+next_node_id = "lore_gather"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_repair"]
+script = ExtResource("3_opt")
+label = "How does gear durability work?"
+next_node_id = "lore_repair"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Welcome to the anvil, climber! Fresh blades, sturdy armor, red tonics, and honest repairs — all priced fair for anyone brave enough to step past the archway."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vendor"), SubResource("opt_gather"), SubResource("opt_repair")])
+
+[sub_resource type="Resource" id="node_gather"]
+script = ExtResource("2_node")
+node_id = "lore_gather"
+body_text = "Glowing Cave Moss grows right along the damp stone floor just east of the Sanctuary archway, and Iron Seams glint up on the mid-cavern ledges. Every climber gets their own personal harvest timer, so you'll never race a party mate for a node."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vendor"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_repair"]
+script = ExtResource("2_node")
+node_id = "lore_repair"
+body_text = "Fall in battle and your equipped gear loses 20% durability. If an item cracks all the way to zero, its stats go dormant until I hammer it straight again. Drop by anytime and hit Repair All before heading back out."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vendor"), SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "sanctuary_quartermaster"
+display_name = "Quartermaster"
+subtitle = "Arms, Tonics & Repairs"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_gather"), SubResource("node_repair")])

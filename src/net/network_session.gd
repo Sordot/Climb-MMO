@@ -50,6 +50,10 @@ signal vendor_closed()
 signal bank_opened(bank_name: String, bank_payload: Dictionary)
 signal bank_updated(bank_payload: Dictionary)
 signal bank_closed()
+signal local_quests_updated(payload: Dictionary)
+signal npc_dialogue_opened(payload: Dictionary)
+signal npc_dialogue_closed()
+signal quest_event_received(event_type: String, quest_title: String, xp_gained: int, gold_gained: int)
 signal chat_message_received(channel: String, sender_peer_id: int, text: String)
 signal inspect_result_received(payload: Dictionary)
 signal party_invite_received(inviter_peer_id: int)
@@ -227,6 +231,7 @@ func start_client(host: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 	_client_world.set_audio_manager(_audio_manager)
 	_client_world.vendor_range_exited.connect(_on_client_vendor_range_exited)
 	_client_world.bank_range_exited.connect(_on_client_bank_range_exited)
+	_client_world.npc_dialogue_range_exited.connect(_on_client_npc_dialogue_range_exited)
 	add_child(_client_world)
 	return OK
 
@@ -633,8 +638,14 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 			if added < qty:
 				bag_full = true
 
+		# Authoritative KILL_MOB & COLLECT_ITEM quest progression for every qualifying tagged/party peer.
+		var kill_quest_updates: Array[Dictionary] = QuestService.advance_kill_objective(rec, mob_cfg.mob_id)
+		var collect_changed: bool = QuestService.sync_collect_objectives(rec)
+
 		_repository.save(rec)
-		_push_inventory_state(peer_id)
+		_push_inventory_state(peer_id, false)
+		if not kill_quest_updates.is_empty() or collect_changed or leveled_up:
+			_push_quests_state(peer_id)
 
 		if inst.combat_runtime != null:
 			if xp_gained > 0:
@@ -651,6 +662,9 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 			notice_parts.append("+%dg" % gold_gained)
 		if not loot_names.is_empty():
 			notice_parts.append("Loot: %s" % ", ".join(loot_names))
+		for qu: Dictionary in kill_quest_updates:
+			var q_suffix: String = " (Ready!)" if bool(qu["just_ready"]) else ""
+			notice_parts.append("%s: %d/%d%s" % [str(qu["obj_label"]), int(qu["count"]), int(qu["required"]), q_suffix])
 		if bag_full:
 			notice_parts.append("(Bag full!)")
 
@@ -771,12 +785,22 @@ func _refresh_peer_equipment_stats(peer_id: int) -> void:
 	cstate.apply_talent_ranks(rec.talent_ranks)
 
 
-func _push_inventory_state(peer_id: int) -> void:
+func _push_inventory_state(peer_id: int, sync_collect_quests: bool = true) -> void:
 	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
 	if rec == null:
 		return
 	var repair_cost: int = InventoryService.compute_repair_all_cost(rec)
 	_rpc_sync_inventory.rpc_id(peer_id, rec.export_inventory_payload(), repair_cost)
+	if sync_collect_quests and QuestService.sync_collect_objectives(rec):
+		_repository.save(rec)
+		_push_quests_state(peer_id)
+
+
+func _push_quests_state(peer_id: int) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null:
+		return
+	_rpc_sync_quests.rpc_id(peer_id, rec.export_quests_payload())
 
 
 func _push_professions_state(peer_id: int) -> void:
@@ -1121,9 +1145,10 @@ func _on_peer_connected(peer_id: int) -> void:
 	_rpc_enter_zone.rpc_id(peer_id, record.floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
 	_update_peer_fog_of_war(peer_id, record.floor_id, spawn_pos)
 	_push_full_fog_for_floor(peer_id, record.floor_id)
-	_push_inventory_state(peer_id)
+	_push_inventory_state(peer_id, false)
 	_push_professions_state(peer_id)
 	_push_talents_state(peer_id)
+	_push_quests_state(peer_id)
 	_push_corpse_state(peer_id)
 	_emit_server_telemetry()
 
@@ -1181,6 +1206,10 @@ func _on_client_vendor_range_exited() -> void:
 
 func _on_client_bank_range_exited() -> void:
 	bank_closed.emit()
+
+
+func _on_client_npc_dialogue_range_exited() -> void:
+	npc_dialogue_closed.emit()
 
 
 # --- Client -> Server RPCs ---
@@ -1249,21 +1278,13 @@ func _rpc_request_interact() -> void:
 			_rpc_server_notice.rpc_id(sender_id, "You are a Ghost! Reclaim your corpse before interacting.", true)
 		return
 
-	# 2. Sanctuary Vendor / Repair NPC & Vault Keeper Bank NPC interaction (Hub only; blocked for Ghosts above).
+	# 2. Unified Sanctuary Hub NPC interaction (Expedition Commander, Quartermaster, Vault Keeper).
 	var current_layer: String = _zone_manager.get_peer_layer_id(sender_id)
 	if current_layer == "hub":
-		var vendor: VendorNpc = floor_node.find_vendor_at(player.global_position)
-		if vendor != null:
-			var repair_cost: int = InventoryService.compute_repair_all_cost(record)
-			var catalog_arr: Array = []
-			for cid: String in vendor.catalog_item_ids:
-				catalog_arr.append(cid)
-			_rpc_open_vendor.rpc_id(sender_id, vendor.display_name, catalog_arr, repair_cost)
-			return
-
-		var bank: BankNpc = floor_node.find_bank_at(player.global_position)
-		if bank != null:
-			_rpc_open_bank.rpc_id(sender_id, bank.display_name, record.export_bank_payload())
+		var npc_hit: Dictionary = floor_node.find_nearest_npc_at(player.global_position)
+		if not npc_hit.is_empty():
+			var npc_id: String = str(npc_hit["npc_id"])
+			_open_npc_dialogue_for_peer(sender_id, record, npc_id)
 			return
 
 	# 3. Shared Personal Gathering Nodes (Wing-only).
@@ -1449,14 +1470,21 @@ func _rpc_request_craft_recipe(recipe_id: String) -> void:
 		if inst != null and inst.combat_runtime != null and player != null:
 			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
 
+	var craft_quest_updates: Array[Dictionary] = QuestService.advance_craft_objective(rec, recipe_id)
+	var collect_changed: bool = QuestService.sync_collect_objectives(rec)
 	_repository.save(rec)
-	_push_inventory_state(sender_id)
+	_push_inventory_state(sender_id, false)
 	_push_professions_state(sender_id)
+	if not craft_quest_updates.is_empty() or collect_changed or bool(res["char_leveled_up"]):
+		_push_quests_state(sender_id)
 
 	var parts: Array[String] = ["Crafted %s" % str(res["output_name"])]
 	parts.append("+%d %s XP" % [int(res["prof_xp"]), str(res["prof_id"]).capitalize()])
 	if bool(res["first_craft"]):
 		parts.append("First-Craft Discovery! +%d Char XP" % int(res["char_xp"]))
+	for qu: Dictionary in craft_quest_updates:
+		var q_suffix: String = " (Ready!)" if bool(qu["just_ready"]) else ""
+		parts.append("%s: %d/%d%s" % [str(qu["obj_label"]), int(qu["count"]), int(qu["required"]), q_suffix])
 	_rpc_server_notice.rpc_id(sender_id, " | ".join(parts), false)
 
 
@@ -1607,6 +1635,7 @@ func _rpc_request_dev_level_up() -> void:
 	print("[SERVER] Dev Level +1 for Peer %d -> Lv %d" % [sender_id, record.level])
 	_rpc_sync_player_meta.rpc_id(sender_id, record.level, record.class_id)
 	_push_talents_state(sender_id)
+	_push_quests_state(sender_id)
 	_rpc_server_notice.rpc_id(sender_id, "Level increased to Lv %d" % record.level, false)
 
 
@@ -2704,7 +2733,7 @@ func _rpc_request_bank_deposit_gold(amount: int) -> void:
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
 	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
-	_rpc_server_notice.rpc_id(sender_id, "Deposited %dg into Sanctuary Vault." % int(res["moved"]), false)
+	_rpc_server_notice.rpc_id(sender_id, "Deposited %dg into Sanctuary Vault." % int(res.get("amount", amount)), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2722,7 +2751,7 @@ func _rpc_request_bank_withdraw_gold(amount: int) -> void:
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
 	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
-	_rpc_server_notice.rpc_id(sender_id, "Withdrew %dg from Sanctuary Vault." % int(res["moved"]), false)
+	_rpc_server_notice.rpc_id(sender_id, "Withdrew %dg from Sanctuary Vault." % int(res.get("amount", amount)), false)
 
 
 # --- Server -> Client Social, Inspect, Party, Trade, & Bank RPCs ---
@@ -2791,3 +2820,205 @@ func _rpc_sync_bank(bank_payload: Dictionary) -> void:
 	if not is_client_mode:
 		return
 	bank_updated.emit(bank_payload)
+
+
+# --- Slice 0.13: Authoritative Quest & Branching NPC Dialogue RPCs ---
+
+func request_npc_dialogue(npc_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_npc_dialogue.rpc_id(1, npc_id)
+
+
+func request_npc_service(npc_id: String, service_action: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_npc_service.rpc_id(1, npc_id, service_action)
+
+
+func request_accept_quest(quest_id: String, npc_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_accept_quest.rpc_id(1, quest_id, npc_id)
+
+
+func request_complete_quest(quest_id: String, npc_id: String, selected_choice_index: int = -1) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_complete_quest.rpc_id(1, quest_id, npc_id, selected_choice_index)
+
+
+func request_abandon_quest(quest_id: String) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_abandon_quest.rpc_id(1, quest_id)
+
+
+func _open_npc_dialogue_for_peer(peer_id: int, record: CharacterRecord, npc_id: String) -> void:
+	var talk_updates: Array[Dictionary] = QuestService.advance_talk_objective(record, npc_id)
+	var collect_changed: bool = QuestService.sync_collect_objectives(record)
+	if not talk_updates.is_empty() or collect_changed:
+		_repository.save(record)
+		_push_quests_state(peer_id)
+		for tu: Dictionary in talk_updates:
+			var suffix: String = " (Ready!)" if bool(tu["just_ready"]) else ""
+			_rpc_server_notice.rpc_id(peer_id, "%s: %d/%d%s" % [str(tu["obj_label"]), int(tu["count"]), int(tu["required"]), suffix], false)
+	var dlg_payload: Dictionary = QuestService.build_npc_dialogue_payload(record, npc_id)
+	_rpc_open_npc_dialogue.rpc_id(peer_id, dlg_payload)
+
+
+func _validate_npc_proximity(peer_id: int, record: CharacterRecord, npc_id: String) -> bool:
+	if record == null or record.is_ghost:
+		_rpc_server_notice.rpc_id(peer_id, "You are a Ghost! Reclaim your corpse before speaking to NPCs.", true)
+		return false
+	var floor_node: FloorBase = _zone_manager.get_peer_floor_node(peer_id)
+	var player: PlayerController = _zone_manager.get_player(peer_id)
+	if floor_node == null or player == null or not floor_node.is_near_npc_id(player.global_position, npc_id, 36.0):
+		_rpc_server_notice.rpc_id(peer_id, "Move closer to %s." % DialogueRegistry.get_npc_display_name(npc_id), true)
+		return false
+	return true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_npc_dialogue(npc_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if not _validate_npc_proximity(sender_id, rec, npc_id):
+		return
+	_open_npc_dialogue_for_peer(sender_id, rec, npc_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_npc_service(npc_id: String, service_action: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if not _validate_npc_proximity(sender_id, rec, npc_id):
+		return
+	var floor_node: FloorBase = _zone_manager.get_peer_floor_node(sender_id)
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if floor_node == null or player == null:
+		return
+	if service_action == "OPEN_VENDOR":
+		var vendor: VendorNpc = floor_node.find_vendor_at(player.global_position)
+		if vendor != null and vendor.get_npc_id() == npc_id:
+			var repair_cost: int = InventoryService.compute_repair_all_cost(rec)
+			var catalog_arr: Array = []
+			for cid: String in vendor.catalog_item_ids:
+				catalog_arr.append(cid)
+			_rpc_open_vendor.rpc_id(sender_id, vendor.display_name, catalog_arr, repair_cost)
+		else:
+			_rpc_server_notice.rpc_id(sender_id, "Move closer to the Quartermaster.", true)
+	elif service_action == "OPEN_BANK":
+		var bank: BankNpc = floor_node.find_bank_at(player.global_position)
+		if bank != null and bank.get_npc_id() == npc_id:
+			_rpc_open_bank.rpc_id(sender_id, bank.display_name, rec.export_bank_payload())
+		else:
+			_rpc_server_notice.rpc_id(sender_id, "Move closer to the Vault Keeper.", true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_accept_quest(quest_id: String, npc_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if not _validate_npc_proximity(sender_id, rec, npc_id):
+		return
+	var res: Dictionary = QuestService.accept_quest(rec, quest_id, npc_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot accept quest.")), true)
+		return
+	_repository.save(rec)
+	_push_quests_state(sender_id)
+	_rpc_quest_event.rpc_id(sender_id, "accepted", str(res["title"]), 0, 0)
+	_rpc_server_notice.rpc_id(sender_id, "Quest Accepted: %s" % str(res["title"]), false)
+	# Refresh open dialogue panel with updated quest state cleanly.
+	_rpc_open_npc_dialogue.rpc_id(sender_id, QuestService.build_npc_dialogue_payload(rec, npc_id))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_complete_quest(quest_id: String, npc_id: String, selected_choice_index: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if not _validate_npc_proximity(sender_id, rec, npc_id):
+		return
+	var res: Dictionary = QuestService.complete_quest(rec, quest_id, npc_id, selected_choice_index)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot complete quest.")), true)
+		return
+
+	var xp_gained: int = int(res.get("xp_gained", 0))
+	var gold_gained: int = int(res.get("gold_gained", 0))
+	var leveled_up: bool = bool(res.get("leveled_up", false))
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+
+	if leveled_up and cstate != null:
+		cstate.update_level(rec.level, true)
+		_rpc_sync_player_meta.rpc_id(sender_id, rec.level, rec.class_id)
+		_push_talents_state(sender_id)
+		if player != null and inst != null and inst.combat_runtime != null:
+			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -76.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	if player != null and inst != null and inst.combat_runtime != null:
+		if xp_gained > 0:
+			inst.combat_runtime.queue_floating_text("+%d XP" % xp_gained, player.global_position + Vector2(0.0, -54.0), Color(0.68, 0.54, 1.0, 1.0))
+		if gold_gained > 0:
+			inst.combat_runtime.queue_floating_text("+%dg" % gold_gained, player.global_position + Vector2(0.0, -40.0), Color(1.0, 0.85, 0.25, 1.0))
+
+	_repository.save(rec)
+	_push_inventory_state(sender_id, false)
+	_push_quests_state(sender_id)
+	_rpc_quest_event.rpc_id(sender_id, "completed", str(res["title"]), xp_gained, gold_gained)
+
+	var parts: Array[String] = ["Quest Completed: %s" % str(res["title"])]
+	if xp_gained > 0:
+		parts.append("+%d XP" % xp_gained)
+	if gold_gained > 0:
+		parts.append("+%dg" % gold_gained)
+	_rpc_server_notice.rpc_id(sender_id, " | ".join(parts), false)
+	_rpc_open_npc_dialogue.rpc_id(sender_id, QuestService.build_npc_dialogue_payload(rec, npc_id))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_abandon_quest(quest_id: String) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+	var res: Dictionary = QuestService.abandon_quest(rec, quest_id)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot abandon quest.")), true)
+		return
+	_repository.save(rec)
+	_push_quests_state(sender_id)
+	_rpc_server_notice.rpc_id(sender_id, "Abandoned Quest: %s" % str(res["title"]), false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_quests(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	if is_instance_valid(_client_world):
+		_client_world.set_npc_quest_markers(payload.get("npc_markers", {}) as Dictionary)
+	local_quests_updated.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_open_npc_dialogue(payload: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	npc_dialogue_opened.emit(payload)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_quest_event(event_type: String, quest_title: String, xp_gained: int, gold_gained: int) -> void:
+	if not is_client_mode:
+		return
+	quest_event_received.emit(event_type, quest_title, xp_gained, gold_gained)

@@ -39,6 +39,7 @@ const CHATTER_FADE_SEC: float = 0.65
 @onready var _prompt_label: Label = $Visuals/PromptLabel
 
 var _sprite: AnimatedSprite2D = null
+var _quest_marker: NpcQuestMarker = null
 var _bubble_panel: PanelContainer = null
 var _bubble_label: Label = null
 var _bubble_timer: float = 0.0
@@ -54,6 +55,7 @@ func _ready() -> void:
 
 	if not Engine.is_editor_hint():
 		_setup_pixel_sprite()
+		_setup_quest_marker()
 		_chatter_cooldown = randf_range(14.0, 26.0)
 		_chatter_idx = randi() % CHATTER_LINES.size()
 
@@ -65,6 +67,7 @@ func _ready() -> void:
 		_prompt_label.text = prompt_text
 		if not Engine.is_editor_hint():
 			UiThemeFactory.style_world_prompt(_prompt_label)
+			_prompt_label.position.y = -108.0
 			_prompt_label.visible = false
 
 
@@ -87,6 +90,23 @@ func _setup_pixel_sprite() -> void:
 	_visuals.move_child(_sprite, 0)
 	if frames.has_animation(&"idle"):
 		_sprite.play(&"idle")
+
+
+func _setup_quest_marker() -> void:
+	if _visuals == null or _quest_marker != null:
+		return
+	_quest_marker = NpcQuestMarker.new()
+	_quest_marker.name = "QuestMarker"
+	_visuals.add_child(_quest_marker)
+
+
+func get_npc_id() -> String:
+	return vendor_id
+
+
+func set_quest_marker_state(state: String) -> void:
+	if _quest_marker != null:
+		_quest_marker.set_marker_state(state)
 
 
 func is_position_in_range(feet_pos: Vector2) -> bool:

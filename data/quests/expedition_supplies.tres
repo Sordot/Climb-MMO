@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_fangs"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "spider_fang"
+description = "Spider Fangs collected"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_brew"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "brew_health_potion"
+description = "Health Potion brewed (Crafting [C])"
+required_count = 1
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_boots"]
+script = ExtResource("3_rew")
+item_id = "climbers_boots"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "expedition_supplies"
+title = "Expedition Supplies"
+level = 1
+min_level = 1
+giver_npc_id = "sanctuary_quartermaster"
+turn_in_npc_id = "sanctuary_quartermaster"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Gather 2 Spider Fangs from Cave Spiders, harvest Glowing Cave Moss in the Combat Wing, and brew 1 Health Potion via Crafting [C]."
+offer_text = "Every fresh climber learns two truths fast: steel chips, and potions run dry. I need venom-cured Spider Fangs for my repair salves, and you ought to know how to mix your own crimson tonic before ascending.\n\nBring me two Spider Fangs, gather Glowing Cave Moss out in the Wing, and brew a Health Potion in your Crafting menu [C]. Keep the potion — I'll reward you with sturdy Climber's Boots."
+progress_text = "Still short on supplies? Cave Spiders drop Spider Fangs, and Glowing Cave Moss grows right on the floor east of the archway — open Crafting [C] to brew your Health Potion."
+completion_text = "Prime fangs, and a clean brew to boot! Nothing beats self-sufficiency in the Cavern. Lace up these Climber's Boots and keep your footing sharp."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_fangs"), SubResource("obj_brew")])
+reward_xp = 110
+reward_gold = 25
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_boots")])
+choice_items = Array[ExtResource("3_rew")]([])

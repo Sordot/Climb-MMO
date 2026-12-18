@@ -37,6 +37,9 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _bank_panel: BankPanel = $BankPanel
 @onready var _loot_toast: LootToastOverlay = $LootToastOverlay
 @onready var _zone_banner: ZoneTitleBanner = $ZoneTitleBanner
+@onready var _npc_dialogue_panel: NpcDialoguePanel = $NpcDialoguePanel
+@onready var _quest_log_panel: QuestLogPanel = $QuestLogPanel
+@onready var _quest_tracker_hud: QuestTrackerHud = $QuestTrackerHud
 
 var _is_headless: bool = false
 var _auto_client_mode: bool = false
@@ -64,6 +67,9 @@ var _known_talent_total: int = 0
 var _pending_ui_action: String = ""
 var _pending_ui_action_msec: int = 0
 var _boss_slain_bound_world: ClientWorldController = null
+var _cached_quests_payload: Dictionary = {}
+var _tracked_quest_ids: Array[String] = []
+var _known_active_quest_ids: Dictionary = {}
 
 
 func _ready() -> void:
@@ -89,6 +95,10 @@ func _ready() -> void:
 	_session.bank_opened.connect(_on_bank_opened)
 	_session.bank_updated.connect(_on_bank_updated)
 	_session.bank_closed.connect(_on_bank_closed)
+	_session.local_quests_updated.connect(_on_local_quests_updated)
+	_session.npc_dialogue_opened.connect(_on_npc_dialogue_opened)
+	_session.npc_dialogue_closed.connect(_on_npc_dialogue_closed)
+	_session.quest_event_received.connect(_on_quest_event_received)
 	_session.chat_message_received.connect(_on_chat_message_received)
 	_session.inspect_result_received.connect(_on_inspect_result_received)
 	_session.party_invite_received.connect(_on_party_invite_received)
@@ -104,7 +114,8 @@ func _ready() -> void:
 			_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel,
 			_map_overlay, _crafting_panel, _talent_panel, _system_menu,
 			_tooltip_overlay, _peer_context_menu, _inspect_panel, _chat_box,
-			_party_frames, _trade_panel, _bank_panel, _loot_toast, _zone_banner
+			_party_frames, _trade_panel, _bank_panel, _loot_toast, _zone_banner,
+			_npc_dialogue_panel, _quest_log_panel, _quest_tracker_hud
 		]:
 			if is_instance_valid(node):
 				node.queue_free()
@@ -131,6 +142,12 @@ func _ready() -> void:
 		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
 		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
 		_combat_hud.toggle_talents_requested.connect(_toggle_talent_panel)
+		_combat_hud.toggle_quests_requested.connect(_toggle_quest_log_panel)
+		_npc_dialogue_panel.service_requested.connect(_session.request_npc_service)
+		_npc_dialogue_panel.accept_quest_requested.connect(_on_ui_accept_quest_requested)
+		_npc_dialogue_panel.complete_quest_requested.connect(_on_ui_complete_quest_requested)
+		_quest_log_panel.abandon_quest_requested.connect(_session.request_abandon_quest)
+		_quest_log_panel.toggle_track_requested.connect(_on_toggle_track_quest_requested)
 		_inventory_panel.equip_requested.connect(_on_ui_equip_requested)
 		_inventory_panel.unequip_requested.connect(_on_ui_unequip_requested)
 		_inventory_panel.use_potion_requested.connect(_on_ui_potion_requested)
@@ -166,7 +183,8 @@ func _ready() -> void:
 		_bank_panel.withdraw_gold_requested.connect(_session.request_bank_withdraw_gold)
 		for panel_layer: CanvasLayer in [
 			_inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel,
-			_system_menu, _peer_context_menu, _inspect_panel, _trade_panel, _bank_panel
+			_system_menu, _peer_context_menu, _inspect_panel, _trade_panel, _bank_panel,
+			_npc_dialogue_panel, _quest_log_panel
 		]:
 			panel_layer.visibility_changed.connect(_sync_ui_combat_block)
 		_sync_ui_combat_block()
@@ -233,6 +251,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_crafting_panel()
 	elif event.is_action_pressed(&"toggle_talents"):
 		_toggle_talent_panel()
+	elif event.is_action_pressed(&"toggle_quests"):
+		_toggle_quest_log_panel()
 	elif event.is_action_pressed(&"ui_cancel"):
 		TooltipOverlay.hide_now()
 		if is_instance_valid(_peer_context_menu) and _peer_context_menu.visible:
@@ -249,12 +269,14 @@ func _is_trade_active() -> bool:
 
 func _close_competing_center_panels(keep_panel: CanvasLayer = null, keep_inventory: bool = false) -> void:
 	TooltipOverlay.hide_now()
-	for p: CanvasLayer in [_vendor_panel, _bank_panel, _map_overlay, _crafting_panel, _talent_panel, _inspect_panel, _peer_context_menu, _system_menu]:
+	for p: CanvasLayer in [_vendor_panel, _bank_panel, _npc_dialogue_panel, _quest_log_panel, _map_overlay, _crafting_panel, _talent_panel, _inspect_panel, _peer_context_menu, _system_menu]:
 		if is_instance_valid(p) and p != keep_panel and p.visible:
 			if p == _vendor_panel:
 				_vendor_panel.close_panel()
 			elif p == _bank_panel:
 				_bank_panel.close_panel()
+			elif p == _npc_dialogue_panel:
+				_npc_dialogue_panel.close_panel()
 			else:
 				p.visible = false
 	if not keep_inventory and is_instance_valid(_inventory_panel) and _inventory_panel != keep_panel:
@@ -306,6 +328,8 @@ func _any_gameplay_panel_open() -> bool:
 		or (is_instance_valid(_map_overlay) and _map_overlay.visible)
 		or (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
 		or (is_instance_valid(_talent_panel) and _talent_panel.visible)
+		or (is_instance_valid(_npc_dialogue_panel) and _npc_dialogue_panel.visible)
+		or (is_instance_valid(_quest_log_panel) and _quest_log_panel.visible)
 	)
 
 
@@ -331,6 +355,10 @@ func _close_gameplay_panels() -> void:
 		_crafting_panel.visible = false
 	if is_instance_valid(_talent_panel):
 		_talent_panel.visible = false
+	if is_instance_valid(_npc_dialogue_panel):
+		_npc_dialogue_panel.close_panel()
+	if is_instance_valid(_quest_log_panel):
+		_quest_log_panel.visible = false
 	_sync_ui_combat_block()
 
 
@@ -402,6 +430,18 @@ func _toggle_talent_panel() -> void:
 		if next_open:
 			_close_competing_center_panels(_talent_panel, false)
 		_talent_panel.visible = next_open
+
+
+func _toggle_quest_log_panel() -> void:
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
+		return
+	if is_instance_valid(_quest_log_panel):
+		var next_open: bool = not _quest_log_panel.visible
+		if next_open:
+			_close_competing_center_panels(_quest_log_panel, false)
+		_quest_log_panel.visible = next_open
 
 
 func _close_all_panels() -> void:
@@ -566,11 +606,15 @@ func _on_client_connected(peer_id: int) -> void:
 		_system_menu.set_bot_enabled(true)
 		if is_instance_valid(_loot_toast):
 			_loot_toast.set_bot_suppressed(true)
+		if is_instance_valid(_quest_tracker_hud):
+			_quest_tracker_hud.set_bot_suppressed(true)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(true)
 	else:
 		if is_instance_valid(_loot_toast):
 			_loot_toast.set_bot_suppressed(false)
+		if is_instance_valid(_quest_tracker_hud):
+			_quest_tracker_hud.set_bot_suppressed(false)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(false)
 	_inventory_seeded = false
@@ -579,6 +623,11 @@ func _on_client_connected(peer_id: int) -> void:
 	_known_gold = -1
 	_talents_seeded = false
 	_known_talent_total = 0
+	_cached_quests_payload.clear()
+	_tracked_quest_ids.clear()
+	_known_active_quest_ids.clear()
+	if is_instance_valid(_quest_tracker_hud):
+		_quest_tracker_hud.clear_tracker()
 	if is_instance_valid(_zone_banner):
 		_zone_banner.reset_zone_history()
 	_bind_client_world_signals()
@@ -595,9 +644,14 @@ func _on_client_disconnected(reason: String) -> void:
 	_known_gold = -1
 	_talents_seeded = false
 	_known_talent_total = 0
+	_cached_quests_payload.clear()
+	_tracked_quest_ids.clear()
+	_known_active_quest_ids.clear()
 	_boss_slain_bound_world = null
 	if is_instance_valid(_loot_toast):
 		_loot_toast.clear_all()
+	if is_instance_valid(_quest_tracker_hud):
+		_quest_tracker_hud.clear_tracker()
 	if is_instance_valid(_zone_banner):
 		_zone_banner.reset_zone_history()
 	_debug_overlay.visible = false
@@ -733,6 +787,10 @@ func _on_local_class_updated(class_id: String) -> void:
 		_vendor_panel.set_viewer_class_id(class_id)
 	if is_instance_valid(_bank_panel):
 		_bank_panel.set_viewer_class_id(class_id)
+	if is_instance_valid(_npc_dialogue_panel):
+		_npc_dialogue_panel.set_viewer_class_id(class_id)
+	if is_instance_valid(_quest_log_panel):
+		_quest_log_panel.set_viewer_class_id(class_id)
 
 
 func _on_local_race_updated(race_id: String) -> void:
@@ -770,6 +828,10 @@ func _on_bot_toggle_requested() -> void:
 		_system_menu.set_bot_enabled(next_state)
 	if is_instance_valid(_loot_toast):
 		_loot_toast.set_bot_suppressed(next_state)
+	if is_instance_valid(_quest_tracker_hud):
+		_quest_tracker_hud.set_bot_suppressed(next_state)
+		if not next_state and not _cached_quests_payload.is_empty():
+			_quest_tracker_hud.update_tracker(_cached_quests_payload, _tracked_quest_ids)
 	if is_instance_valid(_debug_overlay):
 		_debug_overlay.show_notice("Dev Auto-Pilot: %s" % ("ON" if next_state else "OFF"), false)
 
@@ -908,6 +970,8 @@ func _process_inventory_feedback(payload: Dictionary) -> void:
 			src_tag = "ITEM CRAFTED"
 		elif recent_action == "vendor_buy":
 			src_tag = "PURCHASED"
+		elif recent_action == "quest_complete":
+			src_tag = "QUEST REWARD"
 		var best_rarity: int = -1
 		for g: Dictionary in gained_items:
 			var gcfg: ItemConfig = g["cfg"] as ItemConfig
@@ -990,6 +1054,83 @@ func _on_bank_updated(bank_payload: Dictionary) -> void:
 func _on_bank_closed() -> void:
 	if not _is_headless and is_instance_valid(_bank_panel):
 		_bank_panel.close_panel()
+
+
+func _on_ui_accept_quest_requested(quest_id: String, npc_id: String) -> void:
+	_mark_ui_action("quest_accept")
+	_session.request_accept_quest(quest_id, npc_id)
+
+
+func _on_ui_complete_quest_requested(quest_id: String, npc_id: String, choice_index: int) -> void:
+	_mark_ui_action("quest_complete")
+	_session.request_complete_quest(quest_id, npc_id, choice_index)
+
+
+func _on_local_quests_updated(payload: Dictionary) -> void:
+	if _is_headless:
+		return
+	_cached_quests_payload = payload
+	var active_dict: Dictionary = payload.get("active", {}) as Dictionary
+
+	# Prune completed/abandoned quests from tracker list.
+	var i: int = _tracked_quest_ids.size() - 1
+	while i >= 0:
+		if not active_dict.has(_tracked_quest_ids[i]):
+			_tracked_quest_ids.remove_at(i)
+		i -= 1
+
+	# Auto-track newly accepted quests (up to MAX_TRACKED_QUESTS).
+	for qid_val: Variant in active_dict.keys():
+		var qid: String = str(qid_val)
+		if not _known_active_quest_ids.has(qid):
+			if not _tracked_quest_ids.has(qid) and _tracked_quest_ids.size() < QuestTrackerHud.MAX_TRACKED_QUESTS:
+				_tracked_quest_ids.append(qid)
+
+	_known_active_quest_ids.clear()
+	for qid_val: Variant in active_dict.keys():
+		_known_active_quest_ids[str(qid_val)] = true
+
+	if is_instance_valid(_quest_log_panel):
+		_quest_log_panel.update_quests(payload, _tracked_quest_ids)
+	if is_instance_valid(_quest_tracker_hud):
+		_quest_tracker_hud.update_tracker(payload, _tracked_quest_ids)
+	if is_instance_valid(_map_overlay):
+		_map_overlay.set_npc_quest_markers(payload.get("npc_markers", {}) as Dictionary)
+
+
+func _on_toggle_track_quest_requested(quest_id: String) -> void:
+	if _tracked_quest_ids.has(quest_id):
+		_tracked_quest_ids.erase(quest_id)
+	else:
+		if _tracked_quest_ids.size() >= QuestTrackerHud.MAX_TRACKED_QUESTS:
+			_tracked_quest_ids.remove_at(0)
+		_tracked_quest_ids.append(quest_id)
+	if is_instance_valid(_quest_log_panel):
+		_quest_log_panel.update_quests(_cached_quests_payload, _tracked_quest_ids)
+	if is_instance_valid(_quest_tracker_hud):
+		_quest_tracker_hud.update_tracker(_cached_quests_payload, _tracked_quest_ids)
+
+
+func _on_npc_dialogue_opened(payload: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_npc_dialogue_panel):
+		_close_competing_center_panels(_npc_dialogue_panel, false)
+		_npc_dialogue_panel.open_dialogue(payload)
+
+
+func _on_npc_dialogue_closed() -> void:
+	if not _is_headless and is_instance_valid(_npc_dialogue_panel):
+		_npc_dialogue_panel.close_panel()
+
+
+func _on_quest_event_received(event_type: String, _quest_title: String, _xp_gained: int, gold_gained: int) -> void:
+	if _is_headless or _audio_manager == null:
+		return
+	if event_type == "accepted":
+		_audio_manager.play_ui_sfx("ui_quest_accept", -1.0, 0.02)
+	elif event_type == "completed":
+		_audio_manager.play_ui_sfx("ui_quest_complete", -0.5, 0.02)
+		if gold_gained > 0:
+			_audio_manager.play_ui_sfx("ui_coin", -2.5, 0.04)
 
 
 func _on_chat_message_received(channel: String, sender_peer_id: int, text: String) -> void:

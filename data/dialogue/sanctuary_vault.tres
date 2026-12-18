@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_bank"]
+script = ExtResource("3_opt")
+label = "Open Personal Vault"
+next_node_id = ""
+service_action = "OPEN_BANK"
+
+[sub_resource type="Resource" id="opt_bop"]
+script = ExtResource("3_opt")
+label = "Can I store soulbound dungeon relics here?"
+next_node_id = "lore_bop"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_ghost"]
+script = ExtResource("3_opt")
+label = "What happens if I fall in the Combat Wing?"
+next_node_id = "lore_ghost"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Sanctuary iron keeps what the cavern tries to claim. Twenty-four warded vault slots and a personal coin coffer await whenever your pack runs heavy."
+options = Array[ExtResource("3_opt")]([SubResource("opt_bank"), SubResource("opt_bop"), SubResource("opt_ghost")])
+
+[sub_resource type="Resource" id="node_bop"]
+script = ExtResource("2_node")
+node_id = "lore_bop"
+body_text = "Indeed. Bind-on-Pickup trophies — like relics claimed from the Stoneback Matriarch — cannot be traded to other climbers, but they rest safely inside your personal Sanctuary Vault anytime."
+options = Array[ExtResource("3_opt")]([SubResource("opt_bank"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_ghost"]
+script = ExtResource("2_node")
+node_id = "lore_ghost"
+body_text = "Should you fall, your spirit returns here to the Safe Zone. Check your Map [M] for the glowing Corpse pin, glide back unseen by monsters, and reclaim your body with [E] from a safe step away."
+options = Array[ExtResource("3_opt")]([SubResource("opt_bank"), SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "sanctuary_vault"
+display_name = "Vault Keeper"
+subtitle = "Sanctuary Vault & Gold Storage"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_bop"), SubResource("node_ghost")])

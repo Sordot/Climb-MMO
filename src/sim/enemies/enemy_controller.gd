@@ -188,6 +188,12 @@ func export_snapshot() -> EnemySnapshot:
 	snap.target_peer_id = target_peer_id
 	snap.taunt_remaining = taunt_timer
 	snap.statuses = status_effects.export_packet()
+	if _pending_ranged_spit:
+		var spit_origin: Vector2 = global_position + Vector2(float(facing) * 14.0, -14.0)
+		var to_aim: Vector2 = _spit_target_pos - spit_origin
+		snap.telegraph_aim_angle = to_aim.angle() if to_aim.length_squared() > 1.0 else (deg_to_rad(-42.0) if facing >= 0 else deg_to_rad(-138.0))
+	else:
+		snap.telegraph_aim_angle = 0.0 if facing >= 0 else PI
 	return snap
 
 
@@ -537,8 +543,8 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 
 	var is_perched: bool = (not config.can_climb_ladders and not config.can_jump_chase) and (_perch_grace_timer >= config.anti_perch_grace_sec)
 
-	# 1. Ground-level primary telegraphed attack.
-	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= GROUND_COMBAT_HEIGHT_PX:
+	# 1. Ground-level primary telegraphed attack (require clear solid-wall LOS so mobs never attack through walls).
+	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= GROUND_COMBAT_HEIGHT_PX and _has_solid_los_to(target.global_position + Vector2(0.0, -14.0)):
 		facing = 1 if to_target.x >= 0.0 else -1
 		_pending_ranged_spit = false
 		_active_windup_total = config.attack_windup_sec
@@ -711,10 +717,13 @@ func _step_windup(delta: float, target: PlayerController) -> void:
 	_apply_gravity(delta)
 	move_and_slide()
 
-	# Track perched target position until final 0.15s lock-in so player can dodge/sidestep the spit.
+	# Smoothly track perched target position until final 0.15s lock-in so the visual aim indicator
+	# follows the player naturally and the fired projectile always matches the locked indicator.
 	if _pending_ranged_spit and target != null and _state_timer > 0.15:
-		facing = 1 if target.global_position.x >= global_position.x else -1
-		_spit_target_pos = target.global_position + Vector2(0.0, -24.0)
+		var desired_pos: Vector2 = target.global_position + Vector2(0.0, -24.0)
+		var track_t: float = 1.0 - exp(-7.5 * delta)
+		_spit_target_pos = _spit_target_pos.lerp(desired_pos, track_t)
+		facing = 1 if _spit_target_pos.x >= global_position.x else -1
 
 	if _state_timer <= 0.0:
 		if target != null and not _pending_ranged_spit:
@@ -780,6 +789,18 @@ func _step_attack(delta: float) -> Dictionary:
 		velocity.x *= 0.25
 
 	return action
+
+
+func _has_solid_los_to(world_point: Vector2) -> bool:
+	var w2d: World2D = get_world_2d()
+	if w2d == null:
+		return true
+	var from_pt: Vector2 = global_position + Vector2(0.0, -12.0)
+	if from_pt.distance_squared_to(world_point) <= 4.0:
+		return true
+	var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(from_pt, world_point, 1)
+	ray.hit_from_inside = true
+	return w2d.direct_space_state.intersect_ray(ray).is_empty()
 
 
 func _step_recovery(delta: float, target: PlayerController) -> void:

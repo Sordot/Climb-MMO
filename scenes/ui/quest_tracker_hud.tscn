@@ -1,0 +1,56 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/quest_tracker_hud.gd" id="1_tracker"]
+
+[node name="QuestTrackerHud" type="CanvasLayer"]
+layer = 9
+script = ExtResource("1_tracker")
+
+[node name="Anchor" type="PanelContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -246.0
+offset_top = 42.0
+offset_right = -12.0
+offset_bottom = 86.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="VBox" type="VBoxContainer" parent="Anchor"]
+layout_mode = 2
+theme_override_constants/separation = 4
+mouse_filter = 2
+
+[node name="HeaderRow" type="HBoxContainer" parent="Anchor/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+mouse_filter = 2
+
+[node name="ScrollIcon" type="TextureRect" parent="Anchor/VBox/HeaderRow"]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HeaderLabel" type="Label" parent="Anchor/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "Quests"
+
+[node name="CollapseButton" type="Button" parent="Anchor/VBox/HeaderRow"]
+custom_minimum_size = Vector2(20, 18)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 10
+text = "-"
+
+[node name="EntriesBox" type="VBoxContainer" parent="Anchor/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 5
+mouse_filter = 2

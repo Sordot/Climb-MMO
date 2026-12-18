@@ -57,6 +57,8 @@ const SFX_PATHS: Dictionary = {
 	"ui_talent": "res://assets/audio/sfx/ui_talent.wav",
 	"ui_loot_common": "res://assets/audio/sfx/ui_loot_common.wav",
 	"ui_loot_epic": "res://assets/audio/sfx/ui_loot_epic.wav",
+	"ui_quest_accept": "res://assets/audio/sfx/ui_quest_accept.wav",
+	"ui_quest_complete": "res://assets/audio/sfx/ui_quest_complete.wav",
 }
 
 const AMBIENCE_PATHS: Dictionary = {

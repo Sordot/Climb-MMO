@@ -20,6 +20,9 @@ const MAP_ICON_PATHS: Dictionary = {
 	"node": "res://assets/icons/map/map_node.png",
 	"corpse": "res://assets/icons/map/map_corpse.png",
 	"boss": "res://assets/icons/map/map_boss.png",
+	"quest_available": "res://assets/icons/ui/quest_available.png",
+	"quest_turnin": "res://assets/icons/ui/quest_turnin.png",
+	"quest_in_progress": "res://assets/icons/ui/quest_in_progress.png",
 }
 
 static var _icon_cache: Dictionary = {}
@@ -32,6 +35,8 @@ var local_player_pos: Vector2 = Vector2.ZERO
 ## Array of [peer_id, x, y, layer_id]
 var party_pins: Array = []
 var corpse_info: Dictionary = {}
+## npc_id -> "turnin" | "available" | "in_progress" | ""
+var npc_quest_markers: Dictionary = {}
 
 
 static func get_map_icon(icon_key: String) -> Texture2D:
@@ -167,6 +172,7 @@ func _draw() -> void:
 			offset_y + (vendor.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
 		)
 		_draw_marker(vendor_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.98, 0.82, 0.28, 1.0))
+		_draw_npc_quest_pin(vendor.get_npc_id(), mp + Vector2(0.0, -14.0))
 
 	var bank_tex: Texture2D = get_map_icon("bank")
 	for bank: BankNpc in floor_node.get_banks():
@@ -177,6 +183,20 @@ func _draw() -> void:
 			offset_y + (bank.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
 		)
 		_draw_marker(bank_tex, mp, Color.WHITE, Vector2(8.0, 8.0), Color(0.54, 0.72, 0.98, 1.0))
+		_draw_npc_quest_pin(bank.get_npc_id(), mp + Vector2(0.0, -14.0))
+
+	for qnpc: QuestNpc in floor_node.get_quest_npcs():
+		if not _is_explored(qnpc.global_position + Vector2(0.0, -24.0)):
+			continue
+		var mp: Vector2 = Vector2(
+			offset_x + (qnpc.global_position.x - min_x) * scale_uniform,
+			offset_y + (qnpc.global_position.y - 24.0 - WORLD_MIN_Y) * scale_uniform
+		)
+		var q_state: String = str(npc_quest_markers.get(qnpc.get_npc_id(), ""))
+		if not q_state.is_empty():
+			_draw_npc_quest_pin(qnpc.get_npc_id(), mp + Vector2(0.0, -6.0))
+		else:
+			draw_rect(Rect2(Vector2(floorf(mp.x) - 4.0, floorf(mp.y) - 4.0), Vector2(8.0, 8.0)), Color(0.86, 0.34, 0.38, 1.0), true)
 
 	var node_tex: Texture2D = get_map_icon("node")
 	for gnode: GatheringNode in floor_node.get_gathering_nodes():
@@ -236,6 +256,16 @@ func _draw() -> void:
 	)
 	var player_tex: Texture2D = get_map_icon("player")
 	_draw_marker(player_tex, lmp, Color.WHITE, Vector2(10.0, 10.0), Color(1.0, 0.95, 0.42, 1.0))
+
+
+func _draw_npc_quest_pin(npc_id: String, center: Vector2) -> void:
+	var state: String = str(npc_quest_markers.get(npc_id, ""))
+	if state.is_empty():
+		return
+	var key: String = "quest_%s" % state
+	var tex: Texture2D = get_map_icon(key)
+	var fallback_col: Color = Color(1.0, 0.88, 0.32, 1.0) if state != "in_progress" else Color(0.76, 0.82, 0.90, 1.0)
+	_draw_marker(tex, center, Color.WHITE, Vector2(8.0, 10.0), fallback_col)
 
 
 func _draw_marker(tex: Texture2D, center: Vector2, modulate_col: Color, fallback_size: Vector2, fallback_col: Color = Color.WHITE) -> void:

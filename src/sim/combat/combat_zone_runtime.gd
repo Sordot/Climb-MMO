@@ -715,6 +715,16 @@ func _spawn_player_projectile(
 
 
 func _spawn_enemy_ground_wave(enemy: EnemyController, origin: Vector2, facing_dir: int) -> void:
+	# Guard: never spawn a ground shockwave inside or on the far side of a solid wall/pillar.
+	if is_instance_valid(floor_node):
+		var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+		var check_from: Vector2 = enemy.global_position + Vector2(0.0, -10.0)
+		var check_to: Vector2 = origin + Vector2(float(facing_dir) * 8.0, 0.0)
+		var spawn_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(check_from, check_to, LAYER_WORLD_SOLID_MASK)
+		spawn_ray.hit_from_inside = true
+		if not space_state.intersect_ray(spawn_ray).is_empty():
+			return
+
 	var proj: ProjectileBody = ProjectileBody.new()
 	proj.proj_uid = _next_proj_uid
 	_next_proj_uid += 1
@@ -1159,8 +1169,12 @@ func _step_projectiles(
 		var step_vec: Vector2 = proj.velocity * delta
 		var next_pos: Vector2 = proj.position + step_vec
 
-		# Solid terrain wall collision ray.
-		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(proj.position, next_pos, LAYER_WORLD_SOLID_MASK)
+		# Solid terrain wall collision ray (hit_from_inside = true + leading edge check for ground waves).
+		var probe_end: Vector2 = next_pos
+		if proj.is_ground_wave and absf(proj.velocity.x) > 1.0:
+			probe_end.x += signf(proj.velocity.x) * proj.hitbox_half_size.x
+		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(proj.position, probe_end, LAYER_WORLD_SOLID_MASK)
+		ray.hit_from_inside = true
 		var wall_hit: Dictionary = space_state.intersect_ray(ray)
 		if not wall_hit.is_empty():
 			proj.position = wall_hit["position"] as Vector2

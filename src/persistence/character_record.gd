@@ -9,6 +9,7 @@ const DEFAULT_BAG_CAPACITY: int = 16
 const DEFAULT_BANK_CAPACITY: int = 24
 const MAX_PROFESSION_LEVEL: int = 99
 const TALENT_RESET_GOLD_COST: int = 10
+const MAX_ACTIVE_QUESTS: int = 10
 
 var character_id: String = ""
 var race_id: String = "human"
@@ -46,6 +47,11 @@ var talent_ranks: Dictionary = {}
 
 # Strict 8-hour Dungeon Lockouts: dungeon_id -> expiry unix timestamp (int)
 var dungeon_lockouts: Dictionary = {}
+
+# Authoritative Quest State (Slice 0.13):
+# active_quests: quest_id -> { "progress": Array[int] }
+var active_quests: Dictionary = {}
+var completed_quests: PackedStringArray = PackedStringArray()
 
 
 static func get_xp_for_next_level(current_level: int) -> int:
@@ -127,6 +133,14 @@ func duplicate_record() -> CharacterRecord:
 	copy.discovered_recipes = discovered_recipes.duplicate()
 	copy.talent_ranks = talent_ranks.duplicate()
 	copy.dungeon_lockouts = dungeon_lockouts.duplicate()
+	for qid_val: Variant in active_quests.keys():
+		var qid: String = str(qid_val)
+		var q_entry: Dictionary = active_quests[qid] as Dictionary
+		var prog_copy: Array[int] = []
+		for pv: Variant in (q_entry.get("progress", []) as Array):
+			prog_copy.append(int(pv))
+		copy.active_quests[qid] = {"progress": prog_copy}
+	copy.completed_quests = completed_quests.duplicate()
 	return copy
 
 
@@ -206,4 +220,25 @@ func export_talents_payload() -> Dictionary:
 		"available_points": get_available_talent_points(),
 		"ranks": talent_ranks.duplicate(),
 		"reset_cost": TALENT_RESET_GOLD_COST,
+	}
+
+
+func export_quests_payload() -> Dictionary:
+	var active_dict: Dictionary = {}
+	for qid_val: Variant in active_quests.keys():
+		var qid: String = str(qid_val)
+		var entry: Dictionary = active_quests[qid] as Dictionary
+		var prog_arr: Array = []
+		for pv: Variant in (entry.get("progress", []) as Array):
+			prog_arr.append(int(pv))
+		active_dict[qid] = {"progress": prog_arr}
+	var comp_arr: Array = []
+	for cid: String in completed_quests:
+		comp_arr.append(cid)
+	return {
+		"active": active_dict,
+		"completed": comp_arr,
+		"max_active": MAX_ACTIVE_QUESTS,
+		"player_level": level,
+		"npc_markers": QuestService.compute_all_npc_markers(self),
 	}

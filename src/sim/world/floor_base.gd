@@ -26,6 +26,7 @@ var _ladders_cache: Array[ClimbableLadder] = []
 var _mob_spawns_cache: Array[MobSpawnMarker] = []
 var _vendors_cache: Array[VendorNpc] = []
 var _banks_cache: Array[BankNpc] = []
+var _quest_npcs_cache: Array[QuestNpc] = []
 var _gathering_nodes_cache: Array[GatheringNode] = []
 var _caches_built: bool = false
 
@@ -57,12 +58,15 @@ func rebuild_static_caches() -> void:
 
 	_vendors_cache.clear()
 	_banks_cache.clear()
+	_quest_npcs_cache.clear()
 	if _npcs_container != null:
 		for child: Node in _npcs_container.get_children():
 			if child is VendorNpc:
 				_vendors_cache.append(child as VendorNpc)
 			elif child is BankNpc:
 				_banks_cache.append(child as BankNpc)
+			elif child is QuestNpc:
+				_quest_npcs_cache.append(child as QuestNpc)
 
 	_gathering_nodes_cache.clear()
 	if _nodes_container != null:
@@ -145,6 +149,67 @@ func find_bank_at(feet_pos: Vector2) -> BankNpc:
 		if bank.is_position_in_range(feet_pos):
 			return bank
 	return null
+
+
+func get_quest_npcs() -> Array[QuestNpc]:
+	if not _caches_built:
+		rebuild_static_caches()
+	return _quest_npcs_cache
+
+
+func find_quest_npc_at(feet_pos: Vector2) -> QuestNpc:
+	for qnpc: QuestNpc in get_quest_npcs():
+		if qnpc.is_position_in_range(feet_pos):
+			return qnpc
+	return null
+
+
+## Finds the closest Hub NPC (QuestNpc, VendorNpc, or BankNpc) within interact range.
+## Returns {"npc_id": String, "node": Node2D} or empty Dictionary.
+func find_nearest_npc_at(feet_pos: Vector2) -> Dictionary:
+	var best_node: Node2D = null
+	var best_id: String = ""
+	var best_dist: float = INF
+	for qnpc: QuestNpc in get_quest_npcs():
+		if qnpc.is_position_in_range(feet_pos):
+			var d: float = absf(feet_pos.x - qnpc.global_position.x)
+			if d < best_dist:
+				best_dist = d
+				best_node = qnpc
+				best_id = qnpc.get_npc_id()
+	for vendor: VendorNpc in get_vendors():
+		if vendor.is_position_in_range(feet_pos):
+			var d: float = absf(feet_pos.x - vendor.global_position.x)
+			if d < best_dist:
+				best_dist = d
+				best_node = vendor
+				best_id = vendor.get_npc_id()
+	for bank: BankNpc in get_banks():
+		if bank.is_position_in_range(feet_pos):
+			var d: float = absf(feet_pos.x - bank.global_position.x)
+			if d < best_dist:
+				best_dist = d
+				best_node = bank
+				best_id = bank.get_npc_id()
+	if best_node == null:
+		return {}
+	return {"npc_id": best_id, "node": best_node}
+
+
+## Returns true if the player is standing in interact range of the specific `npc_id`.
+func is_near_npc_id(feet_pos: Vector2, npc_id: String, extra_radius: float = 0.0) -> bool:
+	if npc_id.is_empty():
+		return false
+	for qnpc: QuestNpc in get_quest_npcs():
+		if qnpc.get_npc_id() == npc_id:
+			return absf(feet_pos.x - qnpc.global_position.x) <= (qnpc.interact_radius + extra_radius) and absf(feet_pos.y - qnpc.global_position.y) <= 56.0
+	for vendor: VendorNpc in get_vendors():
+		if vendor.get_npc_id() == npc_id:
+			return absf(feet_pos.x - vendor.global_position.x) <= (vendor.interact_radius + extra_radius) and absf(feet_pos.y - vendor.global_position.y) <= 56.0
+	for bank: BankNpc in get_banks():
+		if bank.get_npc_id() == npc_id:
+			return absf(feet_pos.x - bank.global_position.x) <= (bank.interact_radius + extra_radius) and absf(feet_pos.y - bank.global_position.y) <= 56.0
+	return false
 
 
 func get_gathering_nodes() -> Array[GatheringNode]:

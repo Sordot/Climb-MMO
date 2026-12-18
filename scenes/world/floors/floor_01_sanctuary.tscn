@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_01_sanctuary.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/sprites/world/floor_01_tileset.tres" id="2_tileset"]
@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://data/mobs/tunnel_boar.tres" id="7_boar"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/vendor_npc.tscn" id="8_vendor"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/bank_npc.tscn" id="12_bank"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/quest_npc.tscn" id="13_quest_npc"]
 [ext_resource type="PackedScene" path="res://scenes/world/props/gathering_node.tscn" id="9_gather_node"]
 [ext_resource type="Resource" path="res://data/gathering/glowing_cave_moss.tres" id="10_moss_cfg"]
 [ext_resource type="Resource" path="res://data/gathering/iron_seam.tres" id="11_iron_cfg"]
@@ -145,12 +146,21 @@ position = Vector2(-384, 0)
 vendor_id = "sanctuary_quartermaster"
 display_name = "Quartermaster"
 prompt_text = "[E] Talk / Trade"
+interact_radius = 52.0
+
+[node name="ExpeditionCommander" parent="Npcs" instance=ExtResource("13_quest_npc")]
+position = Vector2(-248, 0)
+npc_id = "expedition_commander"
+display_name = "Expedition Commander"
+prompt_text = "[E] Talk"
+interact_radius = 52.0
 
 [node name="VaultKeeper" parent="Npcs" instance=ExtResource("12_bank")]
 position = Vector2(-128, 0)
 bank_id = "sanctuary_vault"
 display_name = "Vault Keeper"
-prompt_text = "[E] Open Bank"
+prompt_text = "[E] Talk / Vault"
+interact_radius = 52.0
 
 [node name="GatheringNodes" type="Node2D" parent="."]
 z_index = -1

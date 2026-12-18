@@ -72,6 +72,12 @@ const VFX_IMPACT_PATH: String = "res://assets/sprites/vfx/vfx_impact_burst.png"
 const VFX_SHIELD_PATH: String = "res://assets/sprites/vfx/vfx_shield_flare.png"
 const VFX_LEVELUP_PATH: String = "res://assets/sprites/vfx/vfx_levelup_pillar.png"
 
+const SLASH_FRAME_W: float = 64.0
+const SLASH_FRAME_H: float = 48.0
+const SLASH_FRAME_COUNT: int = 5
+const SLASH_PIVOT_U: float = 18.0 / 64.0
+const SLASH_PIVOT_V: float = 25.0 / 48.0
+
 static var _vfx_tex_cache: Dictionary = {}
 
 
@@ -329,7 +335,7 @@ func set_aim_reticle(active: bool, world_pos: Vector2, color: Color = Color(0.55
 	queue_redraw()
 
 
-func push_events(events: Array) -> void:
+func push_events(events: Array, skip_melee_arc: bool = false) -> void:
 	if _disabled or events.is_empty():
 		return
 	var drew_canvas_vfx: bool = false
@@ -340,6 +346,17 @@ func push_events(events: Array) -> void:
 		var kind: String = str(ev[0])
 		var world_pos: Vector2 = Vector2(float(ev[1]), float(ev[2]))
 		var color: Color = Color.hex(int(ev[3]))
+
+		if kind == "melee_arc":
+			if skip_melee_arc:
+				continue
+			var box_w: float = float(ev[4])
+			var d_x: float = float(ev[6]) if ev.size() >= 7 else 1.0
+			var hvy: bool = ev.size() >= 8 and int(ev[7]) != 0
+			var approx_pivot: Vector2 = world_pos - Vector2(d_x * (box_w * 0.5 + 4.0), 2.0)
+			spawn_melee_slash(approx_pivot, box_w, d_x, color, hvy)
+			drew_canvas_vfx = true
+			continue
 
 		if kind == "text":
 			var txt_str: String = str(ev[4])
@@ -428,16 +445,81 @@ func push_events(events: Array) -> void:
 				item.color = color
 				item.param_a = float(ev[4])
 				item.param_b = float(ev[5])
-				if kind == "melee_arc":
-					item.dir_x = float(ev[6]) if ev.size() >= 7 else 1.0
-					item.is_heavy = ev.size() >= 8 and int(ev[7]) != 0
-					item.duration = 0.22 if item.is_heavy else 0.17
-				else:
-					item.duration = maxf(0.18, item.param_b)
+				item.duration = maxf(0.18, item.param_b)
 				_vfx_items.append(item)
 				drew_canvas_vfx = true
 	if drew_canvas_vfx:
 		queue_redraw()
+
+
+## Spawns a shoulder-pivot-anchored 5-frame pixel melee crescent scaled by weapon reach/weight,
+## plus 4-6 pooled directional blade-tip spark motes curved along the outer sweep path.
+func spawn_melee_slash(
+	shoulder_pivot: Vector2,
+	reach_px: float,
+	dir_x: float,
+	tint: Color,
+	is_heavy: bool
+) -> void:
+	if _disabled:
+		return
+	var dir_sign: float = 1.0 if dir_x >= 0.0 else -1.0
+	var is_greatsword_heavy: bool = is_heavy or reach_px >= 70.0
+	var is_compact: bool = (not is_greatsword_heavy) and reach_px <= 50.0
+
+	var sc: float = 1.0
+	var dur: float = 0.18
+	if is_greatsword_heavy:
+		sc = clampf(reach_px / 54.0, 1.24, 1.44)
+		dur = 0.24
+	elif is_compact:
+		sc = clampf(reach_px / 54.0, 0.80, 0.90)
+		dur = 0.14
+	else:
+		sc = clampf(reach_px / 54.0, 1.00, 1.16)
+		dur = 0.18
+
+	var slash_tint: Color = tint
+	if is_greatsword_heavy and reach_px >= 72.0:
+		# Subtle crimson-gold heavy cleave edge warmth on oversized 2H swings while respecting vivid skill tints.
+		slash_tint = tint.lerp(Color(1.0, 0.62, 0.42, 1.0), 0.34)
+
+	if _vfx_items.size() < MAX_VFX_ITEMS:
+		var item: VfxItem = _alloc_vfx()
+		item.kind = "melee_arc"
+		item.pos = shoulder_pivot
+		item.color = slash_tint
+		item.param_a = sc
+		item.param_b = reach_px
+		item.dir_x = dir_sign
+		item.is_heavy = is_greatsword_heavy
+		item.duration = dur
+		_vfx_items.append(item)
+
+	# Pooled arc-following blade-tip spark / air-mote particles (zero allocations, skipped on --bot / --headless).
+	if not _bot_lightweight:
+		var spark_count: int = 6 if is_greatsword_heavy else (4 if is_compact else 5)
+		var room: int = MAX_SPARKS - _sparks.size()
+		var spawn_n: int = mini(spark_count, room)
+		var rx: float = 41.0 * sc
+		var ry: float = 21.5 * sc
+		var spark_tint: Color = Color(1.0, 0.72, 0.46, 1.0) if (is_greatsword_heavy and reach_px >= 72.0) else slash_tint.lerp(Color.WHITE, 0.42)
+		for i: int in range(spawn_n):
+			var frac: float = float(i) / maxf(1.0, float(spawn_n - 1)) if spawn_n > 1 else 0.5
+			var ang: float = lerpf(-1.12, 0.82, frac) + randf_range(-0.10, 0.10)
+			var local_pt: Vector2 = Vector2(cos(ang) * rx * dir_sign, sin(ang) * ry)
+			# Downward-sweep tangent velocity + slight outward peel off the outer cutting edge
+			var tangent: Vector2 = Vector2(-sin(ang) * dir_sign, cos(ang)).normalized()
+			var outward: Vector2 = Vector2(cos(ang) * dir_sign, sin(ang) * 0.55).normalized()
+			var spd: float = randf_range(95.0, 175.0) if is_greatsword_heavy else randf_range(68.0, 130.0)
+			var sp: SparkParticle = _alloc_spark()
+			sp.pos = shoulder_pivot + local_pt + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
+			sp.vel = (tangent * 0.74 + outward * 0.26) * spd
+			sp.color = spark_tint.lerp(Color.WHITE, randf_range(0.15, 0.55))
+			sp.size = randf_range(2.0, 3.2) if is_greatsword_heavy else randf_range(1.5, 2.3)
+			sp.duration = randf_range(0.14, 0.24) if is_greatsword_heavy else randf_range(0.11, 0.18)
+			_sparks.append(sp)
+	queue_redraw()
 
 
 func _spawn_sparks(origin: Vector2, color: Color, dir_x: float, count: int, is_heavy: bool) -> void:
@@ -705,22 +787,35 @@ func _draw() -> void:
 		if item.kind == "melee_arc":
 			var slash_tex: Texture2D = _get_vfx_tex(VFX_SLASH_PATH)
 			if slash_tex != null:
-				var f_idx: int = mini(3, int(t * 4.0))
-				var src_r: Rect2 = Rect2(float(f_idx * 48), 0.0, 48.0, 36.0)
-				var sc: float = clampf(item.param_a / 42.0, 0.95, 1.55) * (1.18 if item.is_heavy else 1.0)
-				var dw: float = 48.0 * sc
-				var dh: float = 36.0 * sc
-				var tint: Color = Color(item.color.r, item.color.g, item.color.b, minf(1.0, alpha * 1.25))
-				if item.dir_x >= 0.0:
-					draw_texture_rect_region(slash_tex, Rect2(item.pos + Vector2(-dw * 0.42, -dh * 0.5), Vector2(dw, dh)), src_r, tint)
-				else:
-					draw_texture_rect_region(slash_tex, Rect2(item.pos + Vector2(dw * 0.42, -dh * 0.5), Vector2(-dw, dh)), src_r, tint)
+				var f_idx: int = mini(SLASH_FRAME_COUNT - 1, int(t * float(SLASH_FRAME_COUNT)))
+				var src_r: Rect2 = Rect2(float(f_idx) * SLASH_FRAME_W, 0.0, SLASH_FRAME_W, SLASH_FRAME_H)
+				var sc: float = maxf(0.75, item.param_a)
+				var dw: float = SLASH_FRAME_W * sc
+				var dh: float = SLASH_FRAME_H * sc
+				var alpha_env: float = 1.0 if t < 0.55 else clampf((1.0 - t) / 0.45, 0.0, 1.0)
+				var tint: Color = Color(item.color.r, item.color.g, item.color.b, alpha_env)
+				var dst_r: Rect2 = (
+					Rect2(item.pos + Vector2(-dw * SLASH_PIVOT_U, -dh * SLASH_PIVOT_V), Vector2(dw, dh))
+					if item.dir_x >= 0.0
+					else Rect2(item.pos + Vector2(dw * SLASH_PIVOT_U, -dh * SLASH_PIVOT_V), Vector2(-dw, dh))
+				)
+				# Subtle lingering crimson-gold trail echo 1 frame behind on heavy / 2H cleaves
+				if item.is_heavy and f_idx >= 1 and f_idx <= 3:
+					var echo_src: Rect2 = Rect2(float(f_idx - 1) * SLASH_FRAME_W, 0.0, SLASH_FRAME_W, SLASH_FRAME_H)
+					var echo_tint: Color = Color(
+						minf(1.0, item.color.r * 1.10),
+						item.color.g * 0.68,
+						item.color.b * 0.52,
+						alpha_env * 0.38
+					)
+					var echo_dst: Rect2 = Rect2(dst_r.position + Vector2(item.dir_x * 2.0, 0.0), dst_r.size)
+					draw_texture_rect_region(slash_tex, echo_dst, echo_src, echo_tint)
+				draw_texture_rect_region(slash_tex, dst_r, src_r, tint)
 			else:
-				var radius: float = maxf(item.param_a * 0.52, 24.0)
-				var pivot: Vector2 = item.pos - Vector2(item.dir_x * radius * 0.55, 0.0)
+				var radius: float = maxf(item.param_b * 0.58, 26.0)
 				var base_ang: float = 0.0 if item.dir_x >= 0.0 else PI
-				var sweep: float = 1.15 if item.is_heavy else 0.92
-				draw_arc(pivot, radius, base_ang - sweep * 0.55, base_ang + sweep * 0.55, 18, col, 8.0)
+				var sweep: float = 1.35 if item.is_heavy else 1.05
+				draw_arc(item.pos, radius, base_ang - sweep * 0.55, base_ang + sweep * 0.55, 18, col, 8.0)
 		elif item.kind == "impact_burst":
 			var imp_tex: Texture2D = _get_vfx_tex(VFX_IMPACT_PATH)
 			if imp_tex != null:

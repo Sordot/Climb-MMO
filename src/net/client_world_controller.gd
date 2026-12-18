@@ -5,6 +5,7 @@ extends Node
 
 signal vendor_range_exited()
 signal bank_range_exited()
+signal npc_dialogue_range_exited()
 signal boss_slain(boss_name: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
@@ -57,6 +58,8 @@ var _corpse_floor_id: String = ""
 var _corpse_pos: Vector2 = Vector2.ZERO
 var _was_near_vendor: bool = false
 var _was_near_bank: bool = false
+var _was_near_any_npc: bool = false
+var _cached_npc_markers: Dictionary = {}
 var _personal_node_cooldowns: Dictionary = {}
 var _ui_panel_blocks_skills: bool = false
 var _text_input_focused: bool = false
@@ -115,6 +118,7 @@ func clear_world() -> void:
 	_current_atmosphere = null
 	_was_near_vendor = false
 	_was_near_bank = false
+	_was_near_any_npc = false
 	_was_local_stealthed = false
 	_afterimage_remaining = 0
 	_afterimage_timer = 0.0
@@ -156,6 +160,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 		_atmosphere_layer.set_bot_lightweight_mode(_bot_enabled)
 		_current_floor.add_child(_atmosphere_layer)
 		_atmosphere_layer.setup(_current_floor, _current_atmosphere)
+	_apply_cached_npc_markers()
 
 	_vfx_layer = CombatVfxLayer.new()
 	_vfx_layer.name = "CombatVfxLayer"
@@ -776,7 +781,7 @@ func _is_local_skill_ready(slot_index: int) -> bool:
 
 func play_combat_events(events: Array) -> void:
 	if is_instance_valid(_vfx_layer):
-		_vfx_layer.push_events(events)
+		_vfx_layer.push_events(events, true)
 
 	var listener_pos: Vector2 = get_local_player_position()
 	for ev_val: Variant in events:
@@ -787,11 +792,15 @@ func play_combat_events(events: Array) -> void:
 		var world_pos: Vector2 = Vector2(float(ev[1]), float(ev[2]))
 
 		if kind == "melee_arc":
+			var box_w: float = float(ev[4])
 			var dir_x: int = int(roundf(float(ev[6]))) if ev.size() >= 7 else 1
 			var is_heavy: bool = ev.size() >= 8 and int(ev[7]) != 0
 			var actor_peer: int = int(ev[8]) if ev.size() >= 9 else 0
 			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else "sword_swing"
 			_trigger_player_melee_lunge(actor_peer, dir_x, is_heavy)
+			if is_instance_valid(_vfx_layer):
+				var shoulder_pivot: Vector2 = _resolve_actor_shoulder_pivot(actor_peer, world_pos, box_w, dir_x)
+				_vfx_layer.spawn_melee_slash(shoulder_pivot, box_w, float(dir_x), Color.hex(int(ev[3])), is_heavy)
 			if _audio_manager != null and not sfx_id.is_empty():
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, actor_peer == _local_peer_id)
 
@@ -853,6 +862,16 @@ func play_combat_events(events: Array) -> void:
 			var trauma: float = float(ev[4])
 			if is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 720.0:
 				_camera.add_trauma(trauma, Vector2(0.0, 1.0))
+
+
+func _resolve_actor_shoulder_pivot(peer_id: int, fallback_center: Vector2, box_w: float, dir_x: int) -> Vector2:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		return _local_player.global_position + Vector2(0.0, -24.0)
+	if peer_id > 0 and _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			return rproxy.global_position + Vector2(0.0, -24.0)
+	return fallback_center - Vector2(float(dir_x) * (box_w * 0.5 + 4.0), 2.0)
 
 
 func _trigger_player_melee_lunge(peer_id: int, dir_x: int, is_heavy: bool) -> void:
@@ -1114,6 +1133,22 @@ func _sync_traps(trap_packets: Array) -> void:
 			proxy.queue_free()
 
 
+func set_npc_quest_markers(markers: Dictionary) -> void:
+	_cached_npc_markers = markers.duplicate()
+	_apply_cached_npc_markers()
+
+
+func _apply_cached_npc_markers() -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	for qnpc: QuestNpc in _current_floor.get_quest_npcs():
+		qnpc.set_quest_marker_state(str(_cached_npc_markers.get(qnpc.get_npc_id(), "")))
+	for vendor: VendorNpc in _current_floor.get_vendors():
+		vendor.set_quest_marker_state(str(_cached_npc_markers.get(vendor.get_npc_id(), "")))
+	for bank: BankNpc in _current_floor.get_banks():
+		bank.set_quest_marker_state(str(_cached_npc_markers.get(bank.get_npc_id(), "")))
+
+
 func _update_world_prompts(delta: float = 0.016) -> void:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
 		return
@@ -1155,6 +1190,20 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 	if _was_near_bank and not near_any_bank:
 		bank_range_exited.emit()
 	_was_near_bank = near_any_bank
+
+	var near_any_quest_npc: bool = false
+	for qnpc: QuestNpc in _current_floor.get_quest_npcs():
+		var in_q_prompt: bool = not _is_ghost and qnpc.is_position_in_range(feet_pos)
+		qnpc.set_prompt_visible(in_q_prompt)
+		var q_dist: float = feet_pos.distance_to(qnpc.global_position)
+		if not _is_ghost and q_dist <= VENDOR_AUTO_CLOSE_RADIUS:
+			near_any_quest_npc = true
+		qnpc.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and q_dist <= 220.0, _ui_panel_blocks_skills)
+
+	var near_any_npc: bool = near_any_vendor or near_any_bank or near_any_quest_npc
+	if _was_near_any_npc and not near_any_npc:
+		npc_dialogue_range_exited.emit()
+	_was_near_any_npc = near_any_npc
 
 	# Subtle [F] Interact pill on the SINGLE closest eligible peer within 96px (including Ghosts;
 	# hidden whenever a modal panel is already open, or if peer is stealthed non-party).

@@ -18,6 +18,7 @@ var telegraph_kind: int = 0
 var target_peer_id: int = 0
 var taunt_remaining: float = 0.0
 var statuses: Array = []
+var telegraph_aim_angle: float = 0.0
 
 
 func to_packet() -> Array:
@@ -38,6 +39,7 @@ func to_packet() -> Array:
 		target_peer_id,
 		taunt_remaining,
 		statuses,
+		telegraph_aim_angle,
 	]
 
 
@@ -62,4 +64,6 @@ static func from_packet(data: Array) -> EnemySnapshot:
 		snap.target_peer_id = int(data[13])
 		snap.taunt_remaining = float(data[14])
 		snap.statuses = data[15] as Array
+	if data.size() >= 17:
+		snap.telegraph_aim_angle = float(data[16])
 	return snap

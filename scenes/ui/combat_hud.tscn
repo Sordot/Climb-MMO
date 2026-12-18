@@ -207,6 +207,14 @@ tooltip_text = "Talents (T)"
 theme_override_font_sizes/font_size = 9
 text = "T"
 
+[node name="QuestButton" type="Button" parent="BottomDock/CenterWrap/Panel/VBox/TopStrip"]
+custom_minimum_size = Vector2(22, 18)
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Quest Log (L)"
+theme_override_font_sizes/font_size = 9
+text = "L"
+
 [node name="BagButton" type="Button" parent="BottomDock/CenterWrap/Panel/VBox/TopStrip"]
 custom_minimum_size = Vector2(22, 18)
 layout_mode = 2

@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_boars"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "tunnel_boar"
+description = "Tunnel Boars slain"
+required_count = 3
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="choice_cloth"]
+script = ExtResource("3_rew")
+item_id = "woven_acolyte_trousers"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_leather"]
+script = ExtResource("3_rew")
+item_id = "boarhide_jerkin"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_plate"]
+script = ExtResource("3_rew")
+item_id = "iron_cuirass"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "tusk_and_hide"
+title = "Tusk and Hide"
+level = 2
+min_level = 1
+giver_npc_id = "expedition_commander"
+turn_in_npc_id = "expedition_commander"
+prerequisite_quest_ids = PackedStringArray("clearing_the_threshold")
+summary = "Hunt down 3 Tunnel Boars deeper inside the Floor 1 Combat Wing and claim your choice of reinforced expedition armor."
+offer_text = "With the spiders thinned, heavier beasts are prowling the mid-cavern ledges. Tunnel Boars charge straight through careless climbers — watch their windup and time your dodge or guard.\n\nPut down three Tunnel Boars and return to me. I'll open the armory locker and let you pick a piece of reinforced gear suited to your discipline."
+progress_text = "Tunnel Boars patrol the center of the Combat Wing beneath the timber scaffolds. Take down three of them and report back."
+completion_text = "Hard-earned victory, climber! Choose the armor piece that best fits your fighting style — you'll want every ounce of protection before tackling Floor 2."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_boars")])
+reward_xp = 160
+reward_gold = 40
+guaranteed_items = Array[ExtResource("3_rew")]([])
+choice_items = Array[ExtResource("3_rew")]([SubResource("choice_cloth"), SubResource("choice_leather"), SubResource("choice_plate")])

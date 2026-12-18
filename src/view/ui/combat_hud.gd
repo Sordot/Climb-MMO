@@ -8,6 +8,7 @@ signal toggle_inventory_requested()
 signal toggle_map_requested()
 signal toggle_crafting_requested()
 signal toggle_talents_requested()
+signal toggle_quests_requested()
 
 const SLOT_SIZE_PX: float = 36.0
 const STATUS_CHIP_POOL_SIZE: int = 6
@@ -192,6 +193,7 @@ var _sb_pip_inactive: StyleBoxFlat = null
 @onready var _map_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/MapButton
 @onready var _craft_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/CraftButton
 @onready var _talent_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/TalentButton
+@onready var _quest_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/QuestButton
 @onready var _bag_button: Button = $BottomDock/CenterWrap/Panel/VBox/TopStrip/BagButton
 @onready var _crest_frame: PanelContainer = $BottomDock/CenterWrap/Panel/VBox/UnitRow/CrestFrame
 @onready var _class_crest_rect: TextureRect = $BottomDock/CenterWrap/Panel/VBox/UnitRow/CrestFrame/ClassCrestRect
@@ -259,7 +261,7 @@ func _ready() -> void:
 		UiThemeFactory.apply_hud_outline(lbl, 2)
 	var mini_btn_sb: StyleBoxFlat = UiThemeFactory.make_box(Color(0.10, 0.125, 0.18, 0.94), Color(0.32, 0.38, 0.50, 0.90), 1, 3, 4, 1)
 	var mini_btn_hv: StyleBoxFlat = UiThemeFactory.make_box(Color(0.18, 0.22, 0.32, 0.98), UiThemeFactory.COL_GOLD, 1, 3, 4, 1)
-	for btn: Button in [_map_button, _craft_button, _talent_button, _bag_button]:
+	for btn: Button in [_map_button, _craft_button, _talent_button, _quest_button, _bag_button]:
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.add_theme_stylebox_override(&"normal", mini_btn_sb)
 		btn.add_theme_stylebox_override(&"hover", mini_btn_hv)
@@ -273,6 +275,7 @@ func _ready() -> void:
 	_map_button.pressed.connect(func() -> void: _map_button.release_focus(); toggle_map_requested.emit())
 	_craft_button.pressed.connect(func() -> void: _craft_button.release_focus(); toggle_crafting_requested.emit())
 	_talent_button.pressed.connect(func() -> void: _talent_button.release_focus(); toggle_talents_requested.emit())
+	_quest_button.pressed.connect(func() -> void: _quest_button.release_focus(); toggle_quests_requested.emit())
 	_bag_button.pressed.connect(func() -> void: _bag_button.release_focus(); toggle_inventory_requested.emit())
 
 	_cache_hotbar_nodes()

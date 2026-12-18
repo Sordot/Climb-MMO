@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_spiders"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "cave_spider"
+description = "Cave Spiders slain"
+required_count = 4
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_potions"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "clearing_the_threshold"
+title = "Clearing the Threshold"
+level = 1
+min_level = 1
+giver_npc_id = "expedition_commander"
+turn_in_npc_id = "expedition_commander"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Cross the carved Sanctuary archway into the Floor 1 Combat Wing and cull 4 Cave Spiders threatening the supply route."
+offer_text = "Climber, the archway east of here marks the edge of Sanctuary ward-light. Cave Spiders have crept right up to the threshold and ambushed our forward scouts.\n\nCross into the Combat Wing, put down four of those skittering pests, and report back. I'll requisition fresh tonics and gold from the war chest."
+progress_text = "Those Cave Spiders still lurk just beyond the archway. Clear four of them in the Combat Wing and come back in one piece."
+completion_text = "Well fought! That buys our forward camp room to breathe. Take these potions and coin — you'll need steady steel for what waits deeper in the Wing."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_spiders")])
+reward_xp = 90
+reward_gold = 20
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_potions")])
+choice_items = Array[ExtResource("3_rew")]([])

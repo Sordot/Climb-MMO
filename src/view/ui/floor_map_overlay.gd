@@ -7,6 +7,8 @@ var _session: NetworkSession = null
 var _fog_by_floor: Dictionary = {}
 ## floor_id -> Array of [peer_id, x, y, layer_id]
 var _party_pins_by_floor: Dictionary = {}
+## npc_id -> "turnin" | "available" | "in_progress" | ""
+var _npc_quest_markers: Dictionary = {}
 
 var _dirty: bool = true
 var _last_drawn_pos: Vector2 = Vector2(INF, INF)
@@ -61,6 +63,8 @@ func _setup_legend() -> void:
 		["node", "Node", Color(0.45, 0.96, 0.68, 1.0), Color(0.70, 0.92, 0.80, 1.0)],
 		["corpse", "Corpse", Color.WHITE, Color(0.56, 0.94, 1.0, 1.0)],
 		["boss", "Boss", Color.WHITE, Color(0.98, 0.56, 0.68, 1.0)],
+		["quest_available", "Quest", Color.WHITE, Color(1.0, 0.88, 0.38, 1.0)],
+		["quest_turnin", "Turn-In", Color.WHITE, Color(0.45, 0.96, 0.62, 1.0)],
 	]
 	for entry_val: Variant in entries:
 		var entry: Array = entry_val as Array
@@ -115,6 +119,15 @@ func set_party_pins(floor_id: String, pins: Array) -> void:
 		_refresh_canvas()
 
 
+func set_npc_quest_markers(markers: Dictionary) -> void:
+	if markers == _npc_quest_markers:
+		return
+	_npc_quest_markers = markers.duplicate()
+	_dirty = true
+	if visible:
+		_refresh_canvas()
+
+
 func _process(_delta: float) -> void:
 	if not visible or _session == null:
 		return
@@ -153,4 +166,5 @@ func _refresh_canvas() -> void:
 	_canvas.local_player_pos = pos
 	_canvas.party_pins = _party_pins_by_floor.get(floor_id, []) as Array
 	_canvas.corpse_info = world.get_corpse_info()
+	_canvas.npc_quest_markers = _npc_quest_markers
 	_canvas.queue_redraw()

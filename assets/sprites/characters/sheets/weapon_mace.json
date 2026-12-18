@@ -251,11 +251,6 @@
    { "name": "dodge", "from": 18, "to": 20, "direction": "forward", "color": "#000000ff" },
    { "name": "attack", "from": 21, "to": 23, "direction": "forward", "color": "#000000ff" },
    { "name": "cast", "from": 24, "to": 25, "direction": "forward", "color": "#000000ff" }
-  ],
-  "layers": [
-   { "name": "weapon_mace", "opacity": 255, "blendMode": "normal" }
-  ],
-  "slices": [
   ]
  }
 }

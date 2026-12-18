@@ -19,6 +19,9 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/bank_panel.tscn" id="17_bank"]
 [ext_resource type="PackedScene" path="res://scenes/ui/loot_toast_overlay.tscn" id="18_loot_toast"]
 [ext_resource type="PackedScene" path="res://scenes/ui/zone_title_banner.tscn" id="19_zone_banner"]
+[ext_resource type="PackedScene" path="res://scenes/ui/npc_dialogue_panel.tscn" id="20_npc_dialogue"]
+[ext_resource type="PackedScene" path="res://scenes/ui/quest_log_panel.tscn" id="21_quest_log"]
+[ext_resource type="PackedScene" path="res://scenes/ui/quest_tracker_hud.tscn" id="22_quest_tracker"]
 
 [node name="Boot" type="Node" unique_id=1237600501]
 script = ExtResource("1_boot")
@@ -145,3 +148,9 @@ text = "Starting server..."
 [node name="LootToastOverlay" parent="." unique_id=1044892803 instance=ExtResource("18_loot_toast")]
 
 [node name="ZoneTitleBanner" parent="." unique_id=1521573200 instance=ExtResource("19_zone_banner")]
+
+[node name="NpcDialoguePanel" parent="." unique_id=1671650784 instance=ExtResource("20_npc_dialogue")]
+
+[node name="QuestLogPanel" parent="." unique_id=525899403 instance=ExtResource("21_quest_log")]
+
+[node name="QuestTrackerHud" parent="." unique_id=630554756 instance=ExtResource("22_quest_tracker")]
