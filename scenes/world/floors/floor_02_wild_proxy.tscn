@@ -90,6 +90,7 @@ portal_id = "descend_floor_01"
 target_floor_id = "floor_01"
 target_spawn_id = "center"
 prompt_text = "[E] Descend to Floor 1"
+world_label = "Floor 1"
 arch_color = Color(0.92, 0.72, 0.28, 0.9)
 
 [node name="EnterSunkenDen" parent="Portals" instance=ExtResource("4_portal")]
@@ -98,6 +99,7 @@ portal_id = "enter_sunken_den"
 target_floor_id = "dungeon_sunken_den"
 target_spawn_id = "center"
 prompt_text = "[E] Enter: Sunken Den (Lv 4+, 3-Player)"
+world_label = "Sunken Den (Lv 4+)"
 arch_color = Color(0.76, 0.30, 0.92, 0.95)
 
 [node name="MobSpawns" type="Node2D" parent="."]
@@ -139,6 +141,7 @@ z_index = -1
 position = Vector2(-112, 0)
 npc_id = "field_mycologist"
 display_name = "Field Mycologist Lyra"
+world_label = "Mycologist Lyra"
 prompt_text = "[E] Talk"
 interact_radius = 52.0
 sprite_sheet_path = "res://assets/sprites/npcs/mycologist_npc.png"
@@ -148,6 +151,7 @@ chatter_lines = PackedStringArray("Luminous Sporecaps bloom in both the Weeping 
 position = Vector2(1464, -96)
 npc_id = "stranded_prospector"
 display_name = "Stranded Prospector Bram"
+world_label = "Prospector Bram"
 prompt_text = "[E] Talk"
 interact_radius = 52.0
 sprite_sheet_path = "res://assets/sprites/npcs/prospector_npc.png"

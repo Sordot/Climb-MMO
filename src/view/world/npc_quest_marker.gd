@@ -4,7 +4,7 @@ extends Sprite2D
 ## Strictly client-only, light_mask = 0, LIGHT_MODE_UNSHADED, TEXTURE_FILTER_NEAREST,
 ## subtle vertical bob ONLY while visible (set_process(false) when hidden or headless).
 
-const BASE_Y: float = -78.0
+const BASE_Y: float = -74.0
 const BOB_AMP_PX: float = 2.5
 const BOB_SPEED: float = 3.2
 

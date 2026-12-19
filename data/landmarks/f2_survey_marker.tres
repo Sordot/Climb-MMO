@@ -6,6 +6,7 @@
 script = ExtResource("1_cfg")
 landmark_id = "f2_survey_marker"
 title = "Floor 2 Survey Marker"
+short_label = "Survey Marker"
 subtitle = "Expedition Stone · Arrival Camp"
 lore_body = "A fresh expedition plaque bolted over older stonework reads:\n\n\"FLOOR 2 — THE FUNGAL WILDS. Bioluminescent Sporecaps thrive on the high shelves, while Deep Cobalt Veins fracture the ruined causeway eastward.\n\nKeep eyes on the canopy ledges — every detour hides salvage left by earlier survey teams.\""
 discovery_xp = 60

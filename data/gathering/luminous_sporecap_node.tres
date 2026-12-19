@@ -7,6 +7,7 @@
 script = ExtResource("1_node")
 node_id = "luminous_sporecap_node"
 display_name = "Luminous Sporecap"
+short_label = "Sporecap"
 profession_id = "botany"
 floor_bracket_level = 4
 channel_duration = 2.0

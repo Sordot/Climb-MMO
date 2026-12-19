@@ -23,6 +23,16 @@ const RECONCILE_POS_TOLERANCE: float = 4.0
 const VENDOR_AUTO_CLOSE_RADIUS: float = 96.0
 const BANK_AUTO_CLOSE_RADIUS: float = 96.0
 const PEER_INTERACT_RADIUS: float = 96.0
+const NAMEPLATE_FADE_OUT_DIST: float = 145.0
+const NAMEPLATE_FULL_DIST: float = 110.0
+const ENEMY_NAMEPLATE_FADE_OUT_DIST: float = 360.0
+const ENEMY_NAMEPLATE_FULL_DIST: float = 300.0
+const NAMEPLATE_OVERLAP_DX: float = 104.0
+const NAMEPLATE_OVERLAP_DY: float = 44.0
+const CHATTER_FOCUS_SUPPRESS_DX: float = 130.0
+const CHATTER_FOCUS_SUPPRESS_DY: float = 64.0
+const PEER_NPC_OVERLAP_DX: float = 44.0
+const PEER_NPC_OVERLAP_DY: float = 40.0
 const SKILL_BUFFER_WINDOW_SEC: float = 0.14
 const SKILL_BUFFER_LEAD_SEC: float = 0.025
 
@@ -59,6 +69,7 @@ var _corpse_pos: Vector2 = Vector2.ZERO
 var _was_near_vendor: bool = false
 var _was_near_bank: bool = false
 var _was_near_any_npc: bool = false
+var _active_chatter_npc: Node2D = null
 var _cached_npc_markers: Dictionary = {}
 var _personal_node_cooldowns: Dictionary = {}
 var _personal_cache_cooldowns: Dictionary = {}
@@ -68,6 +79,7 @@ var _text_input_focused: bool = false
 var _bot_enabled: bool = false
 var _bot_pilot: DevBotPilot = DevBotPilot.new()
 var _last_local_snap: PlayerSnapshot = null
+var _cached_local_level: int = 1
 var _local_peer_id: int = 0
 var _audio_manager: CombatAudioManager = null
 
@@ -121,6 +133,7 @@ func clear_world() -> void:
 	_was_near_vendor = false
 	_was_near_bank = false
 	_was_near_any_npc = false
+	_active_chatter_npc = null
 	_was_local_stealthed = false
 	_afterimage_remaining = 0
 	_afterimage_timer = 0.0
@@ -289,18 +302,32 @@ func set_text_input_focused(focused: bool) -> void:
 		_clear_skill_buffer()
 
 
+func _get_camera_world_x_bounds() -> Vector2:
+	if not is_instance_valid(_camera):
+		return Vector2(-99999.0, 99999.0)
+	var vp: Viewport = _camera.get_viewport()
+	if vp == null:
+		return Vector2(-99999.0, 99999.0)
+	var vp_w: float = vp.get_visible_rect().size.x
+	var safe_zoom: float = maxf(0.1, _camera.zoom.x)
+	var half_w: float = (vp_w * 0.5) / safe_zoom
+	var center_x: float = _camera.get_screen_center_position().x
+	return Vector2(center_x - half_w + 8.0, center_x + half_w - 8.0)
+
+
 func show_local_speech_bubble(sender_peer_id: int, text: String) -> void:
 	var pretty: String = ChatBox.prettify_item_tokens(text)
+	var cam_x: Vector2 = _get_camera_world_x_bounds()
 	if sender_peer_id == _local_peer_id:
 		if is_instance_valid(_local_player):
 			var pvis: Node = _local_player.get_node_or_null("Visuals")
 			if pvis is PlayerVisuals:
-				(pvis as PlayerVisuals).show_speech_bubble(pretty)
+				(pvis as PlayerVisuals).show_speech_bubble(pretty, cam_x.x, cam_x.y)
 		return
 	if _remote_proxies.has(sender_peer_id):
 		var proxy: RemotePlayerProxy = _remote_proxies[sender_peer_id] as RemotePlayerProxy
 		if is_instance_valid(proxy):
-			proxy.show_speech_bubble(pretty)
+			proxy.show_speech_bubble(pretty, cam_x.x, cam_x.y)
 
 
 func find_nearest_interactable_peer(max_dist: float = PEER_INTERACT_RADIUS) -> Dictionary:
@@ -770,6 +797,12 @@ func apply_world_snapshot(
 		if snap.peer_id == local_peer_id:
 			local_snap = snap
 			_last_local_snap = snap
+			var next_lvl: int = maxi(1, snap.level)
+			if next_lvl != _cached_local_level:
+				_cached_local_level = next_lvl
+				for e_val: Variant in _enemy_proxies.values():
+					if e_val is EnemyProxy and is_instance_valid(e_val):
+						(e_val as EnemyProxy).set_viewer_level(_cached_local_level)
 			_reconcile_local_player(snap, fixed_delta)
 		elif snap.peer_id > 0:
 			seen_remotes[snap.peer_id] = true
@@ -962,6 +995,26 @@ func _on_enemy_windup_started(world_pos: Vector2, is_boss_mob: bool, telegraph_k
 	_audio_manager.play_sfx("enemy_telegraph", world_pos, listener_pos, is_boss_mob, 1.0 if is_boss_mob else -1.5, is_boss_mob)
 
 
+func _on_enemy_recovery_started(world_pos: Vector2, mob_id: String, facing_dir: int, was_venom_spit: bool) -> void:
+	var listener_pos: Vector2 = get_local_player_position()
+	var dir_f: float = 1.0 if facing_dir >= 0 else -1.0
+	var is_boar: bool = (mob_id == "tunnel_boar" or mob_id == "ironback_boar")
+	var is_spider: bool = (mob_id == "cave_spider" or mob_id == "deep_venom_spider")
+	if is_boar:
+		if is_instance_valid(_vfx_layer):
+			var snout_pos: Vector2 = world_pos + Vector2(dir_f * 18.0, -14.0)
+			_vfx_layer.spawn_directional_puff_burst(snout_pos, dir_f, 5, 36.0, 82.0, -24.0, 14.0, Color(0.88, 0.90, 0.95, 0.86))
+		if _audio_manager != null:
+			_audio_manager.play_sfx("boar_snort", world_pos, listener_pos, false, -2.5)
+	elif is_spider:
+		if is_instance_valid(_vfx_layer):
+			var fang_pos: Vector2 = world_pos + Vector2(dir_f * 14.0, -10.0)
+			var mist_col: Color = Color(0.56, 0.98, 0.42, 0.88) if was_venom_spit else Color(0.72, 0.96, 0.62, 0.82)
+			_vfx_layer.spawn_directional_puff_burst(fang_pos, dir_f, 5, 28.0, 70.0, -30.0, 8.0, mist_col)
+		if _audio_manager != null:
+			_audio_manager.play_sfx("spider_hiss", world_pos, listener_pos, false, -3.0)
+
+
 func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 	_local_player.in_combat = snap.in_combat
 	_local_player.is_ghost = snap.is_ghost
@@ -1073,7 +1126,8 @@ func _sync_enemies(enemy_packets: Array) -> EnemySnapshot:
 		proxy.name = "EnemyProxy_%d" % snap.mob_uid
 		_current_floor.get_entities_container().add_child(proxy)
 		proxy.windup_started.connect(_on_enemy_windup_started)
-		proxy.configure(snap, _local_peer_id)
+		proxy.recovery_started.connect(_on_enemy_recovery_started)
+		proxy.configure(snap, _local_peer_id, _cached_local_level)
 		_enemy_proxies[snap.mob_uid] = proxy
 
 	var dead_mobs: Array[int] = []
@@ -1180,13 +1234,30 @@ func _apply_cached_npc_markers() -> void:
 		bank.set_quest_marker_state(str(_cached_npc_markers.get(bank.get_npc_id(), "")))
 
 
+func _compute_proximity_alpha(dist: float) -> float:
+	if dist >= NAMEPLATE_FADE_OUT_DIST:
+		return 0.0
+	if dist <= NAMEPLATE_FULL_DIST:
+		return 1.0
+	return (NAMEPLATE_FADE_OUT_DIST - dist) / (NAMEPLATE_FADE_OUT_DIST - NAMEPLATE_FULL_DIST)
+
+
+func _compute_enemy_nameplate_alpha(dist: float) -> float:
+	if dist >= ENEMY_NAMEPLATE_FADE_OUT_DIST:
+		return 0.0
+	if dist <= ENEMY_NAMEPLATE_FULL_DIST:
+		return 1.0
+	return (ENEMY_NAMEPLATE_FADE_OUT_DIST - dist) / (ENEMY_NAMEPLATE_FADE_OUT_DIST - ENEMY_NAMEPLATE_FULL_DIST)
+
+
 func _update_world_prompts(delta: float = 0.016) -> void:
 	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
 		return
 
 	var feet_pos: Vector2 = _local_player.global_position
+	var skip_visual_nameplates: bool = (DisplayServer.get_name() == "headless" or _bot_enabled)
 
-	# Ghosts see Corpse reclaim prompt and NEVER see Portal or Vendor prompts.
+	# Ghosts see Corpse reclaim prompt and NEVER see Portal, NPC, Landmark, or Cache prompts.
 	if is_instance_valid(_corpse_marker):
 		_corpse_marker.update_proximity(feet_pos)
 
@@ -1194,65 +1265,224 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 	var closest_e: Dictionary = {}
 	if not _is_ghost:
 		closest_e = _current_floor.find_closest_interactable(feet_pos, _current_layer_id)
-	var closest_e_node: Node = closest_e.get("node", null) as Node
+	var closest_e_node: Node2D = closest_e.get("node", null) as Node2D
 
-	for portal: ZonePortal in _current_floor.get_portals():
-		portal.set_prompt_visible(not _is_ghost and portal == closest_e_node)
+	var cam_x: Vector2 = _get_camera_world_x_bounds()
+	if not skip_visual_nameplates and is_instance_valid(_local_visuals):
+		_local_visuals.clamp_speech_bubble_to_camera(cam_x.x, cam_x.y)
 
-	for gnode: GatheringNode in _current_floor.get_gathering_nodes():
-		gnode.set_prompt_visible(not _is_ghost and gnode == closest_e_node)
-
-	for cache: ExplorerCache in _current_floor.get_explorer_caches():
-		cache.set_prompt_visible(not _is_ghost and cache == closest_e_node)
-
+	# Track panel auto-close proximity for NPCs & Landmarks (runs even on bots/headless safely).
 	var near_any_landmark: bool = false
 	for lm: LoreLandmark in _current_floor.get_lore_landmarks():
-		lm.set_prompt_visible(not _is_ghost and lm == closest_e_node)
 		if not _is_ghost and feet_pos.distance_to(lm.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_landmark = true
 
 	var near_any_vendor: bool = false
 	for vendor: VendorNpc in _current_floor.get_vendors():
-		vendor.set_prompt_visible(not _is_ghost and vendor == closest_e_node)
-		var v_dist: float = feet_pos.distance_to(vendor.global_position)
-		if not _is_ghost and v_dist <= VENDOR_AUTO_CLOSE_RADIUS:
+		if not _is_ghost and feet_pos.distance_to(vendor.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_vendor = true
-		vendor.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and v_dist <= 220.0, _ui_panel_blocks_skills)
-
 	if _was_near_vendor and not near_any_vendor:
 		vendor_range_exited.emit()
 	_was_near_vendor = near_any_vendor
 
 	var near_any_bank: bool = false
 	for bank: BankNpc in _current_floor.get_banks():
-		bank.set_prompt_visible(not _is_ghost and bank == closest_e_node)
-		var b_dist: float = feet_pos.distance_to(bank.global_position)
-		if not _is_ghost and b_dist <= BANK_AUTO_CLOSE_RADIUS:
+		if not _is_ghost and feet_pos.distance_to(bank.global_position) <= BANK_AUTO_CLOSE_RADIUS:
 			near_any_bank = true
-		bank.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and b_dist <= 220.0, _ui_panel_blocks_skills)
-
 	if _was_near_bank and not near_any_bank:
 		bank_range_exited.emit()
 	_was_near_bank = near_any_bank
 
 	var near_any_quest_npc: bool = false
 	for qnpc: QuestNpc in _current_floor.get_quest_npcs():
-		qnpc.set_prompt_visible(not _is_ghost and qnpc == closest_e_node)
-		var q_dist: float = feet_pos.distance_to(qnpc.global_position)
-		if not _is_ghost and q_dist <= VENDOR_AUTO_CLOSE_RADIUS:
+		if not _is_ghost and feet_pos.distance_to(qnpc.global_position) <= VENDOR_AUTO_CLOSE_RADIUS:
 			near_any_quest_npc = true
-		qnpc.tick_ambient_chatter(delta, not _bot_enabled and not _is_ghost and q_dist <= 220.0, _ui_panel_blocks_skills)
 
 	var near_any_npc: bool = near_any_vendor or near_any_bank or near_any_quest_npc or near_any_landmark
 	if _was_near_any_npc and not near_any_npc:
 		npc_dialogue_range_exited.emit()
 	_was_near_any_npc = near_any_npc
 
-	# Subtle [F] Interact pill on the SINGLE closest eligible peer within 96px (including Ghosts;
+	if not skip_visual_nameplates:
+		# Pass 1: Gather visible proximity candidates & hide distant interactables immediately.
+		# Only a tiny handful of nodes (0–5) are within 145px at once.
+		var near_nodes: Array[Node2D] = []
+		var near_dists: PackedFloat32Array = PackedFloat32Array()
+		var near_alphas: PackedFloat32Array = PackedFloat32Array()
+
+		var portals: Array[ZonePortal] = _current_floor.get_portals()
+		for portal: ZonePortal in portals:
+			if not portal.visible:
+				portal.set_nameplate_state(0.0, false)
+				continue
+			if _is_ghost:
+				portal.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(portal.global_position)
+			var is_foc: bool = (portal == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				portal.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(portal)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for gnode: GatheringNode in _current_floor.get_gathering_nodes():
+			if _is_ghost:
+				gnode.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(gnode.global_position)
+			var is_foc: bool = (gnode == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				gnode.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(gnode)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for cache: ExplorerCache in _current_floor.get_explorer_caches():
+			if _is_ghost:
+				cache.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(cache.global_position)
+			var is_foc: bool = (cache == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				cache.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(cache)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for lm: LoreLandmark in _current_floor.get_lore_landmarks():
+			if _is_ghost:
+				lm.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(lm.global_position)
+			var is_foc: bool = (lm == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				lm.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(lm)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for vendor: VendorNpc in _current_floor.get_vendors():
+			if _is_ghost:
+				vendor.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(vendor.global_position)
+			var is_foc: bool = (vendor == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				vendor.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(vendor)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for bank: BankNpc in _current_floor.get_banks():
+			if _is_ghost:
+				bank.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(bank.global_position)
+			var is_foc: bool = (bank == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				bank.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(bank)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for qnpc: QuestNpc in _current_floor.get_quest_npcs():
+			if _is_ghost:
+				qnpc.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(qnpc.global_position)
+			var is_foc: bool = (qnpc == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				qnpc.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(qnpc)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		# Pass 2: Overlap suppression in crowded hubs (closest/focused always wins cleanly).
+		var count: int = near_nodes.size()
+		for i: int in range(count):
+			var node_i: Node2D = near_nodes[i]
+			var is_foc_i: bool = (node_i == closest_e_node)
+			var suppressed: bool = false
+			if not is_foc_i:
+				var pos_i: Vector2 = node_i.global_position
+				var dist_i: float = near_dists[i]
+				for j: int in range(count):
+					if i == j:
+						continue
+					var node_j: Node2D = near_nodes[j]
+					var is_foc_j: bool = (node_j == closest_e_node)
+					if is_foc_j or near_dists[j] < dist_i or (is_equal_approx(near_dists[j], dist_i) and j < i):
+						var pos_j: Vector2 = node_j.global_position
+						if absf(pos_i.x - pos_j.x) <= NAMEPLATE_OVERLAP_DX and absf(pos_i.y - pos_j.y) <= NAMEPLATE_OVERLAP_DY:
+							suppressed = true
+							break
+			var out_alpha: float = 0.0 if suppressed else near_alphas[i]
+			node_i.call(&"set_nameplate_state", out_alpha, is_foc_i)
+
+		# Pass 3: Strictly 1 active ambient NPC speech bubble per zone, focus-safe & camera-clamped.
+		if _active_chatter_npc != null and (not is_instance_valid(_active_chatter_npc) or not bool(_active_chatter_npc.call(&"is_ambient_bubble_active"))):
+			_active_chatter_npc = null
+
+		var all_chatter_npcs: Array[Node2D] = []
+		for vendor: VendorNpc in _current_floor.get_vendors():
+			all_chatter_npcs.append(vendor)
+		for bank: BankNpc in _current_floor.get_banks():
+			all_chatter_npcs.append(bank)
+		for qnpc: QuestNpc in _current_floor.get_quest_npcs():
+			all_chatter_npcs.append(qnpc)
+
+		for npc: Node2D in all_chatter_npcs:
+			var dist: float = feet_pos.distance_to(npc.global_position)
+			var overlaps_focus: bool = false
+			if closest_e_node != null:
+				overlaps_focus = (
+					npc == closest_e_node
+					or (
+						absf(npc.global_position.x - closest_e_node.global_position.x) <= CHATTER_FOCUS_SUPPRESS_DX
+						and absf(npc.global_position.y - closest_e_node.global_position.y) <= CHATTER_FOCUS_SUPPRESS_DY
+					)
+				)
+			var suppress_bubble: bool = (
+				_is_ghost
+				or _ui_panel_blocks_skills
+				or overlaps_focus
+				or (_active_chatter_npc != null and _active_chatter_npc != npc)
+			)
+			var allow_new: bool = (_active_chatter_npc == null) and not suppress_bubble
+			var active_now: bool = bool(npc.call(
+				&"tick_ambient_chatter",
+				delta,
+				not _is_ghost and dist <= 220.0,
+				suppress_bubble,
+				allow_new,
+				cam_x.x,
+				cam_x.y
+			))
+			if active_now:
+				_active_chatter_npc = npc
+			elif _active_chatter_npc == npc:
+				_active_chatter_npc = null
+
+	# Compact inline [F] badge on the SINGLE closest eligible peer within 96px (including Ghosts;
 	# hidden whenever a modal panel is already open, or if peer is stealthed non-party).
 	var closest_peer_id: int = 0
 	var closest_dist: float = PEER_INTERACT_RADIUS
-	if not _ui_panel_blocks_skills:
+	if not _ui_panel_blocks_skills and not skip_visual_nameplates:
 		for pid_val: Variant in _remote_proxies.keys():
 			var pid: int = int(pid_val)
 			var proxy: RemotePlayerProxy = _remote_proxies[pid] as RemotePlayerProxy
@@ -1269,4 +1499,29 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 		var pid: int = int(pid_val)
 		var proxy: RemotePlayerProxy = _remote_proxies[pid] as RemotePlayerProxy
 		if is_instance_valid(proxy):
-			proxy.set_interact_prompt_visible(closest_peer_id > 0 and pid == closest_peer_id)
+			var is_peer_foc: bool = (closest_peer_id > 0 and pid == closest_peer_id)
+			proxy.set_interact_prompt_visible(is_peer_foc)
+			var suppress_peer_label: bool = false
+			if not is_peer_foc and closest_e_node != null:
+				suppress_peer_label = (
+					absf(proxy.global_position.x - closest_e_node.global_position.x) <= PEER_NPC_OVERLAP_DX
+					and absf(proxy.global_position.y - closest_e_node.global_position.y) <= PEER_NPC_OVERLAP_DY
+				)
+			proxy.set_overlap_suppressed(suppress_peer_label)
+			if not skip_visual_nameplates:
+				proxy.clamp_speech_bubble_to_camera(cam_x.x, cam_x.y)
+
+	# Scouting-safe proximity fade for regular enemy nameplates (360 -> 300 px; locked 100% if damaged/combat/telegraph).
+	if not skip_visual_nameplates:
+		for e_val: Variant in _enemy_proxies.values():
+			if not (e_val is EnemyProxy) or not is_instance_valid(e_val):
+				continue
+			var eproxy: EnemyProxy = e_val as EnemyProxy
+			if eproxy.is_boss or eproxy.is_dissolving():
+				eproxy.set_nameplate_alpha(0.0)
+				continue
+			if eproxy.is_nameplate_forced_visible():
+				eproxy.set_nameplate_alpha(1.0)
+			else:
+				var e_dist: float = feet_pos.distance_to(eproxy.global_position)
+				eproxy.set_nameplate_alpha(_compute_enemy_nameplate_alpha(e_dist))

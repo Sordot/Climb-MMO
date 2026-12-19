@@ -6,6 +6,7 @@ extends Node2D
 ## pixel warning icons + progress bars (z_index = 6 on top), strictly redrawing only during WINDUP.
 
 signal windup_started(world_pos: Vector2, is_boss_mob: bool, telegraph_kind: int)
+signal recovery_started(world_pos: Vector2, mob_id: String, facing_dir: int, was_venom_spit: bool)
 
 
 class StatusAggroOverlay extends Node2D:
@@ -19,14 +20,14 @@ class StatusAggroOverlay extends Node2D:
 
 		if proxy_ref.target_peer_id > 0:
 			var is_me: bool = (proxy_ref.local_peer_id > 0 and proxy_ref.target_peer_id == proxy_ref.local_peer_id)
-			var pip_pos: Vector2 = Vector2(26.0, -vh - 7.0)
+			var pip_pos: Vector2 = Vector2(26.0, -vh - 7.0) if proxy_ref.is_boss else Vector2(32.0, -vh - 7.5)
 			var pip_col: Color = Color(1.0, 0.78, 0.22, 1.0) if is_me else Color(0.42, 0.85, 1.0, 0.9)
-			draw_circle(pip_pos, 4.0, pip_col)
+			draw_circle(pip_pos, 3.5, pip_col)
 			if proxy_ref.taunt_remaining > 0.05:
-				draw_arc(pip_pos, 6.2, 0.0, TAU, 14, Color(1.0, 0.88, 0.25, 0.95), 1.6)
+				draw_arc(pip_pos, 5.6, 0.0, TAU, 14, Color(1.0, 0.88, 0.25, 0.95), 1.5)
 			if font != null:
 				var tag: String = "TNT" if proxy_ref.taunt_remaining > 0.05 else ("YOU" if is_me else "P%d" % (proxy_ref.target_peer_id % 100))
-				draw_string(font, pip_pos + Vector2(6.0, 3.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, pip_col)
+				draw_string(font, pip_pos + Vector2(5.5, 3.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, pip_col)
 
 		if not proxy_ref.statuses.is_empty():
 			var count: int = mini(proxy_ref.statuses.size(), 5)
@@ -35,7 +36,7 @@ class StatusAggroOverlay extends Node2D:
 			var gap: float = 2.0
 			var total_w: float = float(count) * bw + float(maxi(0, count - 1)) * gap
 			var start_x: float = -total_w * 0.5
-			var by: float = -vh - 44.0
+			var by: float = (-vh - 44.0) if proxy_ref.is_boss else (-vh - 59.0)
 			for i: int in range(count):
 				var arr: Array = proxy_ref.statuses[i] as Array
 				if arr.size() < 4:
@@ -231,7 +232,7 @@ class TelegraphHudOverlay extends Node2D:
 		var bar_h: float = 7.0
 		var total_w: float = 16.0 + 4.0 + bar_w
 		var start_x: float = -total_w * 0.5
-		var row_center_y: float = -vh - 25.0
+		var row_center_y: float = (-vh - 25.0) if proxy_ref.is_boss else (-vh - 38.0)
 
 		# 1. Crisp 16x16 pixel warning icon (flips charge chevrons horizontally when facing left!)
 		var icon_tex: Texture2D = EnemyProxy.get_telegraph_icon(kind, is_charge)
@@ -296,6 +297,7 @@ var _move_hold_timer: float = 0.0
 var _hit_anim_timer: float = 0.0
 var _facing: int = -1
 var _telegraph_progress: float = 0.0
+var _last_attack_kind: int = 0
 var _target_aim_angle: float = 0.0
 var _visual_aim_angle: float = 0.0
 var _windup_anim_time: float = 0.0
@@ -322,7 +324,9 @@ var _dissolve_elapsed: float = 0.0
 var _dissolve_hitstop_sec: float = 0.0
 var _dissolve_total_sec: float = 0.40
 var _last_hp: float = 100.0
+var _last_max_hp: float = 100.0
 var _was_damaged: bool = false
+var _viewer_level: int = 1
 
 @onready var _body_rect: ColorRect = $BodyRect
 @onready var _facing_marker: Polygon2D = $FacingMarker
@@ -330,6 +334,7 @@ var _was_damaged: bool = false
 @onready var _hp_bg: ColorRect = $HpBg
 @onready var _hp_fill: ColorRect = $HpFill
 @onready var _state_label: Label = $StateLabel
+var _nameplate: MonsterNameplate = null
 var _overlay_draw: StatusAggroOverlay = null
 var _telegraph_ground: TelegraphGroundOverlay = null
 var _telegraph_hud: TelegraphHudOverlay = null
@@ -378,6 +383,17 @@ func _ready() -> void:
 			ci_node.material = unshaded
 	if _telegraph_bar != null:
 		_telegraph_bar.visible = false
+	if _hp_bg != null:
+		_hp_bg.visible = false
+	if _hp_fill != null:
+		_hp_fill.visible = false
+	if _state_label != null:
+		_state_label.scale = Vector2(0.76, 0.76)
+		UiThemeFactory.apply_hud_outline(_state_label, 2)
+
+	_nameplate = MonsterNameplate.new()
+	_nameplate.name = "MonsterNameplate"
+	add_child(_nameplate)
 
 	_overlay_draw = StatusAggroOverlay.new()
 	_overlay_draw.name = "StatusAggroOverlay"
@@ -448,14 +464,16 @@ func get_arena_clamp_bounds() -> Vector2:
 	return Vector2(global_position.x - 420.0, global_position.x + 420.0)
 
 
-func configure(snap: EnemySnapshot, viewer_peer_id: int = 0) -> void:
+func configure(snap: EnemySnapshot, viewer_peer_id: int = 0, viewer_level: int = 1) -> void:
 	mob_uid = snap.mob_uid
 	local_peer_id = viewer_peer_id
+	_viewer_level = maxi(1, viewer_level)
 	var path: String = str(MOB_CONFIG_MAP.get(snap.mob_id, "res://data/mobs/cave_spider.tres"))
 	var res: Resource = load(path)
 	if res is MobConfig:
 		_config = res as MobConfig
 
+	is_boss = snap.is_boss or (_config != null and _config.is_boss)
 	global_position = snap.position
 	_target_pos = snap.position
 	_prev_snap_pos = snap.position
@@ -467,6 +485,13 @@ func configure(snap: EnemySnapshot, viewer_peer_id: int = 0) -> void:
 
 	_setup_sprites()
 	_apply_config_geometry()
+	if _nameplate != null:
+		if is_boss:
+			_nameplate.hide_now()
+		else:
+			var m_name: String = _config.display_name if _config != null else snap.mob_id
+			var m_lvl: int = _config.level if _config != null else 1
+			_nameplate.configure(m_name, m_lvl, -get_visual_height() - 4.0, _viewer_level)
 	apply_snapshot(snap)
 
 
@@ -548,9 +573,49 @@ func _apply_config_geometry() -> void:
 	_base_body_pos = Vector2(-sz.x * 0.5, -sz.y)
 	_body_rect.position = _base_body_pos
 
-	_hp_bg.position = Vector2(-20.0, -vh - 10.0)
-	_hp_fill.position = Vector2(-19.0, -vh - 9.0)
-	_state_label.position = Vector2(-48.0, -vh - 28.0)
+	if _nameplate != null:
+		_nameplate.set_anchor_y(-vh - 4.0)
+	_state_label.position = Vector2(-36.0, (-vh - 26.0) if is_boss else (-vh - 40.0))
+
+
+func set_viewer_level(viewer_level: int) -> void:
+	var clamped: int = maxi(1, viewer_level)
+	if clamped == _viewer_level:
+		return
+	_viewer_level = clamped
+	if _nameplate != null and not is_boss:
+		_nameplate.set_viewer_level(_viewer_level)
+
+
+func set_nameplate_alpha(alpha: float) -> void:
+	if _nameplate == null:
+		return
+	if is_boss or _dissolving:
+		_nameplate.hide_now()
+		return
+	_nameplate.set_visibility_alpha(alpha)
+
+
+func is_nameplate_forced_visible() -> bool:
+	if is_boss or _dissolving:
+		return false
+	if _last_hp < _last_max_hp - 0.5:
+		return true
+	if target_peer_id > 0:
+		return true
+	if (
+		ai_state == EnemyController.AIState.WINDUP
+		or ai_state == EnemyController.AIState.ATTACK
+		or ai_state == EnemyController.AIState.STAGGERED
+		or ai_state == EnemyController.AIState.RECOVERY
+		or ai_state == EnemyController.AIState.CHASE
+	):
+		return true
+	return not statuses.is_empty()
+
+
+func is_dissolving() -> bool:
+	return _dissolving
 
 
 func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
@@ -630,12 +695,21 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		_hit_anim_timer = 0.0
 		_windup_anim_time = 0.0
 		_windup_redraw_accum = 0.0
+	if ai_state == EnemyController.AIState.WINDUP or ai_state == EnemyController.AIState.ATTACK:
+		_last_attack_kind = telegraph_kind
+	if not is_boss and prev_state == EnemyController.AIState.ATTACK and ai_state == EnemyController.AIState.RECOVERY:
+		recovery_started.emit(snap.position, snap.mob_id, _facing, _last_attack_kind == 5)
 
 	if snap.hp < snap.max_hp - 0.5:
 		_was_damaged = true
 	_last_hp = snap.hp
-	var ratio: float = clampf(snap.hp / maxf(1.0, snap.max_hp), 0.0, 1.0)
-	_hp_fill.size.x = 38.0 * ratio
+	_last_max_hp = maxf(1.0, snap.max_hp)
+	var ratio: float = clampf(snap.hp / _last_max_hp, 0.0, 1.0)
+	if _nameplate != null:
+		if is_boss:
+			_nameplate.hide_now()
+		else:
+			_nameplate.set_hp_ratio(ratio)
 
 	var sz: Vector2 = get_body_size()
 	if not _uses_sprite:
@@ -648,6 +722,10 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		base_color = base_color.lerp(Color(0.65, 0.22, 0.88, 1.0), 0.45)
 
 	var sprite_tint: Color = Color.WHITE
+	var danger_override_blend: float = 0.0
+	var is_boar: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE
+	var is_spider: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE
+
 	if ai_state == EnemyController.AIState.EVADE_RESET:
 		_current_body_color = Color(0.75, 0.78, 0.85, 0.6)
 		sprite_tint = Color(0.72, 0.80, 0.96, 0.55)
@@ -667,6 +745,18 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		elif telegraph_kind == 4:
 			_current_body_color = Color(0.88, 0.35, 1.0, 1.0)
 			sprite_tint = Color(1.22, 0.88, 1.32, 1.0)
+		elif is_spider and telegraph_kind == 5:
+			# Vivid toxic neon-green surge during Spider angled anti-perch venom spit windup.
+			var v_t: float = clampf(_telegraph_progress, 0.0, 1.0)
+			_current_body_color = base_color.lerp(Color(0.42, 1.0, 0.28, 1.0), 0.45 + 0.55 * v_t)
+			sprite_tint = Color.WHITE.lerp(Color(0.62, 1.62, 0.48, 1.0), 0.35 + 0.65 * v_t)
+			danger_override_blend = 0.45 + 0.55 * v_t
+		elif is_boar or is_spider:
+			# Subtle warm-orange ramp during late charge / shockwave windup (Floor 1 & 2 pop cleanly).
+			var late_t: float = clampf((_telegraph_progress - 0.42) / 0.58, 0.0, 1.0)
+			_current_body_color = base_color.lerp(tele_color, 0.5 + 0.5 * _telegraph_progress)
+			sprite_tint = Color.WHITE.lerp(Color(1.44, 0.74, 0.38, 1.0), late_t)
+			danger_override_blend = late_t * 0.85
 		else:
 			_current_body_color = base_color.lerp(tele_color, 0.5 + 0.5 * _telegraph_progress)
 			sprite_tint = Color.WHITE.lerp(Color(1.20, 0.92, 0.82, 1.0), _telegraph_progress)
@@ -674,7 +764,20 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		_state_label.visible = false
 	elif ai_state == EnemyController.AIState.ATTACK:
 		_current_body_color = tele_color
-		sprite_tint = Color(1.14, 0.96, 0.90, 1.0)
+		if is_spider and telegraph_kind == 5:
+			# Vivid toxic neon-green peak while firing angled venom spit.
+			sprite_tint = Color(0.54, 1.78, 0.40, 1.0)
+			danger_override_blend = 1.0
+		elif is_boar:
+			# Unmistakable fiery red-orange danger tint throughout active Boar charge.
+			sprite_tint = Color(1.72, 0.46, 0.22, 1.0)
+			danger_override_blend = 1.0
+		elif is_spider:
+			# High-visibility fiery red-orange danger tint during active Spider shockwave/lunge.
+			sprite_tint = Color(1.66, 0.48, 0.24, 1.0)
+			danger_override_blend = 1.0
+		else:
+			sprite_tint = Color(1.14, 0.96, 0.90, 1.0)
 		_state_label.visible = false
 	else:
 		_current_body_color = base_color.lerp(Color(0.45, 0.85, 1.0, 1.0), 0.45) if _is_slowed else base_color
@@ -683,18 +786,17 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 			_state_label.text = "SLOW"
 			_state_label.modulate = Color(0.55, 0.92, 1.0, 1.0)
 			_state_label.visible = true
-		elif is_boss:
-			_state_label.text = "BOSS P%d" % boss_phase
-			_state_label.modulate = Color(0.95, 0.72, 1.0, 1.0)
-			_state_label.visible = true
 		else:
 			_state_label.visible = false
 
+	# Blend Floor 2 base sprite_tint toward Color.WHITE during danger surges so Ironback Boar &
+	# Deep Venom Spider pop just as sharply as Floor 1 variants instead of multiplying muddy.
 	var cfg_tint: Color = _config.sprite_tint if _config != null else Color.WHITE
+	var eff_cfg_tint: Color = cfg_tint.lerp(Color.WHITE, danger_override_blend) if danger_override_blend > 0.001 else cfg_tint
 	_current_sprite_modulate = Color(
-		sprite_tint.r * cfg_tint.r,
-		sprite_tint.g * cfg_tint.g,
-		sprite_tint.b * cfg_tint.b,
+		sprite_tint.r * eff_cfg_tint.r,
+		sprite_tint.g * eff_cfg_tint.g,
+		sprite_tint.b * eff_cfg_tint.b,
 		sprite_tint.a
 	)
 	_apply_visual_tint()
@@ -731,6 +833,11 @@ func _apply_visual_tint() -> void:
 			var em_alpha: float = _current_sprite_modulate.a
 			if is_boss and (boss_phase >= 2 or ai_state == EnemyController.AIState.WINDUP):
 				_emissive_sprite.modulate = Color(1.38, 1.15, 1.48, em_alpha)
+			elif not is_boss and (ai_state == EnemyController.AIState.WINDUP or ai_state == EnemyController.AIState.ATTACK):
+				if telegraph_kind == 5:
+					_emissive_sprite.modulate = Color(0.92, 1.65, 0.65, em_alpha)
+				else:
+					_emissive_sprite.modulate = Color(1.52, 0.82, 0.54, em_alpha)
 			else:
 				_emissive_sprite.modulate = Color(1.0, 1.0, 1.0, em_alpha)
 	elif _body_rect != null:
@@ -750,7 +857,7 @@ func _pick_target_anim() -> StringName:
 	if ai_state == EnemyController.AIState.STAGGERED or _hit_anim_timer > 0.0:
 		return &"hit" if sf.has_animation(&"hit") else &"idle"
 	if ai_state == EnemyController.AIState.RECOVERY:
-		return &"idle"
+		return &"recover" if sf.has_animation(&"recover") else &"idle"
 	if _move_hold_timer > 0.0 and sf.has_animation(&"move"):
 		return &"move"
 	return &"idle"
@@ -844,6 +951,8 @@ func start_defeat_dissolve(is_boss_kill: bool) -> void:
 	_dissolve_elapsed = 0.0
 	_dissolve_hitstop_sec = 0.085 if is_boss_kill else 0.055
 	_dissolve_total_sec = 0.52 if is_boss_kill else 0.38
+	if _nameplate != null:
+		_nameplate.hide_now()
 	for ui_node: CanvasItem in [_hp_bg, _hp_fill, _state_label, _telegraph_bar, _overlay_draw, _telegraph_ground, _telegraph_hud]:
 		if ui_node != null:
 			ui_node.visible = false

@@ -1,7 +1,7 @@
 @tool
 class_name ZonePortal
 extends Area2D
-## Greybox floor transition archway triggered manually via the `interact` (E) action.
+## Floor transition archway triggered manually via the `interact` (E) action (Slice 0.14d compact inline nameplate).
 ## Uses deterministic position-range checking on both client (prompt display) and server
 ## (authoritative validation) so it stays immune to Area2D overlap quirks across SubViewports.
 
@@ -9,6 +9,7 @@ extends Area2D
 @export var target_floor_id: String = "floor_02"
 @export var target_spawn_id: String = "center"
 @export var prompt_text: String = "[E] Ascend to Floor 2 (Lv 4+)"
+@export var world_label: String = ""
 @export var arch_color: Color = Color(0.24, 0.72, 0.78, 0.85):
 	set(value):
 		arch_color = value
@@ -18,6 +19,7 @@ extends Area2D
 
 const ARCH_SHEET_PATH: String = "res://assets/sprites/props/zone_portal_arch.png"
 const CORE_SHEET_PATH: String = "res://assets/sprites/props/zone_portal_core.png"
+const NAMEPLATE_Y: float = -84.0
 
 @onready var _arch_rect: ColorRect = $Visuals/ArchRect
 @onready var _inner_rect: ColorRect = $Visuals/InnerRect
@@ -26,6 +28,7 @@ const CORE_SHEET_PATH: String = "res://assets/sprites/props/zone_portal_core.png
 
 var _arch_sprite: AnimatedSprite2D = null
 var _core_sprite: AnimatedSprite2D = null
+var _nameplate: WorldNameplate = null
 
 
 func _ready() -> void:
@@ -40,14 +43,15 @@ func _ready() -> void:
 		set_process(false)
 		return
 
-	if not Engine.is_editor_hint():
-		_setup_pixel_sprites()
-	else:
+	if Engine.is_editor_hint():
 		set_process(false)
+		_refresh_visuals()
+		return
 
+	_setup_pixel_sprites()
+	_setup_nameplate()
 	_refresh_visuals()
-	if _prompt_label != null and not Engine.is_editor_hint():
-		UiThemeFactory.style_world_prompt(_prompt_label)
+	if _prompt_label != null:
 		_prompt_label.visible = false
 
 
@@ -91,6 +95,31 @@ func _setup_pixel_sprites() -> void:
 		_core_sprite.play(&"idle")
 
 
+func _setup_nameplate() -> void:
+	if _visuals == null or _nameplate != null:
+		return
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	_visuals.add_child(_nameplate)
+	_nameplate.configure(
+		get_overhead_title(),
+		NAMEPLATE_Y,
+		Color(0.76, 0.96, 0.92, 1.0),
+		Color(0.92, 1.0, 0.96, 1.0),
+		"E",
+		false
+	)
+
+
+func get_overhead_title() -> String:
+	if not world_label.is_empty():
+		return world_label
+	var cleaned: String = prompt_text.strip_edges()
+	if cleaned.begins_with("[E] "):
+		cleaned = cleaned.substr(4)
+	return cleaned if not cleaned.is_empty() else "Portal"
+
+
 func _process(_delta: float) -> void:
 	if _arch_sprite != null and _core_sprite != null:
 		if _core_sprite.frame != _arch_sprite.frame:
@@ -105,10 +134,10 @@ func _refresh_visuals() -> void:
 		_inner_rect.color = Color(arch_color.r * 0.25, arch_color.g * 0.25, arch_color.b * 0.3, 0.9)
 	if _core_sprite != null:
 		_core_sprite.modulate = Color(arch_color.r, arch_color.g, arch_color.b, 1.0)
-	if _prompt_label != null:
+	if _nameplate != null:
+		_nameplate.set_title(get_overhead_title())
+	if _prompt_label != null and Engine.is_editor_hint():
 		_prompt_label.text = prompt_text
-		if not Engine.is_editor_hint():
-			UiThemeFactory.refresh_world_prompt_layout(_prompt_label)
 
 
 func is_position_in_range(feet_pos: Vector2) -> bool:
@@ -117,6 +146,10 @@ func is_position_in_range(feet_pos: Vector2) -> bool:
 	return dx <= interact_half_extents.x and dy >= -interact_half_extents.y and dy <= 24.0
 
 
+func set_nameplate_state(alpha: float, focused: bool) -> void:
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		_nameplate.set_proximity_state(alpha, focused, true)
+
+
 func set_prompt_visible(show_prompt: bool) -> void:
-	if _prompt_label != null and DisplayServer.get_name() != "headless" and _prompt_label.visible != show_prompt:
-		_prompt_label.visible = show_prompt
+	set_nameplate_state(1.0 if show_prompt else 0.0, show_prompt)

@@ -1,7 +1,7 @@
 @tool
 class_name ExplorerCache
 extends Node2D
-## Server-authoritative Explorer Cache / Expedition Crate (Slice 0.14).
+## Server-authoritative Explorer Cache / Expedition Crate (Slice 0.14 -> 0.14d compact inline nameplate).
 ## Uses shared personal cooldowns replicated from NetworkSession, shaded AnimatedSprite2D
 ## (light_mask = 1) with closed+glint ("ready") and open ("opened") tags, and a lightweight
 ## unshaded additive radial halo (light_mask = 0, 0 PointLight2Ds) when ready.
@@ -10,14 +10,18 @@ extends Node2D
 @export var config: ExplorerCacheConfig
 @export var interact_radius: float = 52.0
 
+const NAMEPLATE_Y: float = -36.0
+
 @onready var _visuals: Node2D = $Visuals
 @onready var _name_label: Label = $Visuals/NameLabel
 @onready var _prompt_label: Label = $Visuals/PromptLabel
 
 var _sprite: AnimatedSprite2D = null
 var _halo_sprite: Sprite2D = null
+var _nameplate: WorldNameplate = null
 var _cooldown_remaining: float = 0.0
-var _prompt_visible: bool = false
+var _last_cd_sec_int: int = -1
+var _last_ready: bool = true
 
 
 func _ready() -> void:
@@ -26,18 +30,19 @@ func _ready() -> void:
 			_visuals.visible = false
 		return
 
-	if not Engine.is_editor_hint():
-		_setup_visuals()
+	if Engine.is_editor_hint():
+		if _name_label != null and config != null:
+			_name_label.text = get_overhead_title()
+		return
 
-	if _name_label != null and config != null:
-		_name_label.text = config.display_name
-		if not Engine.is_editor_hint():
-			UiThemeFactory.apply_hud_outline(_name_label, 2)
+	_setup_visuals()
+	_setup_nameplate()
+
+	if _name_label != null:
+		_name_label.visible = false
 	if _prompt_label != null:
-		if not Engine.is_editor_hint():
-			UiThemeFactory.style_world_prompt(_prompt_label)
-			_prompt_label.visible = false
-	_refresh_visual_state()
+		_prompt_label.visible = false
+	_refresh_visual_state(true)
 
 
 func _setup_visuals() -> void:
@@ -74,6 +79,31 @@ func _setup_visuals() -> void:
 	_visuals.move_child(_sprite, 0)
 
 
+func _setup_nameplate() -> void:
+	if _visuals == null or _nameplate != null:
+		return
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	_visuals.add_child(_nameplate)
+	_nameplate.configure(
+		get_overhead_title(),
+		NAMEPLATE_Y,
+		Color(1.0, 0.92, 0.62, 1.0),
+		Color(1.0, 0.98, 0.84, 1.0),
+		"E",
+		false
+	)
+
+
+func get_overhead_title() -> String:
+	if config != null:
+		if not config.short_label.is_empty():
+			return config.short_label
+		if not config.display_name.is_empty():
+			return config.display_name
+	return "Supply Cache"
+
+
 func is_position_in_range(feet_pos: Vector2) -> bool:
 	return absf(feet_pos.x - global_position.x) <= interact_radius and absf(feet_pos.y - global_position.y) <= 44.0
 
@@ -83,20 +113,28 @@ func set_personal_cooldown(remaining_sec: float) -> void:
 	if is_equal_approx(_cooldown_remaining, clamped) and _sprite != null:
 		return
 	_cooldown_remaining = clamped
-	_refresh_visual_state()
+	_refresh_visual_state(false)
+
+
+func set_nameplate_state(alpha: float, focused: bool) -> void:
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		var ready: bool = _cooldown_remaining <= 0.05
+		_nameplate.set_proximity_state(alpha, focused, ready)
 
 
 func set_prompt_visible(show_prompt: bool) -> void:
-	_prompt_visible = show_prompt
-	if _prompt_label != null and DisplayServer.get_name() != "headless":
-		_prompt_label.visible = show_prompt
+	set_nameplate_state(1.0 if show_prompt else 0.0, show_prompt)
 
 
-func _refresh_visual_state() -> void:
+func _refresh_visual_state(force: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var ready: bool = _cooldown_remaining <= 0.05
-	var cname: String = config.display_name if config != null else "Explorer Cache"
+	var cd_int: int = 0 if ready else int(ceilf(_cooldown_remaining))
+	if not force and ready == _last_ready and cd_int == _last_cd_sec_int:
+		return
+	_last_ready = ready
+	_last_cd_sec_int = cd_int
 
 	if _sprite != null and _sprite.sprite_frames != null:
 		var target_anim: StringName = &"ready" if ready else &"opened"
@@ -108,14 +146,9 @@ func _refresh_visual_state() -> void:
 	if _halo_sprite != null:
 		_halo_sprite.visible = ready
 
-	if _name_label != null:
-		_name_label.text = cname if ready else "%s (Opened)" % cname
-		_name_label.modulate = Color(1.0, 0.92, 0.62, 1.0) if ready else Color(0.62, 0.66, 0.72, 0.85)
-
-	if _prompt_label != null:
-		var next_txt: String = "[E] Open %s" % cname if ready else "Restocking in %ds" % int(ceilf(_cooldown_remaining))
-		if _prompt_label.text != next_txt:
-			_prompt_label.text = next_txt
-			if not Engine.is_editor_hint():
-				UiThemeFactory.style_world_prompt(_prompt_label)
-		_prompt_label.visible = _prompt_visible
+	if _nameplate != null:
+		var short_name: String = get_overhead_title()
+		var title_txt: String = short_name if ready else "%s (%ds)" % [short_name, cd_int]
+		var col: Color = Color(1.0, 0.92, 0.62, 1.0) if ready else Color(0.66, 0.70, 0.76, 0.90)
+		_nameplate.set_title(title_txt, col)
+		_nameplate.set_show_key_when_focused(ready)

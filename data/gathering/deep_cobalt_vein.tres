@@ -7,6 +7,7 @@
 script = ExtResource("1_node")
 node_id = "deep_cobalt_vein"
 display_name = "Deep Cobalt Vein"
+short_label = "Cobalt Vein"
 profession_id = "mining"
 floor_bracket_level = 4
 channel_duration = 2.0

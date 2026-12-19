@@ -88,9 +88,7 @@ var _chi_pip: ColorRect = null
 var _cue_overlay: ClassCueOverlay = null
 var _lantern: PointLight2D = null
 var _lantern_base_energy: float = 0.0
-var _speech_panel: PanelContainer = null
-var _speech_label: Label = null
-var _speech_timer: float = 0.0
+var _speech_bubble: WorldSpeechBubble = null
 
 # Kinesthetics & combat juice timers
 var _hit_flash_timer: float = 0.0
@@ -331,54 +329,26 @@ func trigger_block_flash(is_heavy: bool) -> void:
 		_shield_bar.scale = Vector2(1.45, 1.18) if is_heavy else Vector2(1.2, 1.08)
 
 
-## Displays an unshaded overhead speech bubble (outside VisualPivot so squash/tilt never distort it).
-func show_speech_bubble(text: String) -> void:
+## Displays a compact, camera-clampable unshaded overhead speech bubble (outside VisualPivot).
+func show_speech_bubble(text: String, cam_min_x: float = -99999.0, cam_max_x: float = 99999.0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var trimmed: String = text.strip_edges()
 	if trimmed.is_empty():
 		return
-	if _speech_panel == null:
-		_speech_panel = PanelContainer.new()
-		_speech_panel.name = "SpeechBubble"
-		_speech_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_speech_panel.z_index = 20
-		_speech_panel.light_mask = 0
-		_speech_panel.material = LightTextureCache.get_unshaded_material()
-		var sb: StyleBoxFlat = StyleBoxFlat.new()
-		sb.bg_color = Color(0.08, 0.10, 0.14, 0.90)
-		sb.border_color = Color(0.84, 0.88, 0.96, 0.85)
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(4)
-		sb.content_margin_left = 7.0
-		sb.content_margin_right = 7.0
-		sb.content_margin_top = 4.0
-		sb.content_margin_bottom = 4.0
-		_speech_panel.add_theme_stylebox_override(&"panel", sb)
+	if _speech_bubble == null:
+		_speech_bubble = WorldSpeechBubble.new()
+		_speech_bubble.name = "SpeechBubble"
+		add_child(_speech_bubble)
+		_speech_bubble.configure_style(Color(0.84, 0.88, 0.96, 0.85), Color(0.96, 0.98, 1.0, 1.0), 20)
+	_speech_bubble.show_text(trimmed, -68.0, SPEECH_BUBBLE_DURATION_SEC)
+	if cam_max_x > cam_min_x:
+		_speech_bubble.clamp_to_camera_x(global_position.x, cam_min_x, cam_max_x)
 
-		_speech_label = Label.new()
-		_speech_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_speech_label.light_mask = 0
-		_speech_label.material = LightTextureCache.get_unshaded_material()
-		_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_speech_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_speech_label.custom_minimum_size = Vector2(36.0, 0.0)
-		_speech_label.add_theme_font_size_override(&"font_size", 11)
-		_speech_label.add_theme_color_override(&"font_color", Color(0.96, 0.98, 1.0, 1.0))
-		_speech_panel.add_child(_speech_label)
-		add_child(_speech_panel)
 
-	_speech_label.text = trimmed
-	var est_w: float = clampf(float(trimmed.length()) * 6.5 + 18.0, 44.0, 184.0)
-	_speech_panel.size = Vector2(est_w, 0.0)
-	_speech_panel.reset_size()
-	var bubble_w: float = minf(184.0, maxf(est_w, _speech_panel.size.x))
-	_speech_panel.custom_minimum_size = Vector2(bubble_w, 0.0)
-	_speech_panel.reset_size()
-	_speech_panel.position = Vector2(-_speech_panel.size.x * 0.5, -78.0 - _speech_panel.size.y)
-	_speech_panel.visible = true
-	_speech_panel.modulate = Color.WHITE
-	_speech_timer = SPEECH_BUBBLE_DURATION_SEC
+func clamp_speech_bubble_to_camera(cam_min_x: float, cam_max_x: float) -> void:
+	if _speech_bubble != null and _speech_bubble.is_active():
+		_speech_bubble.clamp_to_camera_x(global_position.x, cam_min_x, cam_max_x)
 
 
 func _process(delta: float) -> void:
@@ -388,14 +358,8 @@ func _process(delta: float) -> void:
 			_climb_moving = climb_now
 			_push_rig_state()
 
-	if _speech_timer > 0.0 and _speech_panel != null:
-		_speech_timer = maxf(0.0, _speech_timer - delta)
-		if _speech_timer <= 0.0:
-			_speech_panel.visible = false
-		elif _speech_timer < SPEECH_BUBBLE_FADE_SEC:
-			_speech_panel.modulate.a = clampf(_speech_timer / SPEECH_BUBBLE_FADE_SEC, 0.0, 1.0)
-		else:
-			_speech_panel.modulate.a = 1.0
+	if _speech_bubble != null and _speech_bubble.is_active():
+		_speech_bubble.tick(delta)
 
 	if _reconcile_offset.length_squared() > 0.01:
 		var rec_t: float = 1.0 - exp(-RECONCILE_DECAY_SPEED * delta)

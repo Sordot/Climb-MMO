@@ -757,7 +757,7 @@ func dev_damage_boss_half(attacker_peer_id: int, attacker_pos: Vector2, combat_s
 		combat_state.enter_combat()
 	var res: Dictionary = boss_controller.apply_hit(dmg, Vector2.ZERO, 0.0, 1.0, 0.0, attacker_peer_id, attacker_pos)
 	var text_pos: Vector2 = boss_controller.global_position + Vector2(0.0, -boss_controller.config.collider_size.y - 16.0)
-	_queue_text("-%d (DEV)" % int(dmg), text_pos, Color(1.0, 0.72, 0.24, 1.0))
+	_queue_text("%d (DEV)" % int(dmg), text_pos, Color(1.0, 0.72, 0.24, 1.0))
 	if bool(res.get("killed", false)):
 		_on_boss_killed()
 		pending_kills.append({
@@ -856,7 +856,7 @@ func _step_enemy_statuses(delta: float, enemy: EnemyController, combat_states_by
 		if str(res.get("outcome", "")) == "hit":
 			var tick_col: Color = cfg.badge_color if cfg != null else Color(0.95, 0.35, 0.45, 1.0)
 			var text_pos: Vector2 = enemy.global_position + Vector2(randf_range(-10.0, 10.0), -enemy.config.collider_size.y - 10.0)
-			_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, tick_col, TEXT_STYLE_BASIC)
+			_queue_text("%d" % int(roundf(float(res["damage"]))), text_pos, tick_col, TEXT_STYLE_BASIC)
 			_queue_rich_event("dot_tick", enemy.get_world_aabb().get_center(), tick_col, [1.0, 0.0])
 			if bool(res.get("killed", false)):
 				_record_enemy_kill(enemy)
@@ -934,7 +934,7 @@ func _step_traps(delta: float, players_by_peer: Dictionary, combat_states_by_pee
 								enemy.apply_status_effect(scfg, trap.owner_peer_id, trap.power_mult)
 						var epos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 14.0)
 						_queue_rich_event("hit_impact", trap.position + Vector2(0.0, -10.0), trap.tint_color, [1.0, 1, 1, enemy.mob_uid, trap.owner_peer_id, "trap_snap"])
-						_queue_text("-%d" % int(roundf(float(res["damage"]))), epos, Color(1.0, 0.72, 0.24, 1.0), TEXT_STYLE_HEAVY)
+						_queue_text("%d" % int(roundf(float(res["damage"]))), epos, Color(1.0, 0.72, 0.24, 1.0), TEXT_STYLE_HEAVY)
 						_queue_text("SNARED!", epos + Vector2(0.0, -16.0), Color(0.95, 0.68, 0.22, 1.0), TEXT_STYLE_HEAVY)
 						if bool(res.get("killed", false)):
 							_record_enemy_kill(enemy)
@@ -959,7 +959,7 @@ func _step_traps(delta: float, players_by_peer: Dictionary, combat_states_by_pee
 						var res: Dictionary = enemy.apply_dot_tick(trap.tick_damage, trap.owner_peer_id, threat_mult)
 						if str(res.get("outcome", "")) == "hit":
 							var epos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 10.0)
-							_queue_text("-%d" % int(roundf(float(res["damage"]))), epos, Color(0.88, 0.76, 0.42, 1.0), TEXT_STYLE_BASIC)
+							_queue_text("%d" % int(roundf(float(res["damage"]))), epos, Color(0.88, 0.76, 0.42, 1.0), TEXT_STYLE_BASIC)
 							if bool(res.get("killed", false)):
 								_record_enemy_kill(enemy)
 
@@ -1376,7 +1376,7 @@ func _apply_player_hit_to_enemy(
 		_queue_rich_event("hit_impact", impact_pos, impact_color, [dir_x, 1 if heavy_impact else 0, 1, enemy.mob_uid, peer_id, final_sfx])
 
 		var num_color: Color = Color(1.0, 0.82, 0.26, 1.0) if heavy_impact else Color(1.0, 0.94, 0.62, 1.0)
-		_queue_text("-%d" % int(roundf(float(res["damage"]))), text_pos, num_color, TEXT_STYLE_HEAVY if heavy_impact else TEXT_STYLE_BASIC)
+		_queue_text("%d" % int(roundf(float(res["damage"]))), text_pos, num_color, TEXT_STYLE_HEAVY if heavy_impact else TEXT_STYLE_BASIC)
 		if did_stagger:
 			_queue_text("STAGGER!", text_pos + Vector2(0.0, -16.0), Color(1.0, 0.62, 0.22, 1.0), TEXT_STYLE_HEAVY)
 		if slow_sec > 0.0 and slow_mult < 1.0:

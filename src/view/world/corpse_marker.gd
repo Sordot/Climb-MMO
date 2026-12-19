@@ -8,7 +8,7 @@ const RECLAIM_RADIUS: float = NetworkSession.CORPSE_RECLAIM_RADIUS
 const CAIRN_BASE_PATH: String = "res://assets/sprites/props/corpse_cairn_base.png"
 const CAIRN_WISP_PATH: String = "res://assets/sprites/props/corpse_cairn_wisp.png"
 
-var _prompt_label: Label = null
+var _nameplate: WorldNameplate = null
 var _in_range: bool = false
 
 
@@ -49,24 +49,18 @@ func _ready() -> void:
 		wisp_spr.play(&"idle")
 		add_child(wisp_spr)
 
-	var title_lbl: Label = Label.new()
-	title_lbl.text = "Your Corpse"
-	title_lbl.position = Vector2(-60.0, -58.0)
-	title_lbl.custom_minimum_size = Vector2(120.0, 18.0)
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override(&"font_size", 11)
-	title_lbl.modulate = Color(0.68, 0.94, 1.0, 0.95)
-	title_lbl.light_mask = 0
-	title_lbl.material = unshaded
-	UiThemeFactory.apply_hud_outline(title_lbl, 2)
-	add_child(title_lbl)
-
-	_prompt_label = Label.new()
-	_prompt_label.text = "[E] Reclaim Corpse (50% HP/MP)"
-	_prompt_label.position = Vector2(0.0, -82.0)
-	_prompt_label.visible = false
-	add_child(_prompt_label)
-	UiThemeFactory.style_world_prompt(_prompt_label)
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	add_child(_nameplate)
+	_nameplate.configure(
+		"Your Corpse",
+		-46.0,
+		Color(0.68, 0.94, 1.0, 0.95),
+		Color(0.84, 1.0, 0.94, 1.0),
+		"E",
+		false
+	)
+	_nameplate.set_proximity_state(0.95, false, true)
 
 
 func _load_texture(res_path: String) -> Texture2D:
@@ -86,8 +80,9 @@ func update_proximity(player_pos: Vector2) -> void:
 	var near: bool = player_pos.distance_to(global_position) <= RECLAIM_RADIUS
 	if near != _in_range:
 		_in_range = near
-		if _prompt_label != null:
-			_prompt_label.visible = _in_range
+		if _nameplate != null:
+			_nameplate.set_title("Reclaim Corpse (50% HP/MP)" if _in_range else "Your Corpse")
+			_nameplate.set_proximity_state(1.0 if _in_range else 0.92, _in_range, true)
 		queue_redraw()
 
 

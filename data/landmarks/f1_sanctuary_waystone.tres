@@ -6,6 +6,7 @@
 script = ExtResource("1_cfg")
 landmark_id = "f1_sanctuary_waystone"
 title = "Sanctuary Expedition Waystone"
+short_label = "Waystone"
 subtitle = "Carved Marker · Floor 1 Sanctuary"
 lore_body = "Carved by the First Survey when Sanctuary's braziers were first kindled.\n\n\"Thirty-three vaults lie between the Dark Root and the open sky. Keep lantern oil close, chart every upper gallery, and trust the climbs that bypass the beasts below.\"\n\nFresh chalk tallies along the plinth mark climbers who ascended through the eastern archway this season."
 discovery_xp = 35

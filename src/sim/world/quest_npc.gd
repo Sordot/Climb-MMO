@@ -1,12 +1,13 @@
 @tool
 class_name QuestNpc
 extends Node2D
-## Sanctuary Quest-Giver & Lore NPC (Expedition Commander, Slice 0.13).
-## Mirrors VendorNpc & BankNpc styling: shaded AnimatedSprite2D (light_mask = 1),
-## unshaded [E] prompt, unshaded overhead ! / ? quest marker, and low-frequency ambient chatter.
+## Sanctuary & Field Quest-Giver / Lore NPC (Slice 0.13 -> 0.14d compact inline nameplate & clamped chatter).
+## Shaded AnimatedSprite2D (light_mask = 1), compact unshaded proximity nameplate with inline [E],
+## always-visible unshaded overhead ! / ? quest marker, and non-colliding camera-clamped chatter.
 
 @export var npc_id: String = "expedition_commander"
 @export var display_name: String = "Expedition Commander"
+@export var world_label: String = ""
 @export var prompt_text: String = "[E] Talk"
 @export var interact_radius: float = 52.0
 @export var sprite_sheet_path: String = "res://assets/sprites/npcs/commander_npc.png"
@@ -19,7 +20,7 @@ const CHATTER_LINES: Array[String] = [
 	"Every climber who holds the line brings us closer to the surface.",
 ]
 const CHATTER_DURATION_SEC: float = 4.2
-const CHATTER_FADE_SEC: float = 0.65
+const NAMEPLATE_Y: float = -52.0
 
 @onready var _visuals: Node2D = $Visuals
 @onready var _name_label: Label = $Visuals/NameLabel
@@ -27,9 +28,8 @@ const CHATTER_FADE_SEC: float = 0.65
 
 var _sprite: AnimatedSprite2D = null
 var _quest_marker: NpcQuestMarker = null
-var _bubble_panel: PanelContainer = null
-var _bubble_label: Label = null
-var _bubble_timer: float = 0.0
+var _nameplate: WorldNameplate = null
+var _bubble: WorldSpeechBubble = null
 var _chatter_cooldown: float = 18.0
 var _chatter_idx: int = 0
 
@@ -40,22 +40,24 @@ func _ready() -> void:
 			_visuals.visible = false
 		return
 
-	if not Engine.is_editor_hint():
-		_setup_pixel_sprite()
-		_setup_quest_marker()
-		_chatter_cooldown = randf_range(16.0, 28.0)
-		var lines_src: PackedStringArray = _get_active_chatter_lines()
-		_chatter_idx = randi() % maxi(1, lines_src.size())
+	if Engine.is_editor_hint():
+		if _name_label != null:
+			_name_label.text = get_overhead_title()
+		if _prompt_label != null:
+			_prompt_label.text = prompt_text
+		return
+
+	_setup_pixel_sprite()
+	_setup_quest_marker()
+	_setup_nameplate()
+	_chatter_cooldown = randf_range(16.0, 28.0)
+	var lines_src: PackedStringArray = _get_active_chatter_lines()
+	_chatter_idx = randi() % maxi(1, lines_src.size())
 
 	if _name_label != null:
-		_name_label.text = display_name
-		if not Engine.is_editor_hint():
-			UiThemeFactory.apply_hud_outline(_name_label, 2)
+		_name_label.visible = false
 	if _prompt_label != null:
-		_prompt_label.text = prompt_text
-		if not Engine.is_editor_hint():
-			UiThemeFactory.style_world_prompt(_prompt_label)
-			_prompt_label.visible = false
+		_prompt_label.visible = false
 
 
 func _setup_pixel_sprite() -> void:
@@ -89,8 +91,28 @@ func _setup_quest_marker() -> void:
 	_visuals.add_child(_quest_marker)
 
 
+func _setup_nameplate() -> void:
+	if _visuals == null or _nameplate != null:
+		return
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	_visuals.add_child(_nameplate)
+	_nameplate.configure(
+		get_overhead_title(),
+		NAMEPLATE_Y,
+		Color(0.94, 0.95, 0.98, 1.0),
+		Color(1.0, 0.98, 0.92, 1.0),
+		"E",
+		false
+	)
+
+
 func get_npc_id() -> String:
 	return npc_id
+
+
+func get_overhead_title() -> String:
+	return world_label if not world_label.is_empty() else display_name
 
 
 func set_quest_marker_state(state: String) -> void:
@@ -102,30 +124,44 @@ func is_position_in_range(feet_pos: Vector2) -> bool:
 	return absf(feet_pos.x - global_position.x) <= interact_radius and absf(feet_pos.y - global_position.y) <= 48.0
 
 
+func set_nameplate_state(alpha: float, focused: bool) -> void:
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		_nameplate.set_proximity_state(alpha, focused, true)
+
+
 func set_prompt_visible(show_prompt: bool) -> void:
-	if _prompt_label != null and DisplayServer.get_name() != "headless" and _prompt_label.visible != show_prompt:
-		_prompt_label.visible = show_prompt
+	set_nameplate_state(1.0 if show_prompt else 0.0, show_prompt)
 
 
-func tick_ambient_chatter(delta: float, player_near: bool, panel_open: bool) -> void:
+func is_ambient_bubble_active() -> bool:
+	return _bubble != null and _bubble.is_active()
+
+
+func hide_ambient_bubble() -> void:
+	if _bubble != null:
+		_bubble.hide_now()
+
+
+func tick_ambient_chatter(
+	delta: float,
+	player_near: bool,
+	suppress_bubble: bool,
+	allow_new_start: bool = true,
+	cam_min_x: float = -99999.0,
+	cam_max_x: float = 99999.0
+) -> bool:
 	if DisplayServer.get_name() == "headless" or Engine.is_editor_hint():
-		return
-	if panel_open:
-		if _bubble_panel != null and _bubble_panel.visible:
-			_bubble_panel.visible = false
-			_bubble_timer = 0.0
-		return
-	if _bubble_timer > 0.0 and _bubble_panel != null:
-		_bubble_timer = maxf(0.0, _bubble_timer - delta)
-		if _bubble_timer <= 0.0:
-			_bubble_panel.visible = false
-		elif _bubble_timer < CHATTER_FADE_SEC:
-			_bubble_panel.modulate.a = clampf(_bubble_timer / CHATTER_FADE_SEC, 0.0, 1.0)
-		else:
-			_bubble_panel.modulate.a = 1.0
-		return
-	if not player_near:
-		return
+		return false
+	if suppress_bubble:
+		hide_ambient_bubble()
+		return false
+	if _bubble != null and _bubble.is_active():
+		var still_active: bool = _bubble.tick(delta)
+		if still_active:
+			_bubble.clamp_to_camera_x(global_position.x, cam_min_x, cam_max_x)
+		return still_active
+	if not player_near or not allow_new_start:
+		return false
 	_chatter_cooldown -= delta
 	if _chatter_cooldown <= 0.0:
 		_chatter_cooldown = randf_range(28.0, 42.0)
@@ -133,7 +169,9 @@ func tick_ambient_chatter(delta: float, player_near: bool, panel_open: bool) -> 
 		if not lines_src.is_empty():
 			var line: String = lines_src[_chatter_idx % lines_src.size()]
 			_chatter_idx += 1
-			_show_ambient_bubble(line)
+			_show_ambient_bubble(line, cam_min_x, cam_max_x)
+			return is_ambient_bubble_active()
+	return false
 
 
 func _get_active_chatter_lines() -> PackedStringArray:
@@ -145,33 +183,14 @@ func _get_active_chatter_lines() -> PackedStringArray:
 	return defaults
 
 
-func _show_ambient_bubble(text: String) -> void:
-	if _bubble_panel == null:
-		_bubble_panel = PanelContainer.new()
-		_bubble_panel.name = "AmbientSpeechBubble"
-		_bubble_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bubble_panel.z_index = 18
-		_bubble_panel.light_mask = 0
-		_bubble_panel.material = LightTextureCache.get_unshaded_material()
-		var sb: StyleBoxFlat = UiThemeFactory.make_box(Color(0.06, 0.075, 0.11, 0.90), Color(0.90, 0.36, 0.40, 0.85), 1, 4, 8, 4)
-		_bubble_panel.add_theme_stylebox_override(&"panel", sb)
-
-		_bubble_label = Label.new()
-		_bubble_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_bubble_label.light_mask = 0
-		_bubble_label.material = LightTextureCache.get_unshaded_material()
-		_bubble_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_bubble_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_bubble_label.add_theme_font_size_override(&"font_size", 10)
-		_bubble_label.add_theme_color_override(&"font_color", Color(0.96, 0.94, 0.90, 1.0))
-		_bubble_panel.add_child(_bubble_label)
-		add_child(_bubble_panel)
-
-	_bubble_label.text = text
-	_bubble_panel.custom_minimum_size = Vector2(182.0, 0.0)
-	_bubble_panel.size = Vector2(182.0, 0.0)
-	_bubble_panel.reset_size()
-	_bubble_panel.position = Vector2(-_bubble_panel.size.x * 0.5, -94.0 - _bubble_panel.size.y)
-	_bubble_panel.modulate = Color.WHITE
-	_bubble_panel.visible = true
-	_bubble_timer = CHATTER_DURATION_SEC
+func _show_ambient_bubble(text: String, cam_min_x: float = -99999.0, cam_max_x: float = 99999.0) -> void:
+	if _bubble == null:
+		_bubble = WorldSpeechBubble.new()
+		_bubble.name = "AmbientSpeechBubble"
+		add_child(_bubble)
+		_bubble.configure_style(Color(0.90, 0.36, 0.40, 0.85), Color(0.96, 0.94, 0.90, 1.0), 18)
+	var has_marker: bool = _quest_marker != null and _quest_marker.visible
+	var anchor_y: float = -86.0 if has_marker else -68.0
+	_bubble.show_text(text, anchor_y, CHATTER_DURATION_SEC)
+	if cam_max_x > cam_min_x:
+		_bubble.clamp_to_camera_x(global_position.x, cam_min_x, cam_max_x)

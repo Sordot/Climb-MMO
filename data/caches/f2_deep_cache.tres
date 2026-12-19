@@ -6,6 +6,7 @@
 script = ExtResource("1_cfg")
 cache_id = "f2_deep_cache"
 display_name = "Deep Delver's Stash"
+short_label = "Delver's Stash"
 personal_cooldown_sec = 180.0
 gold_min = 28
 gold_max = 46

@@ -32,6 +32,8 @@ const SFX_PATHS: Dictionary = {
 	"heal_chime": "res://assets/audio/sfx/heal_chime.wav",
 	"dodge_whoosh": "res://assets/audio/sfx/dodge_whoosh.wav",
 	"enemy_telegraph": "res://assets/audio/sfx/enemy_telegraph.wav",
+	"boar_snort": "res://assets/audio/sfx/boar_snort.wav",
+	"spider_hiss": "res://assets/audio/sfx/spider_hiss.wav",
 	"boss_roar": "res://assets/audio/sfx/boss_roar.wav",
 	"taunt_shout": "res://assets/audio/sfx/taunt_shout.wav",
 	"stealth_vanish": "res://assets/audio/sfx/stealth_vanish.wav",

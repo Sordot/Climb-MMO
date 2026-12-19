@@ -6,6 +6,7 @@
 script = ExtResource("1_cfg")
 landmark_id = "f1_miners_journal"
 title = "Old Miner's Journal Camp"
+short_label = "Miner's Journal"
 subtitle = "Abandoned Quarry · Western Quarries"
 lore_body = "A weathered ledger rests open beside a guttering oil lantern on the carved quarry floor, its ink still legible:\n\n\"Day 14 — The richest Iron Seams lie right here in the solid western bedrock. Beware the Tunnel Boar prowling below the mine face — climb the Quarry Shaft ladder to cross the timber overpass, or scale the stepped rock wall to reach our supply cache on the upper loft.\""
 discovery_xp = 40

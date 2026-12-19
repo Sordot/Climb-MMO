@@ -7,6 +7,7 @@
 script = ExtResource("1_node")
 node_id = "glowing_cave_moss"
 display_name = "Glowing Cave Moss"
+short_label = "Cave Moss"
 profession_id = "botany"
 floor_bracket_level = 1
 channel_duration = 2.0

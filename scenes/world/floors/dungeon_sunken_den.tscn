@@ -143,6 +143,7 @@ portal_id = "exit_sunken_den"
 target_floor_id = "floor_02"
 target_spawn_id = "center"
 prompt_text = "[E] Exit to Floor 2 Hub"
+world_label = "Floor 2 Hub"
 arch_color = Color(0.92, 0.72, 0.28, 0.9)
 
 [node name="PostBossReturnPortal" parent="Portals" instance=ExtResource("4_portal")]
@@ -152,6 +153,7 @@ portal_id = "post_boss_return"
 target_floor_id = "floor_02"
 target_spawn_id = "center"
 prompt_text = "[E] Return to Floor 2 Hub"
+world_label = "Floor 2 Hub"
 arch_color = Color(0.42, 0.96, 0.72, 0.92)
 
 [node name="MobSpawns" type="Node2D" parent="."]

@@ -1,7 +1,7 @@
 @tool
 class_name LoreLandmark
 extends Node2D
-## Inspectable World Landmark / Lore Tablet (Slice 0.14).
+## Inspectable World Landmark / Lore Tablet (Slice 0.14 -> 0.14d compact inline nameplate).
 ## Shaded stone/prop base (light_mask = 1) + optional unshaded rune/flame overlay (light_mask = 0)
 ## + lightweight shared additive halo (0 extra PointLight2Ds). Opens NpcDialoguePanel in read-only lore mode.
 
@@ -16,6 +16,7 @@ extends Node2D
 var _base_sprite: Sprite2D = null
 var _glow_sprite: Sprite2D = null
 var _halo_sprite: Sprite2D = null
+var _nameplate: WorldNameplate = null
 var _discovered: bool = false
 
 
@@ -31,25 +32,20 @@ func _ready() -> void:
 		landmark_id = config.landmark_id
 		interact_radius = config.interact_radius
 
-	if not Engine.is_editor_hint():
-		_setup_visuals()
+	if Engine.is_editor_hint():
+		if _name_label != null and config != null:
+			_name_label.text = get_overhead_title()
+		if _prompt_label != null:
+			_prompt_label.text = "[E] Inspect"
+		return
 
-	if _name_label != null and config != null:
-		_name_label.text = config.title
-		var top_y: float = config.sprite_offset.y * 2.0 - 16.0
-		_name_label.offset_top = top_y
-		_name_label.offset_bottom = top_y + 16.0
-		if not Engine.is_editor_hint():
-			UiThemeFactory.apply_hud_outline(_name_label, 2)
-			_name_label.modulate = Color(0.74, 0.90, 1.0, 0.96)
+	_setup_visuals()
+	_setup_nameplate()
+
+	if _name_label != null:
+		_name_label.visible = false
 	if _prompt_label != null:
-		var p_top: float = (config.sprite_offset.y * 2.0 - 38.0) if config != null else -68.0
-		_prompt_label.offset_top = p_top
-		_prompt_label.offset_bottom = p_top + 20.0
-		_prompt_label.text = "[E] Inspect"
-		if not Engine.is_editor_hint():
-			UiThemeFactory.style_world_prompt(_prompt_label)
-			_prompt_label.visible = false
+		_prompt_label.visible = false
 
 
 func _setup_visuals() -> void:
@@ -99,6 +95,23 @@ func _setup_visuals() -> void:
 		_visuals.add_child(_glow_sprite)
 
 
+func _setup_nameplate() -> void:
+	if _visuals == null or _nameplate != null:
+		return
+	var anchor_y: float = (config.sprite_offset.y * 2.0 - 4.0) if config != null else -52.0
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	_visuals.add_child(_nameplate)
+	_nameplate.configure(
+		get_overhead_title(),
+		anchor_y,
+		Color(0.76, 0.92, 1.0, 1.0),
+		Color(0.92, 0.99, 1.0, 1.0),
+		"E",
+		false
+	)
+
+
 func _load_tex(tex_path: String) -> Texture2D:
 	if tex_path.is_empty():
 		return null
@@ -120,20 +133,32 @@ func get_landmark_id() -> String:
 	return landmark_id
 
 
+func get_overhead_title() -> String:
+	if config != null:
+		if not config.short_label.is_empty():
+			return config.short_label
+		if not config.title.is_empty():
+			return config.title
+	return "Landmark"
+
+
 func set_discovered(discovered: bool) -> void:
+	if _discovered == discovered:
+		return
 	_discovered = discovered
-	if _prompt_label != null and DisplayServer.get_name() != "headless":
-		var next_txt: String = "[E] Read" if _discovered else "[E] Inspect"
-		if _prompt_label.text != next_txt:
-			_prompt_label.text = next_txt
-			if not Engine.is_editor_hint():
-				UiThemeFactory.style_world_prompt(_prompt_label)
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		var col: Color = Color(0.70, 0.84, 0.94, 1.0) if _discovered else Color(0.76, 0.92, 1.0, 1.0)
+		_nameplate.set_title(get_overhead_title(), col)
 
 
 func is_position_in_range(feet_pos: Vector2) -> bool:
 	return absf(feet_pos.x - global_position.x) <= interact_radius and absf(feet_pos.y - global_position.y) <= 52.0
 
 
+func set_nameplate_state(alpha: float, focused: bool) -> void:
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		_nameplate.set_proximity_state(alpha, focused, true)
+
+
 func set_prompt_visible(show_prompt: bool) -> void:
-	if _prompt_label != null and DisplayServer.get_name() != "headless" and _prompt_label.visible != show_prompt:
-		_prompt_label.visible = show_prompt
+	set_nameplate_state(1.0 if show_prompt else 0.0, show_prompt)

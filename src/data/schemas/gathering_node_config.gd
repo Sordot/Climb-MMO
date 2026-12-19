@@ -4,6 +4,7 @@ extends Resource
 
 @export var node_id: String = "cave_moss_node"
 @export var display_name: String = "Glowing Cave Moss"
+@export var short_label: String = ""
 @export var profession_id: String = "botany"
 @export var floor_bracket_level: int = 1
 @export var channel_duration: float = 2.0

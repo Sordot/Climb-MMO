@@ -6,6 +6,7 @@
 script = ExtResource("1_cfg")
 cache_id = "f1_expedition_cache"
 display_name = "Expedition Supply Cache"
+short_label = "Supply Cache"
 personal_cooldown_sec = 180.0
 gold_min = 14
 gold_max = 24

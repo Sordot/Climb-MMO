@@ -5,6 +5,7 @@ extends Resource
 
 @export var landmark_id: String = "f1_sanctuary_waystone"
 @export var title: String = "Sanctuary Expedition Waystone"
+@export var short_label: String = ""
 @export var subtitle: String = "Ancient Marker · Floor 1"
 @export_multiline var lore_body: String = ""
 @export var discovery_xp: int = 35

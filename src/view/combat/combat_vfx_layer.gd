@@ -217,6 +217,36 @@ func spawn_dust_burst(
 	queue_redraw()
 
 
+## Spawns directional pooled exhale/mist puffs (e.g., Boar snout steam, Spider fang toxic mist).
+## Reuses the zero-churn _dusts/_dust_pool arrays (light_mask = 0, unshaded, skipped on --bot/--headless).
+func spawn_directional_puff_burst(
+	origin: Vector2,
+	dir_x: float,
+	count: int,
+	speed_min: float = 34.0,
+	speed_max: float = 82.0,
+	vy_min: float = -28.0,
+	vy_max: float = 12.0,
+	tint: Color = Color(0.86, 0.88, 0.94, 0.86)
+) -> void:
+	if _disabled or _bot_lightweight or count <= 0:
+		return
+	var room: int = MAX_DUSTS - _dusts.size()
+	if room <= 0:
+		return
+	var sign_x: float = 1.0 if dir_x >= 0.0 else -1.0
+	var spawn_n: int = mini(count, room)
+	for i: int in range(spawn_n):
+		var d: DustParticle = _alloc_dust()
+		d.pos = origin + Vector2(randf_range(-2.0, 2.0), randf_range(-3.0, 3.0))
+		d.vel = Vector2(sign_x * randf_range(speed_min, speed_max), randf_range(vy_min, vy_max))
+		d.color = tint
+		d.size = 3.0 if (i % 2 == 0) else 2.0
+		d.duration = randf_range(0.24, 0.42)
+		_dusts.append(d)
+	queue_redraw()
+
+
 ## Spawns a real frame-captured silhouette afterimage (Guardrail: exact flip_h & foot-anchor offset, zero rig duplication).
 func spawn_silhouette_afterimage(
 	feet_pos: Vector2,

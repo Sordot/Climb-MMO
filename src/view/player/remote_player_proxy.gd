@@ -25,7 +25,9 @@ var _gather_timer: float = 0.0
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
-var _interact_prompt: Label = null
+var _nameplate: WorldNameplate = null
+var _interact_focused: bool = false
+var _overlap_suppressed: bool = false
 
 
 func _ready() -> void:
@@ -33,26 +35,42 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if _visuals != null:
 		_visuals.set_remote_tint(Color.WHITE)
-	if _name_label != null and DisplayServer.get_name() != "headless":
-		_name_label.light_mask = 0
-		_name_label.material = LightTextureCache.get_unshaded_material()
-		UiThemeFactory.apply_hud_outline(_name_label, 2)
+	if _name_label != null:
+		_name_label.visible = false
 	if DisplayServer.get_name() != "headless":
-		_interact_prompt = Label.new()
-		_interact_prompt.name = "PeerInteractPrompt"
-		_interact_prompt.text = "[F] Interact"
-		_interact_prompt.position = Vector2(0.0, -90.0)
-		_interact_prompt.z_index = 18
-		_interact_prompt.light_mask = 0
-		_interact_prompt.visible = false
-		add_child(_interact_prompt)
-		UiThemeFactory.style_world_prompt(_interact_prompt, true)
+		_nameplate = WorldNameplate.new()
+		_nameplate.name = "CompactNameplate"
+		add_child(_nameplate)
+		_nameplate.configure(
+			"P%d" % peer_id,
+			-52.0,
+			Color(0.76, 0.86, 0.94, 0.88),
+			Color(0.95, 0.98, 1.0, 1.0),
+			"F",
+			true
+		)
+		_nameplate.scale = Vector2(0.56, 0.56)
+		_nameplate.z_index = 6
 	_refresh_label()
 
 
 func set_interact_prompt_visible(shown: bool) -> void:
-	if _interact_prompt != null and DisplayServer.get_name() != "headless" and _interact_prompt.visible != shown:
-		_interact_prompt.visible = shown
+	if _interact_focused == shown:
+		return
+	_interact_focused = shown
+	_apply_nameplate_visibility()
+
+
+func set_overlap_suppressed(suppressed: bool) -> void:
+	if _overlap_suppressed == suppressed:
+		return
+	_overlap_suppressed = suppressed
+	_apply_nameplate_visibility()
+
+
+func clamp_speech_bubble_to_camera(cam_min_x: float, cam_max_x: float) -> void:
+	if _visuals != null:
+		_visuals.clamp_speech_bubble_to_camera(cam_min_x, cam_max_x)
 
 
 func enable_lantern(cfg: FloorAtmosphereConfig, enabled: bool = true) -> void:
@@ -98,9 +116,9 @@ func is_stealthed_peer() -> bool:
 	return _is_stealthed
 
 
-func show_speech_bubble(text: String) -> void:
+func show_speech_bubble(text: String, cam_min_x: float = -99999.0, cam_max_x: float = 99999.0) -> void:
 	if _visuals != null:
-		_visuals.show_speech_bubble(text)
+		_visuals.show_speech_bubble(text, cam_min_x, cam_max_x)
 
 
 func push_snapshot(snap: PlayerSnapshot) -> void:
@@ -229,18 +247,33 @@ func _process(delta: float) -> void:
 
 
 func _refresh_label() -> void:
-	if _name_label == null:
+	if _nameplate == null:
+		return
+	var prefix: String = "[Party] " if _is_party_member else ""
+	var ghost_tag: String = " [Ghost]" if _is_ghost else (" [Stealth]" if _is_stealthed else "")
+	var title_txt: String = "%sP%d%s" % [prefix, peer_id, ghost_tag]
+	var base_col: Color = Color(0.76, 0.86, 0.94, 0.88)
+	if _is_ghost:
+		base_col = Color(0.62, 0.94, 1.0, 0.86)
+	elif _is_stealthed:
+		base_col = Color(0.72, 0.62, 1.0, 0.76)
+	elif _is_party_member:
+		base_col = Color(0.48, 0.94, 0.66, 0.94)
+	_nameplate.set_title(title_txt, base_col)
+	_apply_nameplate_visibility()
+
+
+func _apply_nameplate_visibility() -> void:
+	if _nameplate == null or DisplayServer.get_name() == "headless":
 		return
 	if _is_stealthed and not _is_party_member:
-		_name_label.visible = false
+		_nameplate.set_proximity_state(0.0, false, false)
 		return
-	_name_label.visible = true
-	var prefix: String = "[Party] " if _is_party_member else ""
-	var ghost_tag: String = " [GHOST]" if _is_ghost else (" [STEALTH]" if _is_stealthed else "")
-	_name_label.text = "%sP%d%s" % [prefix, peer_id, ghost_tag]
-	if _is_ghost:
-		_name_label.modulate = Color(0.62, 0.94, 1.0, 0.85)
-	elif _is_stealthed:
-		_name_label.modulate = Color(0.72, 0.62, 1.0, 0.72)
+	if _interact_focused:
+		_nameplate.set_proximity_state(1.0, true, true)
+		_nameplate.z_index = 12
+	elif _overlap_suppressed:
+		_nameplate.set_proximity_state(0.0, false, false)
 	else:
-		_name_label.modulate = Color(0.45, 0.96, 0.62, 1.0) if _is_party_member else Color(0.85, 0.88, 0.95, 0.9)
+		_nameplate.set_proximity_state(0.88, false, false)
+		_nameplate.z_index = 6

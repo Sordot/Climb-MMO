@@ -1,7 +1,7 @@
 @tool
 class_name GatheringNode
 extends Node2D
-## Shared personal gathering node (Phase 0 / Slice 0.4b).
+## Shared personal gathering node (Phase 0 / Slice 0.4b -> 0.14d compact inline nameplate).
 ## Each player has an independent personal respawn cooldown tracked on the server;
 ## client visuals dim only for the local player while on cooldown.
 
@@ -13,6 +13,8 @@ extends Node2D
 			_refresh_visuals()
 @export var interact_radius: float = 52.0
 
+const NAMEPLATE_Y: float = -34.0
+
 @onready var _visuals: Node2D = $Visuals
 @onready var _cluster_a: ColorRect = $Visuals/ClusterA
 @onready var _cluster_b: ColorRect = $Visuals/ClusterB
@@ -20,7 +22,10 @@ extends Node2D
 @onready var _prompt_label: Label = $Visuals/PromptLabel
 
 var _personal_cd_remaining: float = 0.0
+var _last_cd_sec_int: int = -1
+var _last_ready: bool = true
 var _node_sprite: AnimatedSprite2D = null
+var _nameplate: WorldNameplate = null
 var _loaded_sheet_path: String = ""
 
 
@@ -30,12 +35,41 @@ func _ready() -> void:
 			_visuals.visible = false
 		return
 
+	if Engine.is_editor_hint():
+		_refresh_visuals()
+		return
+
+	_setup_nameplate()
 	_refresh_visuals()
-	if _prompt_label != null and not Engine.is_editor_hint():
-		UiThemeFactory.style_world_prompt(_prompt_label)
+	if _name_label != null:
+		_name_label.visible = false
+	if _prompt_label != null:
 		_prompt_label.visible = false
-	if _name_label != null and not Engine.is_editor_hint():
-		UiThemeFactory.apply_hud_outline(_name_label, 2)
+
+
+func _setup_nameplate() -> void:
+	if _visuals == null or _nameplate != null:
+		return
+	_nameplate = WorldNameplate.new()
+	_nameplate.name = "CompactNameplate"
+	_visuals.add_child(_nameplate)
+	_nameplate.configure(
+		get_overhead_title(),
+		NAMEPLATE_Y,
+		Color(0.86, 0.94, 0.88, 1.0),
+		Color(0.95, 1.0, 0.96, 1.0),
+		"E",
+		false
+	)
+
+
+func get_overhead_title() -> String:
+	if config != null:
+		if not config.short_label.is_empty():
+			return config.short_label
+		if not config.display_name.is_empty():
+			return config.display_name
+	return "Resource"
 
 
 func _refresh_visuals() -> void:
@@ -46,13 +80,16 @@ func _refresh_visuals() -> void:
 		_cluster_a.color = col
 	if _cluster_b != null:
 		_cluster_b.color = col.lightened(0.22)
-	if _name_label != null:
-		_name_label.text = config.display_name
-	if _prompt_label != null:
-		_prompt_label.text = "[E] Gather %s" % config.display_name
 
-	if not Engine.is_editor_hint():
-		_setup_pixel_sprite()
+	if Engine.is_editor_hint():
+		if _name_label != null:
+			_name_label.text = get_overhead_title()
+		if _prompt_label != null:
+			_prompt_label.text = "[E] %s" % get_overhead_title()
+		return
+
+	_setup_pixel_sprite()
+	_refresh_nameplate_title(true)
 
 
 func _setup_pixel_sprite() -> void:
@@ -103,16 +140,32 @@ func set_personal_cooldown(remaining: float) -> void:
 	if _node_sprite != null:
 		_visuals.modulate = Color.WHITE
 		_apply_sprite_state(ready_now)
-		if _name_label != null:
-			_name_label.modulate = Color.WHITE if ready_now else Color(0.68, 0.72, 0.78, 0.72)
 	else:
 		_visuals.modulate = Color.WHITE if ready_now else Color(0.55, 0.58, 0.62, 0.42)
-	if _prompt_label != null and config != null:
-		_prompt_label.text = "[E] Gather %s" % config.display_name if ready_now else "Respawning (%.0fs)" % ceilf(_personal_cd_remaining)
-		if not Engine.is_editor_hint():
-			UiThemeFactory.refresh_world_prompt_layout(_prompt_label)
+	_refresh_nameplate_title(false)
+
+
+func _refresh_nameplate_title(force: bool) -> void:
+	if _nameplate == null:
+		return
+	var ready_now: bool = _personal_cd_remaining <= 0.05
+	var cd_int: int = 0 if ready_now else int(ceilf(_personal_cd_remaining))
+	if not force and ready_now == _last_ready and cd_int == _last_cd_sec_int:
+		return
+	_last_ready = ready_now
+	_last_cd_sec_int = cd_int
+	var short_name: String = get_overhead_title()
+	var title_txt: String = short_name if ready_now else "%s (%ds)" % [short_name, cd_int]
+	var col: Color = Color(0.86, 0.94, 0.88, 1.0) if ready_now else Color(0.64, 0.68, 0.74, 0.85)
+	_nameplate.set_title(title_txt, col)
+	_nameplate.set_show_key_when_focused(ready_now)
+
+
+func set_nameplate_state(alpha: float, focused: bool) -> void:
+	if _nameplate != null and DisplayServer.get_name() != "headless":
+		var ready_now: bool = _personal_cd_remaining <= 0.05
+		_nameplate.set_proximity_state(alpha, focused, ready_now)
 
 
 func set_prompt_visible(show_prompt: bool) -> void:
-	if _prompt_label != null and DisplayServer.get_name() != "headless" and _prompt_label.visible != show_prompt:
-		_prompt_label.visible = show_prompt
+	set_nameplate_state(1.0 if show_prompt else 0.0, show_prompt)

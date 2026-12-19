@@ -4,6 +4,7 @@ extends Resource
 
 @export var cache_id: String = "f1_expedition_cache"
 @export var display_name: String = "Expedition Supply Cache"
+@export var short_label: String = ""
 @export var personal_cooldown_sec: float = 180.0
 @export var gold_min: int = 14
 @export var gold_max: int = 24
