@@ -37,7 +37,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_canopy"), SubResource("o
 [sub_resource type="Resource" id="node_canopy"]
 script = ExtResource("2_node")
 node_id = "lore_canopy"
-body_text = "Climb the first ladder east of camp to ride the upper fungal shelves safely above the Deep Venom Spiders. Farther east on the ruined stone refuge, Prospector Bram has been holding out near the Cobalt Veins."
+body_text = "Climb the first ladder east of camp to ride the Fungal Canopy shelves above the Deep Venom Spiders — or head west through the arch into the Weeping Root Grotto, where ancient fungal monoliths and rich sporecaps thrive. Eastward on the ruined stone refuge, Prospector Bram holds watch over the Cobalt Veins."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

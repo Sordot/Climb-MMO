@@ -86,9 +86,9 @@ func _draw() -> void:
 	var draw_h: float = maxf(16.0, size.y - PAD * 2.0)
 	var raw_sx: float = draw_w / world_w
 	var raw_sy: float = draw_h / world_h
-	# Bounded vertical readability boost keeps wide ~3,700 px floors crisp & multi-tiered on the map.
+	# Bounded vertical readability boost keeps wide ~5,400 px bidirectional floors crisp & multi-tiered on the map.
 	var scale_x: float = minf(raw_sx, raw_sy)
-	var scale_y: float = minf(raw_sy, scale_x * 1.65)
+	var scale_y: float = minf(raw_sy, scale_x * 2.15)
 
 	var offset_x: float = PAD + (draw_w - world_w * scale_x) * 0.5
 	var offset_y: float = PAD + (draw_h - world_h * scale_y) * 0.5
@@ -108,6 +108,19 @@ func _draw() -> void:
 			offset_y + (wy0 + NetworkSession.FOG_CHUNK_HEIGHT - WORLD_MIN_Y) * scale_y
 		)
 		draw_rect(Rect2(p0, p1 - p0), Color(0.14, 0.17, 0.22, 1.0), true)
+
+	# 1b. Highlight Central Safe Hub interval when explored so West Wing <- Hub -> East Wing reads at a glance.
+	if floor_node.has_central_hub:
+		var hb: Vector2 = floor_node.get_hub_bounds()
+		var hub_mid: Vector2 = Vector2((hb.x + hb.y) * 0.5, -32.0)
+		if _is_explored(hub_mid):
+			var hx0: float = offset_x + (hb.x - min_x) * scale_x
+			var hx1: float = offset_x + (hb.y - min_x) * scale_x
+			var hy0: float = offset_y + (-220.0 - WORLD_MIN_Y) * scale_y
+			var hy1: float = offset_y + (0.0 - WORLD_MIN_Y) * scale_y
+			draw_rect(Rect2(Vector2(hx0, hy0), Vector2(hx1 - hx0, hy1 - hy0)), Color(0.92, 0.74, 0.34, 0.11), true)
+			draw_line(Vector2(hx0, hy0), Vector2(hx0, hy1), Color(0.92, 0.74, 0.34, 0.36), 1.0)
+			draw_line(Vector2(hx1, hy0), Vector2(hx1, hy1), Color(0.92, 0.74, 0.34, 0.36), 1.0)
 
 	# 2. Draw SolidTerrainLayer cells inside explored chunks.
 	var solid_layer: TileMapLayer = floor_node.get_solid_tilemap()

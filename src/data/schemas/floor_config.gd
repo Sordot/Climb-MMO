@@ -9,6 +9,8 @@ extends Resource
 @export var max_players_per_wing: int = 1
 @export_file("*.tscn") var scene_path: String = ""
 @export var has_hub_phasing: bool = true
+@export var hub_min_x: float = -576.0
+@export var hub_max_x: float = 0.0
 @export var phase_threshold_x: float = 0.0
 @export var phase_hysteresis_px: float = 16.0
 @export var atmosphere: FloorAtmosphereConfig

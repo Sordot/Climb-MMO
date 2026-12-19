@@ -43,13 +43,13 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_caches"), SubResource("o
 [sub_resource type="Resource" id="node_caches"]
 script = ExtResource("2_node")
 node_id = "lore_caches"
-body_text = "Our survey teams bolted timber lofts high above Tusk Hollow and along Floor 2's ruined arches. Climb the ladders, check high rock shelves, and you'll find ironbound Explorer Caches stocked with coin, tonics, and raw salvage."
+body_text = "Our survey teams bolted timber lofts high above Tusk Hollow to the east and above the dead-end mine face in the Western Quarries. Climb the ladders, scale the rock bluffs, and you'll find ironbound Explorer Caches stocked with coin, tonics, and raw salvage."
 options = Array[ExtResource("3_opt")]([SubResource("opt_professions"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_professions"]
 script = ExtResource("2_node")
 node_id = "lore_professions"
-body_text = "Glowing Cave Moss and Iron Seams line Floor 1's balconies. Once you reach Level 4 and ascend to Floor 2, keep an eye out for Luminous Sporecaps and Deep Cobalt Veins — Alchemy and First Aid can brew them into far stronger field remedies."
+body_text = "Solid Iron Seams run richest through the Western Quarries west of Sanctuary, while Glowing Cave Moss thrives in damp hollows and along the eastern balconies. Once you reach Level 4 and ascend to Floor 2, hunt for Luminous Sporecaps and solid bedrock Deep Cobalt Veins."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

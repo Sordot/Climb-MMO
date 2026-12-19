@@ -157,6 +157,9 @@ class MicroLifeLayer extends Node2D:
 	var _drop_count: int = 0
 	var _drop_min_x: float = 64.0
 	var _drop_max_x: float = 1160.0
+	var _has_hub_exclusion: bool = false
+	var _hub_min_x: float = -576.0
+	var _hub_max_x: float = 0.0
 	var _dx: PackedFloat32Array = PackedFloat32Array()
 	var _dy: PackedFloat32Array = PackedFloat32Array()
 	var _dvy: PackedFloat32Array = PackedFloat32Array()
@@ -172,7 +175,10 @@ class MicroLifeLayer extends Node2D:
 		enable_droplets: bool,
 		drop_x_min: float,
 		drop_x_max: float,
-		drop_tint: Color
+		drop_tint: Color,
+		has_hub_excl: bool = false,
+		hub_x_min: float = -576.0,
+		hub_x_max: float = 0.0
 	) -> void:
 		_rng.seed = seed_val + 4041
 		var all_pts: Array[Vector2] = []
@@ -204,9 +210,12 @@ class MicroLifeLayer extends Node2D:
 				_respawn_ember(i, true)
 
 		if enable_droplets and drop_x_max > drop_x_min + 64.0:
-			_drop_count = clampi(int(roundf((drop_x_max - drop_x_min) / 260.0)), 7, 15)
+			_drop_count = clampi(int(roundf((drop_x_max - drop_x_min) / 260.0)), 7, 20)
 			_drop_min_x = drop_x_min
 			_drop_max_x = drop_x_max
+			_has_hub_exclusion = has_hub_excl
+			_hub_min_x = hub_x_min
+			_hub_max_x = hub_x_max
 			_drop_color = drop_tint
 			_dx.resize(_drop_count)
 			_dy.resize(_drop_count)
@@ -214,11 +223,21 @@ class MicroLifeLayer extends Node2D:
 			_dstate.resize(_drop_count)
 			_dtimer.resize(_drop_count)
 			for j: int in range(_drop_count):
-				_dx[j] = _rng.randf_range(_drop_min_x, _drop_max_x)
+				_dx[j] = _pick_drop_x()
 				_dy[j] = _rng.randf_range(-320.0, -240.0)
 				_dvy[j] = 0.0
 				_dstate[j] = 0
 				_dtimer[j] = _rng.randf_range(0.4, 5.2)
+
+
+	func _pick_drop_x() -> float:
+		var cand: float = _rng.randf_range(_drop_min_x, _drop_max_x)
+		if _has_hub_exclusion:
+			for _tries: int in range(6):
+				if cand < _hub_min_x - 24.0 or cand > _hub_max_x + 24.0:
+					break
+				cand = _rng.randf_range(_drop_min_x, _drop_max_x)
+		return cand
 
 	func _respawn_ember(idx: int, random_age: bool) -> void:
 		var dur: float = _rng.randf_range(1.1, 2.2)
@@ -251,7 +270,7 @@ class MicroLifeLayer extends Node2D:
 				_dtimer[j] -= delta
 				if _dtimer[j] <= 0.0:
 					_dstate[j] = 1
-					_dx[j] = _rng.randf_range(_drop_min_x, _drop_max_x)
+					_dx[j] = _pick_drop_x()
 					_dy[j] = _rng.randf_range(-320.0, -255.0)
 					_dvy[j] = 45.0
 			elif st == 1:
@@ -421,12 +440,12 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	_mote_layer.max_x = bounds.y + 100.0
 	_mote_layer.mote_color = cfg.mote_color
 	_mote_layer.material = LightTextureCache.get_unshaded_material()
-	var mote_count: int = clampi(int(roundf((bounds.y - bounds.x) / 80.0)), 28, 56)
+	var mote_count: int = clampi(int(roundf((bounds.y - bounds.x) / 80.0)), 28, 72)
 	_mote_layer.init_motes(cfg.cavern_seed, mote_count)
 	_mote_layer.visible = not _bot_lightweight
 	add_child(_mote_layer)
 
-	# 6. Pooled rising brazier embers + Floor 1/2 cavern ceiling water droplets (0 extra PointLight2Ds, --bot skipped).
+	# 6. Pooled rising brazier embers + Floor 1/2 cavern ceiling water droplets across West & East wings (hub excluded).
 	_micro_life_layer = MicroLifeLayer.new()
 	_micro_life_layer.name = "MicroLifeLayer"
 	_micro_life_layer.z_index = 5
@@ -436,14 +455,18 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	_micro_life_layer.boss_ember_color = cfg.boss_phase2_color.lightened(0.18)
 	var enable_drops: bool = (cfg.cavern_seed == 101 or cfg.cavern_seed == 202)
 	var drop_tint: Color = Color(0.52, 0.92, 0.80, 0.78) if cfg.cavern_seed == 202 else Color(0.62, 0.82, 0.98, 0.72)
+	var hub_b: Vector2 = floor_node.get_hub_bounds()
 	_micro_life_layer.init_micro_life(
 		cfg.cavern_seed,
 		cfg.brazier_positions,
 		cfg.boss_brazier_positions,
 		enable_drops,
-		48.0,
+		bounds.x + 48.0,
 		bounds.y - 48.0,
-		drop_tint
+		drop_tint,
+		floor_node.has_central_hub,
+		hub_b.x,
+		hub_b.y
 	)
 	_micro_life_layer.visible = not _bot_lightweight
 	add_child(_micro_life_layer)

@@ -1,7 +1,7 @@
 class_name Floor02SetDressing
 extends Node2D
-## Client-only overgrown fungal cavern set dressing for Expanded Floor 2 Wilds (Slice 0.14).
-## Covers -448..3264 with zero collision shapes and zero extra PointLight2Ds.
+## Client-only overgrown fungal cavern set dressing for Bidirectional Floor 2 Wilds (Slice 0.14b).
+## Covers -2112..3264 with zero collision shapes and zero extra PointLight2Ds.
 
 const TORCH_BASE_PATH: String = "res://assets/sprites/props/wall_torch_base.png"
 const TORCH_FLAME_PATH: String = "res://assets/sprites/props/wall_torch_flame.png"
@@ -54,9 +54,16 @@ func _populate_mushrooms() -> void:
 	var halo_tex: Texture2D = LightTextureCache.get_radial_light()
 
 	var placements: Array = [
-		[Vector2(-408.0, 0.0), false],
+		# West Wing: Weeping Root Grotto
+		[Vector2(-2076.0, -96.0), false],
+		[Vector2(-1944.0, -96.0), true],
+		[Vector2(-1704.0, 0.0), false],
+		[Vector2(-1280.0, -192.0), true],
+		[Vector2(-1088.0, 0.0), false],
+		[Vector2(-608.0, 0.0), true],
+		# Central Hub & East Wing
+		[Vector2(-416.0, 0.0), false],
 		[Vector2(-60.0, 0.0), true],
-		[Vector2(240.0, -64.0), false],
 		[Vector2(612.0, 0.0), true],
 		[Vector2(384.0, -192.0), false],
 		[Vector2(768.0, -288.0), true],
@@ -110,10 +117,15 @@ func _populate_mushrooms() -> void:
 
 func _populate_flora_and_debris() -> void:
 	var moss_spots: Array[Vector2] = [
+		Vector2(-2032.0, -96.0),
+		Vector2(-1848.0, -32.0),
+		Vector2(-1632.0, 0.0),
+		Vector2(-1280.0, 0.0),
+		Vector2(-980.0, 0.0),
+		Vector2(-528.0, 0.0),
 		Vector2(-310.0, 0.0),
 		Vector2(-160.0, 0.0),
 		Vector2(88.0, 0.0),
-		Vector2(264.0, -64.0),
 		Vector2(544.0, 0.0),
 		Vector2(896.0, 0.0),
 		Vector2(1260.0, 0.0),
@@ -126,8 +138,13 @@ func _populate_flora_and_debris() -> void:
 	for i: int in range(moss_spots.size()):
 		_add_prop(MOSS_CLUMP_PATH, moss_spots[i], Vector2(0.0, -6.0), 1, i % 2 == 1)
 
-	# Hanging vines draped from underside of one-way canopy & causeway platforms.
+	# Hanging weeping vines across both West Grotto shelves and East Canopy/Causeway.
 	var vine_spots: Array[Vector2] = [
+		Vector2(-2064.0, -182.0),
+		Vector2(-1976.0, -182.0),
+		Vector2(-1488.0, -182.0),
+		Vector2(-1248.0, -182.0),
+		Vector2(-1088.0, -182.0),
 		Vector2(368.0, -86.0),
 		Vector2(504.0, -86.0),
 		Vector2(304.0, -182.0),
@@ -139,16 +156,16 @@ func _populate_flora_and_debris() -> void:
 		Vector2(2144.0, -214.0),
 		Vector2(1824.0, -310.0),
 		Vector2(2656.0, -182.0),
-		Vector2(2984.0, -150.0),
 	]
 	for i: int in range(vine_spots.size()):
 		_add_prop(VINES_PATH, vine_spots[i], Vector2(0.0, 20.0), -1, i % 2 == 0)
 
-	# Prospector's camp crates on the raised stone refuge (1344..1536, y = -96).
-	_add_prop(CRATES_PATH, Vector2(1388.0, -96.0), Vector2(0.0, -14.0), 0, false)
-	_add_prop(CRATES_PATH, Vector2(1496.0, -96.0), Vector2(0.0, -14.0), 0, true)
+	# Prospector Bram's assay crate tucked cleanly to his right on the widened refuge (1312..1536, y = -96).
+	_add_prop(CRATES_PATH, Vector2(1508.0, -96.0), Vector2(0.0, -14.0), 0, true)
 
-	# Storytelling camp debris near Boars (1024, 2528) & Spiders (416, 1856).
+	# Camp debris near West & East Spiders and Boars.
+	_add_prop(SPIDER_WEB_PATH, Vector2(-860.0, -64.0), Vector2(0.0, 12.0), -1, true, Color(0.82, 0.94, 0.90, 0.72))
+	_add_prop(BOAR_DEBRIS_PATH, Vector2(-1520.0, 0.0), Vector2(0.0, -8.0), 0, false)
 	_add_prop(SPIDER_WEB_PATH, Vector2(360.0, -86.0), Vector2(0.0, 12.0), -1, false, Color(0.82, 0.94, 0.90, 0.72))
 	_add_prop(BOAR_DEBRIS_PATH, Vector2(972.0, 0.0), Vector2(0.0, -8.0), 0, false)
 	_add_prop(SPIDER_WEB_PATH, Vector2(1808.0, -214.0), Vector2(0.0, 12.0), -1, true, Color(0.82, 0.94, 0.90, 0.72))
@@ -163,11 +180,14 @@ func _populate_wall_torches() -> void:
 	var add_mat: CanvasItemMaterial = LightTextureCache.get_unshaded_additive_material()
 
 	var torch_positions: Array[Vector2] = [
-		Vector2(-388.0, -84.0),
+		Vector2(-1964.0, -168.0),
+		Vector2(-1140.0, -220.0),
+		Vector2(-480.0, -96.0),
+		Vector2(-424.0, -96.0),
 		Vector2(-192.0, -84.0),
 		Vector2(-16.0, -96.0),
-		Vector2(1408.0, -168.0),
-		Vector2(1476.0, -168.0),
+		Vector2(1424.0, -168.0),
+		Vector2(1496.0, -168.0),
 		Vector2(2912.0, -88.0),
 		Vector2(3096.0, -88.0),
 	]

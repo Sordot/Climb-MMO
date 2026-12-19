@@ -6,8 +6,8 @@
 script = ExtResource("1_cfg")
 landmark_id = "f2_fungal_monolith"
 title = "Glowing Fungal Monolith"
-subtitle = "Ancient Relic · Ruin Causeway"
-lore_body = "Teal mycelium threads through pre-Expedition glyphs carved long before humans entered the cavern.\n\nWhere the glowing hyphae touch the stone, the rock hums faintly in harmony with the cobalt veins below. Field Mycologists believe the fungal canopy acts as the Tower's living lung, circulating clean air down to Sanctuary."
+subtitle = "Ancient Relic · Weeping Root Grotto"
+lore_body = "Teal mycelium threads through pre-Expedition glyphs overlooking the secluded Weeping Root Grotto.\n\nWhere the glowing hyphae touch solid bedrock, the stone hums faintly in harmony with the cobalt veins beneath. Field Mycologists believe this quiet western basin acts as the Tower's living lung, circulating clean air down to Sanctuary."
 discovery_xp = 70
 base_texture_path = "res://assets/sprites/props/landmark_fungal_monolith.png"
 glow_texture_path = "res://assets/sprites/props/landmark_fungal_monolith_glow.png"

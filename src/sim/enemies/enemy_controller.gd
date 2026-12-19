@@ -25,6 +25,9 @@ var mob_uid: int = 0
 var config: MobConfig = null
 var home_position: Vector2 = Vector2.ZERO
 var respawn_enabled: bool = true
+var hub_exclusion_enabled: bool = false
+var hub_min_x: float = -576.0
+var hub_max_x: float = 0.0
 var is_boss_add: bool = false
 
 var hp: float = 85.0
@@ -314,6 +317,11 @@ func step_ai(
 		_step_staggered(delta)
 		return {}
 
+	# Guardrail: Prevent West or East Wing mobs from ever chasing/charging inside the Central Safe Hub.
+	if hub_exclusion_enabled and global_position.x >= hub_min_x - 16.0 and global_position.x <= hub_max_x + 16.0:
+		_enter_evade_reset()
+		return {}
+
 	var target: PlayerController = _resolve_target(players_by_peer, combat_states_by_peer)
 
 	match ai_state:
@@ -378,6 +386,8 @@ func _is_peer_eligible_target(peer_id: int, players_by_peer: Dictionary, combat_
 		return false
 	var cs: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
 	if cs != null and cs.is_stealthed():
+		return false
+	if hub_exclusion_enabled and p.global_position.x >= hub_min_x and p.global_position.x <= hub_max_x:
 		return false
 	if p.global_position.distance_to(home_position) > config.leash_range:
 		return false

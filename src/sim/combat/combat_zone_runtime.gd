@@ -64,6 +64,11 @@ func _spawn_wing_camps() -> void:
 		_next_mob_uid += 1
 		enemy.name = "Enemy_%s_%d" % [marker.mob_config.mob_id, uid]
 		enemy.respawn_enabled = not is_dungeon
+		if not is_dungeon and floor_node.has_central_hub:
+			var hb: Vector2 = floor_node.get_hub_bounds()
+			enemy.hub_exclusion_enabled = true
+			enemy.hub_min_x = hb.x
+			enemy.hub_max_x = hb.y
 		container.add_child(enemy)
 		enemy.configure(uid, marker.mob_config, marker.global_position)
 		enemies.append(enemy)

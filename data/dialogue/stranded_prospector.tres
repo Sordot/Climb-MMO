@@ -37,7 +37,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_cobalt"), SubResource("o
 [sub_resource type="Resource" id="node_cobalt"]
 script = ExtResource("2_node")
 node_id = "lore_cobalt"
-body_text = "Deep Cobalt Veins sprout right along the broken causeway pillars above us and out on the Deep Overlook ledges. Climb the ladders on either side of the ruins, and watch the crown arch overhead — there's a delver's stash hidden up there."
+body_text = "Deep Cobalt Veins only crystallize in solid bedrock — there's a seam right beside my camp, another on the fungal rock outcrop west of here, and rich pockets down in the Weeping Root Grotto west of Arrival Camp. Watch the ruined crown arch overhead too — there's a delver's stash perched right on top!"
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

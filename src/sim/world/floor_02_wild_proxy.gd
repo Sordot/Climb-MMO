@@ -1,12 +1,16 @@
 @tool
 class_name Floor02WildProxy
 extends FloorBase
-## Floor 2: Fungal Wilds (Lv 4-6) — Expanded Exploration Layout (Slice 0.14).
-## x = -448..0: Arrival Camp (Safe Zone Hub with Field Mycologist & Survey Marker).
-## x = 0..3264: Expanded Fungal Wilds divided into Fungal Canopy, Ancient Ruin Causeway &
-## Prospector's Refuge, and Deep Overlook (Sunken Den Entrance + Sealed Floor 3 Gate).
+## Floor 2: Fungal Wilds (Lv 4-6) — Bidirectional Exploration Layout (Slice 0.14b).
+## x = -2112..-448: West Wing (Weeping Root Grotto & Overgrown Basin).
+## x = -448..0: Central Safe Zone Hub (Arrival Camp with twin carved archways).
+## x = 0..3264: East Wing (Fungal Canopy, Ancient Ruin Causeway & Deep Overlook).
+## Geological rule: Every Deep Cobalt Vein sits strictly on solid physics_layer_0 rock terrain.
 
 const SOURCE_ID: int = 0
+const HUB_MIN_TILE_X: int = -14
+const HUB_MAX_TILE_X: int = 0
+
 const TILE_HUB_TOP_A: Vector2i = Vector2i(0, 0)
 const TILE_HUB_TOP_B: Vector2i = Vector2i(1, 0)
 const TILE_WILD_TOP_A: Vector2i = Vector2i(2, 0)
@@ -55,76 +59,91 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Ground floor spanning Arrival Camp Hub (x = -15..-1) and Expanded Wild Wing (x = 0..103).
-	for x: int in range(-15, 104):
+	# Ground floor spanning West Wing (-67..-15), Central Safe Hub (-14..-1), and East Wing (0..103).
+	for x: int in range(-67, 104):
 		var top_tile: Vector2i
-		if x < 0:
+		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
 			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
 		else:
 			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 2) else TILE_WILD_TOP_A
 		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, top_tile)
 		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
 
-	# Hard boundary walls (-480 and +3296).
+	# Hard outer cavern walls (-2144 and +3296).
 	for y: int in range(-14, 2):
 		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-15, y), SOURCE_ID, wt)
+		_solid_layer.set_cell(Vector2i(-67, y), SOURCE_ID, wt)
 		_solid_layer.set_cell(Vector2i(103, y), SOURCE_ID, wt)
 
-	# --- Beat 2: Fungal Canopy (x = 0..1152, tiles 0..36) ---
-	# Raised fungal stone outcrop (x = 192..288, top at y = -64).
+	# === WEST WING: WEEPING ROOT GROTTO & OVERGROWN BASIN (x = -2112..-448) ===
+	# Solid fungal bedrock ledge just west of Arrival Camp arch (-768..-672, top y = -64 -> Sporecap).
+	for x: int in range(-24, -21):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
+
+	# Overgrown Root Shelf (one-way y = -6, top -192 -> Grotto Ladder at x = -1168 tops out here).
+	_fill_one_way_span(-48, -33, -6)
+
+	# Solid mossy bedrock knoll (-1408..-1280, top y = -64 -> Deep Cobalt Vein).
+	for x: int in range(-44, -40):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
+
+	# Secluded Deep-Cavern Overlook Cliff (-2112..-1824):
+	# Solid step-stone (-1888..-1824, top y = -32).
+	for x: int in range(-59, -57):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
+	# Solid Overlook Cliff (-2112..-1920, top y = -96 -> Glowing Fungal Monolith; clean 96px jump-through up to cache).
+	for x: int in range(-66, -60):
+		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_TOP)
+	# High Root Canopy Shelf (one-way y = -6, top -192 -> unobstructed jump-through to West Wing Explorer Cache).
+	_fill_one_way_span(-66, -61, -6)
+
+	# === EAST WING: FUNGAL CANOPY, ANCIENT RUIN CAUSEWAY, & DEEP OVERLOOK (x = 0..3264) ===
+	# Raised solid fungal stone outcrop (x = 192..288, top y = -64 -> Deep Cobalt Vein).
 	for x: int in range(6, 9):
 		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
 		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	# Tier 1 fungal shelf (x = 320..544, top at y = -96).
+	# Tier 1 fungal shelf (x = 320..544, top y = -96).
 	_fill_one_way_span(10, 17, -3)
-	# Upper Fungal Canopy (x = 128..928, top at y = -192 -> Ladder #1 at x = 160 tops out here).
+	# Upper Fungal Canopy (x = 128..928, top y = -192 -> LadderCanopy at x = 160 tops out here).
 	_fill_one_way_span(4, 29, -6)
-	# High Canopy Perch (x = 608..896, top at y = -288 -> Explorer Cache #1 & Sporecap).
+	# High Canopy Perch (x = 608..896, top y = -288 -> Sporecap).
 	_fill_one_way_span(19, 28, -9)
 
-	# --- Beat 3: Ancient Ruin Causeway & Prospector's Refuge (x = 1152..2304, tiles 36..72) ---
-	# Stepping cobalt ledge bridging toward Refuge & Monolith (x = 1216..1312, top y = -192).
-	_fill_one_way_span(38, 41, -6)
-	# Solid stone step-up ramp (x = 1312..1344, top y = -32) onto Prospector's Refuge.
-	_solid_layer.set_cell(Vector2i(41, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	# Elevated Solid Stone Refuge (x = 1344..1536, top y = -96 -> Stranded Prospector Bram).
-	for x: int in range(42, 48):
+	# Solid stone step-up ramp (x = 1280..1312, top y = -32) onto Prospector's Refuge.
+	_solid_layer.set_cell(Vector2i(40, -1), SOURCE_ID, TILE_OUTCROP_TOP)
+	# Widened Solid Stone Refuge (x = 1312..1536, top y = -96 -> Deep Cobalt Vein at 1352 & Prospector Bram at 1464).
+	for x: int in range(41, 48):
 		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
 		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 0) else TILE_BEDROCK_A)
 		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_TOP)
-	# Ruined Monolith Arch (x = 1280..1472, top y = -224 -> Glowing Fungal Monolith Landmark).
-	_fill_one_way_span(40, 46, -7)
-	# Broken Ruin Causeway (x = 1536..2272, top y = -224 -> Ladder #2 at 1568 & Ladder #3 at 2208).
+
+	# Broken Ruin Causeway (x = 1536..2272, top y = -224 -> Ladders at 1568 & 2208).
 	_fill_one_way_span(48, 71, -7)
-	# Ruined Crown Arch (x = 1728..1920, top y = -320 -> Explorer Cache #2).
+	# Ruined Crown Arch (x = 1728..1920, top y = -320 -> East Wing Explorer Cache).
 	_fill_one_way_span(54, 60, -10)
 
-	# --- Beat 4: Deep Overlook, Sunken Den Portal, & Sealed Floor 3 Gate (x = 2304..3264, tiles 72..102) ---
-	# Mid Overlook Shelf (x = 2304..2432, top y = -128).
+	# Deep Overlook approach shelves (x = 2304..2816).
 	_fill_one_way_span(72, 76, -4)
-	# Step ledge bridging toward High Overlook Bridge (x = 2464..2560, top y = -96).
 	_fill_one_way_span(77, 80, -3)
-	# High Overlook Bridge (x = 2592..2816, top y = -192).
 	_fill_one_way_span(81, 88, -6)
-	# Gatehouse Ledge (x = 2912..3104, top y = -160; stepping ledge at x = 2848..2912, y = -96).
-	_fill_one_way_span(89, 91, -3)
-	_fill_one_way_span(91, 97, -5)
-	# High Gatehouse Parapet (x = 3104..3232, top y = -224 -> Explorer Cache #3).
-	_fill_one_way_span(97, 101, -7)
 
-	# Decorative recessed damp stonework behind Arrival Camp + root-carved archway at x = 0.
+	# Decorative recessed damp stonework behind Arrival Camp + twin root-carved archways at x = -448 (-14) and x = 0.
 	if _backdrop_layer != null:
 		if DisplayServer.get_name() == "headless":
 			_backdrop_layer.visible = false
 		else:
 			_backdrop_layer.visible = true
-			for x: int in range(-14, 0):
+			for x: int in range(HUB_MIN_TILE_X, HUB_MAX_TILE_X):
 				for y: int in range(-7, 0):
 					_backdrop_layer.set_cell(Vector2i(x, y), SOURCE_ID, TILE_BACKWALL_B if (posmod(x * 3 + y * 5, 5) == 0) else TILE_BACKWALL_A)
-			for y: int in range(-7, 0):
-				_backdrop_layer.set_cell(Vector2i(0, y), SOURCE_ID, TILE_ARCH_PILLAR)
-			_backdrop_layer.set_cell(Vector2i(0, -8), SOURCE_ID, TILE_ARCH_LINTEL)
+			for arch_x: int in [HUB_MIN_TILE_X, HUB_MAX_TILE_X]:
+				for y: int in range(-7, 0):
+					_backdrop_layer.set_cell(Vector2i(arch_x, y), SOURCE_ID, TILE_ARCH_PILLAR)
+				_backdrop_layer.set_cell(Vector2i(arch_x, -8), SOURCE_ID, TILE_ARCH_LINTEL)
 
 
 func _fill_one_way_span(x_start: int, x_end_exclusive: int, y: int) -> void:

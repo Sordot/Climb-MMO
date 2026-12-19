@@ -235,8 +235,9 @@ func allocate_dungeon_layer(peer_id: int, dungeon_floor_id: String, party_member
 	return {"ok": true, "layer_id": layer_id}
 
 
-## Pure X-position hysteresis check (±phase_hysteresis_px around phase_threshold_x) for Hub <-> Wing phasing.
-## Guardrail: bypassed cleanly whenever floor_config.is_dungeon == true.
+## Pure bounded X-interval hysteresis check (±phase_hysteresis_px around [hub_min_x, hub_max_x])
+## for Central Hub <-> West/East Wing phasing (Slice 0.14b).
+## Guardrail: bypassed cleanly whenever floor_config.is_dungeon == true or has_hub_phasing == false.
 func check_phase_hysteresis(peer_id: int, party_members: Array[int]) -> Dictionary:
 	var player: PlayerController = get_player(peer_id)
 	if player == null:
@@ -249,11 +250,12 @@ func check_phase_hysteresis(peer_id: int, party_members: Array[int]) -> Dictiona
 		return {}
 
 	var x_pos: float = player.global_position.x
-	if current_layer == "hub" and x_pos > cfg.phase_threshold_x + cfg.phase_hysteresis_px:
+	var h: float = cfg.phase_hysteresis_px
+	if current_layer == "hub" and (x_pos > cfg.hub_max_x + h or x_pos < cfg.hub_min_x - h):
 		var target_wing: String = allocate_wing_layer(peer_id, floor_id, party_members)
 		return transfer_peer_seamless(peer_id, target_wing)
 
-	if current_layer.begins_with("wing_") and x_pos < cfg.phase_threshold_x - cfg.phase_hysteresis_px:
+	if current_layer.begins_with("wing_") and x_pos >= cfg.hub_min_x + h and x_pos <= cfg.hub_max_x - h:
 		return transfer_peer_seamless(peer_id, "hub")
 
 	return {}

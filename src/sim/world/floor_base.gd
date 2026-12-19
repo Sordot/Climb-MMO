@@ -7,6 +7,9 @@ extends Node2D
 
 @export var min_bound_x: float = -528.0
 @export var max_bound_x: float = 1192.0
+@export var has_central_hub: bool = false
+@export var hub_min_x: float = -576.0
+@export var hub_max_x: float = 0.0
 @export var arena_barrier_x: float = 1216.0
 
 @onready var _spawn_points: Node2D = $SpawnPoints
@@ -95,6 +98,16 @@ func rebuild_static_caches() -> void:
 
 func get_horizontal_bounds() -> Vector2:
 	return Vector2(min_bound_x, max_bound_x)
+
+
+func get_hub_bounds() -> Vector2:
+	return Vector2(hub_min_x, hub_max_x)
+
+
+func is_in_hub_bounds(x_pos: float) -> bool:
+	if not has_central_hub:
+		return false
+	return x_pos >= hub_min_x and x_pos <= hub_max_x
 
 
 func get_spawn_position(spawn_id: String = "center") -> Vector2:

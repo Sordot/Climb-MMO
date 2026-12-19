@@ -31,7 +31,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_galleries"), SubResource
 [sub_resource type="Resource" id="node_galleries"]
 script = ExtResource("2_node")
 node_id = "lore_galleries"
-body_text = "The miners bolted twin ladders up to the timber catwalks so scouts could cross Tusk Hollow safely. There's even an old supply cache tucked on the loft above the middle gap, and a field journal up on the balcony behind me."
+body_text = "The miners bolted twin ladders up to the timber catwalks so scouts could cross Tusk Hollow safely. There's an old supply cache tucked on the loft above the middle gap — and if you want rich solid-rock Iron Seams, check the Western Quarries back past Sanctuary."
 options = Array[ExtResource("3_opt")]([SubResource("opt_hazards"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_hazards"]

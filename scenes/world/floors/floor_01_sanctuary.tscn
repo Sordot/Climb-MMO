@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_01_sanctuary.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/sprites/world/floor_01_tileset.tres" id="2_tileset"]
@@ -22,14 +22,17 @@
 
 [node name="Floor01Sanctuary" type="Node2D"]
 script = ExtResource("1_script")
-min_bound_x = -576.0
+min_bound_x = -2240.0
 max_bound_x = 3200.0
+has_central_hub = true
+hub_min_x = -576.0
+hub_max_x = 0.0
 
 [node name="VisualMarkers" type="Node2D" parent="."]
 z_index = -10
 
 [node name="Background" type="ColorRect" parent="VisualMarkers"]
-offset_left = -1600.0
+offset_left = -3200.0
 offset_top = -1000.0
 offset_right = 4400.0
 offset_bottom = 600.0
@@ -54,6 +57,11 @@ tile_set = ExtResource("2_tileset")
 
 [node name="Props" type="Node2D" parent="."]
 z_index = -3
+
+[node name="LadderQuarryShaft" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-1344, 0)
+width_px = 32.0
+height_px = 192.0
 
 [node name="LadderWestGallery" parent="Props" instance=ExtResource("3_ladder")]
 position = Vector2(1040, 0)
@@ -83,6 +91,16 @@ arch_color = Color(0.24, 0.78, 0.84, 0.9)
 
 [node name="MobSpawns" type="Node2D" parent="."]
 
+[node name="SpiderCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1024, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_spider")
+
+[node name="BoarCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1728, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_boar")
+
 [node name="SpiderCamp1" type="Marker2D" parent="MobSpawns"]
 position = Vector2(368, 0)
 script = ExtResource("5_mob_spawn")
@@ -107,20 +125,20 @@ mob_config = ExtResource("7_boar")
 z_index = -1
 
 [node name="Quartermaster" parent="Npcs" instance=ExtResource("8_vendor")]
-position = Vector2(-464, 0)
+position = Vector2(-456, 0)
 vendor_id = "sanctuary_quartermaster"
 display_name = "Quartermaster"
 prompt_text = "[E] Talk / Trade"
 interact_radius = 52.0
 
 [node name="LoreArchivist" parent="Npcs" instance=ExtResource("13_quest_npc")]
-position = Vector2(-352, 0)
+position = Vector2(-344, 0)
 npc_id = "lore_archivist"
 display_name = "Lore Archivist Vael"
 prompt_text = "[E] Talk"
 interact_radius = 52.0
 sprite_sheet_path = "res://assets/sprites/npcs/archivist_npc.png"
-chatter_lines = PackedStringArray("Every waystone in these halls holds forgotten lessons.", "Have you found the supply caches tucked above Tusk Hollow?", "Thirty-three vaults rise toward the open sky.")
+chatter_lines = PackedStringArray("Both the Western Quarries and Eastern Galleries open from this hall.", "Miners left rich iron veins and journals west of the archway.", "Thirty-three vaults rise toward the open sky.")
 
 [node name="ExpeditionCommander" parent="Npcs" instance=ExtResource("13_quest_npc")]
 position = Vector2(-224, 0)
@@ -143,113 +161,98 @@ display_name = "Field Scout Mira"
 prompt_text = "[E] Talk"
 interact_radius = 52.0
 sprite_sheet_path = "res://assets/sprites/npcs/scout_npc.png"
-chatter_lines = PackedStringArray("Take the upper timber gallery if you want to bypass the boars.", "Check the balcony behind me — old miners left a journal up there.", "Watch for crimson hoof-scrapes before a Boar charges.")
+chatter_lines = PackedStringArray("Take the upper timber gallery if you want to bypass the boars.", "The Moss Balcony behind me stays clear of spider aggro.", "Watch for crimson hoof-scrapes before a Boar charges.")
 
 [node name="RelicSeeker" parent="Npcs" instance=ExtResource("13_quest_npc")]
-position = Vector2(2912, 0)
+position = Vector2(2928, 0)
 npc_id = "relic_seeker"
 display_name = "Relic Seeker Orin"
 prompt_text = "[E] Talk"
 interact_radius = 52.0
 sprite_sheet_path = "res://assets/sprites/npcs/relic_seeker_npc.png"
-chatter_lines = PackedStringArray("The portal ahead leads to Floor 2's Fungal Wilds.", "A single Matriarch scale feels colder than iron.", "Check the high shelf above the portal before ascending.")
+chatter_lines = PackedStringArray("The portal ahead leads to Floor 2's Fungal Wilds.", "Need raw Iron Ore? The Western Quarries past Sanctuary are packed with solid seams.", "A single Matriarch scale feels colder than iron.")
 
 [node name="GatheringNodes" type="Node2D" parent="."]
 z_index = -1
 
-[node name="CaveMossNode1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+[node name="IronSeamWest1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(-768, -64)
+node_uid = "f1_iron_w1"
+config = ExtResource("11_iron_cfg")
+
+[node name="CaveMossWest1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(-1248, -192)
+node_uid = "f1_moss_w1"
+config = ExtResource("10_moss_cfg")
+
+[node name="IronSeamWest2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(-1472, -96)
+node_uid = "f1_iron_w2"
+config = ExtResource("11_iron_cfg")
+
+[node name="CaveMossWest2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(-1952, 0)
+node_uid = "f1_moss_w2"
+config = ExtResource("10_moss_cfg")
+
+[node name="IronSeamWest3" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(-2160, -128)
+node_uid = "f1_iron_w3"
+config = ExtResource("11_iron_cfg")
+
+[node name="CaveMossEast1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
 position = Vector2(208, -64)
-node_uid = "f1_moss_1"
+node_uid = "f1_moss_e1"
 config = ExtResource("10_moss_cfg")
 
-[node name="CaveMossNode2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+[node name="CaveMossEast2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
 position = Vector2(608, -128)
-node_uid = "f1_moss_2"
+node_uid = "f1_moss_e2"
 config = ExtResource("10_moss_cfg")
 
-[node name="IronSeamNode1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(704, -128)
-node_uid = "f1_iron_1"
+[node name="IronSeamEast1" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(736, -64)
+node_uid = "f1_iron_e1"
 config = ExtResource("11_iron_cfg")
 
-[node name="IronSeamNode2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(1168, -224)
-node_uid = "f1_iron_2"
-config = ExtResource("11_iron_cfg")
-
-[node name="CaveMossNode3" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(1488, 0)
-node_uid = "f1_moss_3"
-config = ExtResource("10_moss_cfg")
-
-[node name="IronSeamNode3" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(1664, -128)
-node_uid = "f1_iron_3"
-config = ExtResource("11_iron_cfg")
-
-[node name="CaveMossNode4" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+[node name="CaveMossEast3" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
 position = Vector2(1792, -224)
-node_uid = "f1_moss_4"
+node_uid = "f1_moss_e3"
 config = ExtResource("10_moss_cfg")
 
-[node name="IronSeamNode4" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(2000, -224)
-node_uid = "f1_iron_4"
-config = ExtResource("11_iron_cfg")
-
-[node name="CaveMossNode5" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(2240, 0)
-node_uid = "f1_moss_5"
-config = ExtResource("10_moss_cfg")
-
-[node name="IronSeamNode5" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(2368, -192)
-node_uid = "f1_iron_5"
-config = ExtResource("11_iron_cfg")
-
-[node name="CaveMossNode6" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(2736, -64)
-node_uid = "f1_moss_6"
-config = ExtResource("10_moss_cfg")
-
-[node name="IronSeamNode6" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
-position = Vector2(3040, -160)
-node_uid = "f1_iron_6"
+[node name="IronSeamEast2" parent="GatheringNodes" instance=ExtResource("9_gather_node")]
+position = Vector2(2688, -64)
+node_uid = "f1_iron_e2"
 config = ExtResource("11_iron_cfg")
 
 [node name="Caches" type="Node2D" parent="."]
 z_index = -1
+
+[node name="QuarryLoftCache" parent="Caches" instance=ExtResource("14_cache")]
+position = Vector2(-2176, -224)
+cache_uid = "f1_cache_quarry"
+config = ExtResource("15_f1_cache")
 
 [node name="GalleryLoftCache" parent="Caches" instance=ExtResource("14_cache")]
 position = Vector2(1392, -288)
 cache_uid = "f1_cache_gallery"
 config = ExtResource("15_f1_cache")
 
-[node name="OverlookCache" parent="Caches" instance=ExtResource("14_cache")]
-position = Vector2(2592, -256)
-cache_uid = "f1_cache_overlook"
-config = ExtResource("15_f1_cache")
-
-[node name="TerraceShelfCache" parent="Caches" instance=ExtResource("14_cache")]
-position = Vector2(3136, -160)
-cache_uid = "f1_cache_terrace"
-config = ExtResource("15_f1_cache")
-
 [node name="Landmarks" type="Node2D" parent="."]
 z_index = -2
 
 [node name="SanctuaryWaystone" parent="Landmarks" instance=ExtResource("16_landmark")]
-position = Vector2(-536, 0)
+position = Vector2(-544, 0)
 landmark_id = "f1_sanctuary_waystone"
 config = ExtResource("17_lm_waystone")
 
 [node name="MinersJournalCamp" parent="Landmarks" instance=ExtResource("16_landmark")]
-position = Vector2(912, -128)
+position = Vector2(-1568, -96)
 landmark_id = "f1_miners_journal"
 config = ExtResource("18_lm_journal")
 
 [node name="AscentMonolith" parent="Landmarks" instance=ExtResource("16_landmark")]
-position = Vector2(2816, -160)
+position = Vector2(2784, -64)
 landmark_id = "f1_ascent_monolith"
 config = ExtResource("19_lm_monolith")
 

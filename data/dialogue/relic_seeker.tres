@@ -37,7 +37,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_terrace"), SubResource("
 [sub_resource type="Resource" id="node_terrace"]
 script = ExtResource("2_node")
 node_id = "lore_terrace"
-body_text = "The Ascent Portal unlocks once you reach Level 4. Before you go, climb the ledge behind me to inspect the Carved Ascent Monolith — and check the high masonry shelf above the portal if you're keen on extra coin."
+body_text = "The Ascent Portal unlocks once you reach Level 4. Before you go, inspect the Carved Ascent Monolith on the stone bluff just west of me — and if you haven't explored the Western Quarries back past Sanctuary yet, there's rich iron and an old miner's stash waiting there."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]
