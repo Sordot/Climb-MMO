@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ExplorerCacheConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/explorer_cache_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+cache_id = "f3_obsidian_cache"
+display_name = "Obsidian Assayer's Cache"
+short_label = "Obsidian Cache"
+personal_cooldown_sec = 180.0
+gold_min = 7
+gold_max = 11
+guaranteed_item_ids = PackedStringArray("health_potion")
+guaranteed_item_qtys = PackedInt32Array(2)
+bonus_item_ids = PackedStringArray("cobalt_ore", "iron_ore", "obsidian_viper_fang", "cave_moss")
+bonus_item_qtys = PackedInt32Array(2, 3, 2, 2)
+sprite_sheet_path = "res://assets/sprites/props/explorer_cache.png"
+halo_color = Color(0.84, 0.46, 1, 1)

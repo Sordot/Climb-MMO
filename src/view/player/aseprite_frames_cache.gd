@@ -46,7 +46,7 @@ static func get_frames(png_path: String) -> SpriteFrames:
 		return null
 
 	var data: Dictionary = parsed as Dictionary
-	var frames_arr: Array = data.get("frames", []) as Array
+	var frames_arr: Array = _extract_frames_array(data.get("frames", []))
 	var meta: Dictionary = data.get("meta", {}) as Dictionary
 	var tags_arr: Array = meta.get("frameTags", []) as Array
 	if frames_arr.is_empty() or tags_arr.is_empty():
@@ -89,6 +89,28 @@ static func get_frames(png_path: String) -> SpriteFrames:
 
 	_cache[png_path] = sf
 	return sf
+
+
+static func _extract_frames_array(raw_frames: Variant) -> Array:
+	if raw_frames is Array:
+		return raw_frames as Array
+	if raw_frames is Dictionary:
+		var out: Array = []
+		var raw_dict: Dictionary = raw_frames as Dictionary
+		for v: Variant in raw_dict.values():
+			if v is Dictionary:
+				out.append(v)
+		out.sort_custom(func(a: Variant, b: Variant) -> bool:
+			var ra: Dictionary = (a as Dictionary).get("frame", {}) as Dictionary
+			var rb: Dictionary = (b as Dictionary).get("frame", {}) as Dictionary
+			var ay: int = int(ra.get("y", 0))
+			var by: int = int(rb.get("y", 0))
+			if ay != by:
+				return ay < by
+			return int(ra.get("x", 0)) < int(rb.get("x", 0))
+		)
+		return out
+	return []
 
 
 static func _load_sheet_texture(png_path: String) -> Texture2D:

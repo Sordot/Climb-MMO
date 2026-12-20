@@ -200,6 +200,10 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 		pills.append({"text": "+%d DEF" % int(cfg.bonus_defense), "color": Color(0.45, 0.85, 1.0, 1.0)})
 	if cfg.heal_amount > 0.0:
 		pills.append({"text": "+%d HP Heal" % int(cfg.heal_amount), "color": UiThemeFactory.COL_EMERALD})
+		if cfg.restore_mana_amount > 0.0:
+			pills.append({"text": "+%d MP" % int(cfg.restore_mana_amount), "color": Color(0.42, 0.86, 1.0, 1.0)})
+		if cfg.cleanses_hostile_dots:
+			pills.append({"text": "Cleanses DoTs", "color": Color(0.46, 0.98, 0.84, 1.0)})
 		pills.append({"text": "3.0s CD", "color": UiThemeFactory.COL_AMBER})
 	if cfg.max_durability > 0:
 		var cur_dur: int = inst.durability if inst != null else cfg.max_durability
@@ -222,7 +226,12 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 	if cfg.is_two_handed_weapon():
 		lines.append("[color=%s]Two-Handed:[/color] Locks Offhand slot while equipped." % HEX_AMBER)
 	if cfg.heal_amount > 0.0:
-		lines.append("Use: Instantly restores [color=%s][b]%d HP[/b][/color] ([color=%s][b]3.0s[/b][/color] cooldown)." % [HEX_GREEN, int(cfg.heal_amount), HEX_AMBER])
+		var use_extra: String = ""
+		if cfg.restore_mana_amount > 0.0:
+			use_extra += " and [color=%s][b]%d Mana[/b][/color]" % [HEX_CYAN, int(cfg.restore_mana_amount)]
+		if cfg.cleanses_hostile_dots:
+			use_extra += " and [color=%s][b]cleanses all hostile DoTs[/b][/color]" % HEX_CYAN
+		lines.append("Use: Instantly restores [color=%s][b]%d HP[/b][/color]%s ([color=%s][b]3.0s[/b][/color] cooldown)." % [HEX_GREEN, int(cfg.heal_amount), use_extra, HEX_AMBER])
 	if cfg.max_durability > 0:
 		var cur_d: int = inst.durability if inst != null else cfg.max_durability
 		if cur_d <= 0:

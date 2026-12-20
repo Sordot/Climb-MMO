@@ -1,0 +1,55 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_glands"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "scorpion_venom_gland"
+description = "Scorpion Venom Glands harvested"
+required_count = 3
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_moss"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cave_moss"
+description = "Glowing Cave Moss gathered"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="choice_cloth"]
+script = ExtResource("3_rew")
+item_id = "shale_woven_cowl"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_leather"]
+script = ExtResource("3_rew")
+item_id = "chitin_stalker_leggings"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_plate"]
+script = ExtResource("3_rew")
+item_id = "iron_greaves"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "field_antivenom"
+title = "Field Antivenom"
+level = 4
+min_level = 2
+giver_npc_id = "venom_scout_taren"
+turn_in_npc_id = "venom_scout_taren"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Harvest 3 Scorpion Venom Glands from Shale Scorpions and gather 2 Glowing Cave Moss to brew emergency antivenom for Scout Taren."
+offer_text = "If I don't neutralize this shale venom soon, I won't be climbing down to Arrival Camp on my own legs. To mix a field antivenom I need fresh venom extract — 3 Scorpion Venom Glands — cut with 2 bundles of Glowing Cave Moss from the damp alcoves below.\n\nWatch their arched overhead tail windup and dodge or shield-block the strike. Bring me the ingredients and take your pick from my spare vanguard pack."
+progress_text = "I need 3 Scorpion Venom Glands from Shale Scorpions and 2 Glowing Cave Moss to mix the antivenom. Watch that green tail telegraph!"
+completion_text = "Ugh... bitter as limewater, but the burning in my arm is already fading. You saved my skin, climber — open my spare vanguard kit and take the piece that fits your build best."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_glands"), SubResource("obj_moss")])
+reward_xp = 1040
+reward_gold = 15
+guaranteed_items = Array[ExtResource("3_rew")]([])
+choice_items = Array[ExtResource("3_rew")]([SubResource("choice_cloth"), SubResource("choice_leather"), SubResource("choice_plate")])

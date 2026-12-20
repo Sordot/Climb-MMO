@@ -6,9 +6,9 @@ extends Area2D
 ## (authoritative validation) so it stays immune to Area2D overlap quirks across SubViewports.
 
 @export var portal_id: String = "portal"
-@export var target_floor_id: String = "floor_02"
+@export var target_floor_id: String = "floor_04"
 @export var target_spawn_id: String = "center"
-@export var prompt_text: String = "[E] Ascend to Floor 2 (Lv 4+)"
+@export var prompt_text: String = "[E] Ascend to Floor 4 (Lv 4+)"
 @export var world_label: String = ""
 @export var arch_color: Color = Color(0.24, 0.72, 0.78, 0.85):
 	set(value):

@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/obsidian_cleaver_greatsword.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "obsidian_cleaver_greatsword"
+display_name = "Obsidian Cleaver Greatsword"
+description = "Massive volcanic-glass two-hander forged from Floor 3 obsidian seams."
+rarity = 2
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 9
+armor_weight = 0
+is_two_handed = true
+bonus_hp = 15.0
+bonus_damage = 16.0
+bonus_defense = 1.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 140
+buy_price = 0
+sell_value = 9
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_matriarchs_obsidian_greatsword.png"
+equip_tint = Color(0.84, 0.66, 0.98, 1)
+visual_color = Color(0.68, 0.44, 0.88, 1)

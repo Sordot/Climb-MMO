@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/golem_stone_greathelm.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "golem_stone_greathelm"
+display_name = "Golem-Stone Greathelm"
+description = "Heavy carved granite helm bound with glowing Floor 4 mycelium veins."
+rarity = 2
+item_type = 1
+equip_slot = 3
+bind_type = 0
+weapon_type = 0
+armor_weight = 3
+is_two_handed = false
+bonus_hp = 25.0
+bonus_damage = 4.0
+bonus_defense = 6.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 150
+buy_price = 0
+sell_value = 9
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/helm_spider_silk_hood.png"
+equip_tint = Color(0.66, 0.78, 0.74, 1)
+visual_color = Color(0.54, 0.64, 0.62, 1)

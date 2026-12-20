@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f4_survey_marker"
+title = "Floor 4 Survey Marker"
+short_label = "Survey Marker"
+subtitle = "Expedition Stone · Arrival Camp"
+lore_body = "A fresh expedition plaque bolted over older stonework reads:\n\n\"FLOOR 4 — THE FUNGAL WILDS. Bioluminescent Sporecaps thrive on the high shelves, while Deep Cobalt Veins fracture the ruined causeway eastward.\n\nKeep eyes on the canopy ledges — every detour hides salvage left by earlier survey teams.\""
+discovery_xp = 22
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.38, 0.94, 0.82, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

@@ -7,14 +7,14 @@
 script = ExtResource("1_item")
 item_id = "cobalt_ore"
 display_name = "Deep Cobalt Ore"
-description = "Crystalline blue mineral mined along Floor 2's ancient ruins; prized for mineral salves and prospecting bounties."
+description = "Crystalline blue mineral mined along Floor 4's ancient ruins; prized for mineral salves and prospecting bounties."
 rarity = 1
 item_type = 3
 equip_slot = 0
 bind_type = 0
 max_durability = 0
 buy_price = 0
-sell_value = 10
+sell_value = 2
 max_stack = 20
 visual_color = Color(0.38, 0.68, 0.98, 1)
 icon = ExtResource("icon_tex")

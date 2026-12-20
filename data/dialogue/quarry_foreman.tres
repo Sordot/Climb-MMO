@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_shaft"]
+script = ExtResource("3_opt")
+label = "What happened in the Collapsed Shaft?"
+next_node_id = "lore_shaft"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_deeper"]
+script = ExtResource("3_opt")
+label = "What lies beyond Floor 1's deeper faults?"
+next_node_id = "lore_deeper"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to the outpost."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Easy on the footing, climber — you've come a long way west of Sanctuary. This stone terrace is the last solid outpost before the dead-end mine face. Climb the ladder behind the plaque if you're hunting our old assay cache."
+options = Array[ExtResource("3_opt")]([SubResource("opt_shaft"), SubResource("opt_deeper")])
+
+[sub_resource type="Resource" id="node_shaft"]
+script = ExtResource("2_node")
+node_id = "lore_shaft"
+body_text = "My crew drove iron spikes all the way to the western wall before Cave Spiders nested beneath the ore-cart trestles and Tunnel Boars tore through the lower supports. The trestles still hold — take the shaft ladders if you'd rather scout from above."
+options = Array[ExtResource("3_opt")]([SubResource("opt_deeper"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_deeper"]
+script = ExtResource("2_node")
+node_id = "lore_deeper"
+body_text = "Put your ear to the deep seam at the west wall and you'll feel the whole Tower humming. Surveyors charted echoing caverns and black obsidian veins lying between Sanctuary and the Fungal Wilds — the Expedition's still cutting safe routes through them."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "quarry_foreman"
+display_name = "Old Foreman Garrick"
+subtitle = "West Drift Overseer"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_shaft"), SubResource("node_deeper")])

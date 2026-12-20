@@ -137,23 +137,23 @@ position = Vector2(-224, 0)
 
 [node name="Portals" type="Node2D" parent="."]
 
-[node name="ExitToFloor02" parent="Portals" instance=ExtResource("4_portal")]
+[node name="ExitToFloor03" parent="Portals" instance=ExtResource("4_portal")]
 position = Vector2(-352, 0)
 portal_id = "exit_sunken_den"
-target_floor_id = "floor_02"
-target_spawn_id = "center"
-prompt_text = "[E] Exit to Floor 2 Hub"
-world_label = "Floor 2 Hub"
-arch_color = Color(0.92, 0.72, 0.28, 0.9)
+target_floor_id = "floor_03"
+target_spawn_id = "obsidian_threshold"
+prompt_text = "[E] Exit to Floor 3 Threshold"
+world_label = "Floor 3 Threshold"
+arch_color = Color(0.76, 0.38, 0.96, 0.92)
 
 [node name="PostBossReturnPortal" parent="Portals" instance=ExtResource("4_portal")]
 visible = false
 position = Vector2(1936, 0)
 portal_id = "post_boss_return"
-target_floor_id = "floor_02"
-target_spawn_id = "center"
-prompt_text = "[E] Return to Floor 2 Hub"
-world_label = "Floor 2 Hub"
+target_floor_id = "floor_03"
+target_spawn_id = "obsidian_threshold"
+prompt_text = "[E] Return to Floor 3 Threshold"
+world_label = "Floor 3 Threshold"
 arch_color = Color(0.42, 0.96, 0.72, 0.92)
 
 [node name="MobSpawns" type="Node2D" parent="."]

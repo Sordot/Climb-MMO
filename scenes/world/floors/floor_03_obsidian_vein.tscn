@@ -1,0 +1,312 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/floor_03_obsidian_vein.gd" id="1_script"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/obsidian_vein_tileset.tres" id="2_tileset"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
+[ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
+[ext_resource type="Resource" path="res://data/mobs/obsidian_viper.tres" id="6_viper"]
+[ext_resource type="Resource" path="res://data/mobs/cavern_bat.tres" id="7_bat"]
+[ext_resource type="Resource" path="res://data/mobs/shale_scorpion.tres" id="8_scorpion"]
+[ext_resource type="Resource" path="res://data/mobs/tunnel_boar.tres" id="9_boar"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/quest_npc.tscn" id="10_quest_npc"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/gathering_node.tscn" id="11_gather_node"]
+[ext_resource type="Resource" path="res://data/gathering/glowing_cave_moss.tres" id="12_moss_cfg"]
+[ext_resource type="Resource" path="res://data/gathering/iron_seam.tres" id="13_iron_cfg"]
+[ext_resource type="Resource" path="res://data/gathering/deep_cobalt_vein.tres" id="14_cobalt_cfg"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/explorer_cache.tscn" id="15_cache"]
+[ext_resource type="Resource" path="res://data/caches/f3_obsidian_cache.tres" id="16_f3_cache"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/lore_landmark.tscn" id="17_landmark"]
+[ext_resource type="Resource" path="res://data/landmarks/f3_resonant_geode.tres" id="18_lm_geode"]
+[ext_resource type="Resource" path="res://data/landmarks/f3_collapsed_pillar.tres" id="19_lm_pillar"]
+[ext_resource type="Resource" path="res://data/landmarks/f3_matriarch_scale.tres" id="20_lm_scale"]
+[ext_resource type="Resource" path="res://data/landmarks/f3_threshold_cairn.tres" id="21_lm_cairn"]
+
+[node name="Floor03ObsidianVein" type="Node2D"]
+script = ExtResource("1_script")
+min_bound_x = -5120.0
+max_bound_x = 5056.0
+has_central_hub = true
+hub_min_x = -448.0
+hub_max_x = 0.0
+
+[node name="VisualMarkers" type="Node2D" parent="."]
+z_index = -10
+
+[node name="Background" type="ColorRect" parent="VisualMarkers"]
+offset_left = -6400.0
+offset_top = -1200.0
+offset_right = 6400.0
+offset_bottom = 600.0
+mouse_filter = 2
+color = Color(0.055, 0.045, 0.088, 1)
+
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
+[node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="Props" type="Node2D" parent="."]
+z_index = -3
+
+[node name="LadderWestVein" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-4544, 0)
+width_px = 32.0
+height_px = 192.0
+
+[node name="LadderWestPrism" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-2304, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderChasmWest" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(2400, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderChasmEast" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(3200, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="SpawnPoints" type="Node2D" parent="."]
+
+[node name="center" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-208, 0)
+
+[node name="obsidian_threshold" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(4624, 0)
+
+[node name="Portals" type="Node2D" parent="."]
+z_index = -2
+
+[node name="DescendToFloor02" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(-368, 0)
+portal_id = "descend_floor_02"
+target_floor_id = "floor_02"
+target_spawn_id = "center"
+prompt_text = "[E] Descend to Floor 2"
+world_label = "Floor 2"
+arch_color = Color(0.86, 0.72, 0.42, 0.9)
+
+[node name="EnterSunkenDen" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(4688, 0)
+portal_id = "enter_sunken_den"
+target_floor_id = "dungeon_sunken_den"
+target_spawn_id = "center"
+prompt_text = "[E] Enter: Sunken Den (Lv 5+, 3-Player)"
+world_label = "Sunken Den (Lv 5+)"
+arch_color = Color(0.78, 0.30, 0.96, 0.96)
+
+[node name="AscendToFloor04" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(4960, 0)
+portal_id = "ascend_floor_04"
+target_floor_id = "floor_04"
+target_spawn_id = "center"
+prompt_text = "[E] Ascend to Floor 4 (Lv 5+)"
+world_label = "Floor 4 (Lv 5+)"
+arch_color = Color(0.24, 0.84, 0.72, 0.92)
+
+[node name="MobSpawns" type="Node2D" parent="."]
+
+[node name="ViperCampW3" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4800, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="BatCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4176, -156)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_bat")
+
+[node name="ViperCampW2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-2592, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="ScorpionCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1792, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("8_scorpion")
+
+[node name="ViperCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1056, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="ViperCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(576, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="BatCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(1248, -160)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_bat")
+
+[node name="ViperCampE2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(2240, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="BoarCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(2912, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("9_boar")
+
+[node name="ViperCampE3" type="Marker2D" parent="MobSpawns"]
+position = Vector2(3616, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_viper")
+
+[node name="Npcs" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CrystalAssayerKael" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(-128, 0)
+npc_id = "crystal_assayer_kael"
+display_name = "Crystal Assayer Kael"
+world_label = "Assayer Kael"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/assayer_kael_npc.png"
+chatter_lines = PackedStringArray("Every violet vein on Floor 3 hums in tune with the Matriarch's Den.", "Bring me five Obsidian Viper Fangs and I'll temper you Rare armor.", "Don't trust high shelves — Obsidian Vipers leap right up after you!")
+
+[node name="TrappedMinerDobb" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(-3472, -96)
+npc_id = "trapped_miner_dobb"
+display_name = "Trapped Miner Dobb"
+world_label = "Miner Dobb"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/miner_dobb_npc.png"
+chatter_lines = PackedStringArray("My pick snapped clean on this purple basalt — got a spare?", "Look up! Damp fungal roots are cracking right through the ceiling.", "Iron and Deep Cobalt veins are thick along these bedrock shelves.")
+
+[node name="VanguardCaptainRhen" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(4416, 0)
+npc_id = "vanguard_captain_rhen"
+display_name = "Vanguard Captain Rhen"
+world_label = "Captain Rhen"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/captain_rhen_npc.png"
+chatter_lines = PackedStringArray("Twin violet spires ahead mark the Sunken Den — rally allies before entering.", "The Floor 4 Fungal Wilds portal waits right past the Den fissure.", "Help thin the Vipers and Bats crowding our approach!")
+
+[node name="GatheringNodes" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CobaltVeinW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-5072, -96)
+node_uid = "f3_cobalt_w2"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="IronSeamW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-3584, -96)
+node_uid = "f3_iron_w2"
+config = ExtResource("13_iron_cfg")
+
+[node name="CobaltVeinW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-2096, -64)
+node_uid = "f3_cobalt_w1"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="IronSeamW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-736, -64)
+node_uid = "f3_iron_w1"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(896, -64)
+node_uid = "f3_iron_e1"
+config = ExtResource("13_iron_cfg")
+
+[node name="CobaltVeinE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(1776, -64)
+node_uid = "f3_cobalt_e1"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="IronSeamE2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(3376, -64)
+node_uid = "f3_iron_e2"
+config = ExtResource("13_iron_cfg")
+
+[node name="CaveMossW3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-4448, 0)
+node_uid = "f3_moss_w3"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-2624, -224)
+node_uid = "f3_moss_w2"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-1216, -128)
+node_uid = "f3_moss_w1"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(448, 0)
+node_uid = "f3_moss_e1"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(2176, -128)
+node_uid = "f3_moss_e2"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(3136, -224)
+node_uid = "f3_moss_e3"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE4" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(4128, 0)
+node_uid = "f3_moss_e4"
+config = ExtResource("12_moss_cfg")
+
+[node name="Caches" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CachePrismLoft" parent="Caches" instance=ExtResource("15_cache")]
+position = Vector2(-4992, -256)
+cache_uid = "f3_cache_prism_loft"
+config = ExtResource("16_f3_cache")
+
+[node name="CacheVeinArch" parent="Caches" instance=ExtResource("15_cache")]
+position = Vector2(3024, -288)
+cache_uid = "f3_cache_vein_arch"
+config = ExtResource("16_f3_cache")
+
+[node name="Landmarks" type="Node2D" parent="."]
+z_index = -1
+
+[node name="LandmarkCollapsedPillar" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(-4976, -96)
+landmark_id = "f3_collapsed_pillar"
+config = ExtResource("19_lm_pillar")
+
+[node name="LandmarkResonantGeode" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(-2000, -64)
+landmark_id = "f3_resonant_geode"
+config = ExtResource("18_lm_geode")
+
+[node name="LandmarkMatriarchScale" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(1888, -64)
+landmark_id = "f3_matriarch_scale"
+config = ExtResource("20_lm_scale")
+
+[node name="LandmarkThresholdCairn" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(4256, 0)
+landmark_id = "f3_threshold_cairn"
+config = ExtResource("21_lm_cairn")
+
+[node name="Entities" type="Node2D" parent="."]

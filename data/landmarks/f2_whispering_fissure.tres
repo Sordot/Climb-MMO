@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_whispering_fissure"
+title = "Whispering Fissure Plaque"
+short_label = "Fissure Plaque"
+subtitle = "Bolted Limestone · Eastern Ascent Bluff"
+lore_body = "Anchored into the eastern bluff before the Ascent Portal, a bronze acoustic plaque trembles faintly with air currents rising from below:\n\n\"East Fissure 4 — Drafts rising from the vault ceiling carry faint violet mineral dust from the stratum directly overhead. Cartographer Orla's survey confirmed it: the portal ahead opens directly into Floor 3's Obsidian Vein, home to leaping serpents and the eastern threshold of the Stoneback Matriarch's Sunken Den.\""
+discovery_xp = 16
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.76, 0.56, 1, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

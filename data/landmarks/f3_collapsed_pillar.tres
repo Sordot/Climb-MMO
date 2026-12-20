@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f3_collapsed_pillar"
+title = "Fractured Survey Pillar"
+short_label = "Survey Pillar"
+subtitle = "Obsidian Column · Far West Vein Rim"
+lore_body = "A heavy basalt survey column split cleanly in half rests anchored in the western rimrock, its brass elevation tag blackened by heat:\n\n\"West Rim Marker 3W — Do not camp on low shelves after a quake. The Obsidian Vipers coil along the rock ledges and launch straight up to overhanging timbers when prey tries to climb away.\""
+discovery_xp = 20
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.76, 0.38, 0.98, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

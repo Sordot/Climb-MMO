@@ -1,61 +1,77 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=17 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
-[ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="3_cleaver"]
-[ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="4_cuirass"]
-[ext_resource type="Resource" path="res://data/items/wooden_buckler.tres" id="5_buckler"]
-[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="6_potion"]
-[ext_resource type="Resource" path="res://data/items/boarhide_jerkin.tres" id="7_jerkin"]
-[ext_resource type="Resource" path="res://data/items/scout_leather_leggings.tres" id="8_leggings"]
-[ext_resource type="Resource" path="res://data/items/climbers_boots.tres" id="9_boots"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_3_health_potion"]
+[ext_resource type="Resource" path="res://data/items/tusk_trimmed_cap.tres" id="it_4_tusk_trimmed_cap"]
+[ext_resource type="Resource" path="res://data/items/quarry_iron_coif.tres" id="it_5_quarry_iron_coif"]
+[ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="it_6_boar_tusk_cleaver"]
+[ext_resource type="Resource" path="res://data/items/boarhide_jerkin.tres" id="it_7_boarhide_jerkin"]
+[ext_resource type="Resource" path="res://data/items/scout_leather_leggings.tres" id="it_8_scout_leather_leggings"]
+[ext_resource type="Resource" path="res://data/items/climbers_boots.tres" id="it_9_climbers_boots"]
+[ext_resource type="Resource" path="res://data/items/wooden_buckler.tres" id="it_10_wooden_buckler"]
+[ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="it_11_iron_cuirass"]
 
-[sub_resource type="Resource" id="LootDropEntry_cleaver"]
+[sub_resource type="Resource" id="Drop_3_health_potion"]
 script = ExtResource("2_entry")
-item = ExtResource("3_cleaver")
-drop_chance = 0.35
+item = ExtResource("it_3_health_potion")
+drop_chance = 0.16
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_jerkin"]
+[sub_resource type="Resource" id="Drop_4_tusk_trimmed_cap"]
 script = ExtResource("2_entry")
-item = ExtResource("7_jerkin")
-drop_chance = 0.3
+item = ExtResource("it_4_tusk_trimmed_cap")
+drop_chance = 13.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_leggings"]
+[sub_resource type="Resource" id="Drop_5_quarry_iron_coif"]
 script = ExtResource("2_entry")
-item = ExtResource("8_leggings")
-drop_chance = 0.25
+item = ExtResource("it_5_quarry_iron_coif")
+drop_chance = 13.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_boots"]
+[sub_resource type="Resource" id="Drop_6_boar_tusk_cleaver"]
 script = ExtResource("2_entry")
-item = ExtResource("9_boots")
-drop_chance = 0.25
+item = ExtResource("it_6_boar_tusk_cleaver")
+drop_chance = 13.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_buckler"]
+[sub_resource type="Resource" id="Drop_7_boarhide_jerkin"]
 script = ExtResource("2_entry")
-item = ExtResource("5_buckler")
-drop_chance = 0.25
+item = ExtResource("it_7_boarhide_jerkin")
+drop_chance = 13.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_cuirass"]
+[sub_resource type="Resource" id="Drop_8_scout_leather_leggings"]
 script = ExtResource("2_entry")
-item = ExtResource("4_cuirass")
-drop_chance = 0.2
+item = ExtResource("it_8_scout_leather_leggings")
+drop_chance = 13.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_potion"]
+[sub_resource type="Resource" id="Drop_9_climbers_boots"]
 script = ExtResource("2_entry")
-item = ExtResource("6_potion")
-drop_chance = 0.35
+item = ExtResource("it_9_climbers_boots")
+drop_chance = 13.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_10_wooden_buckler"]
+script = ExtResource("2_entry")
+item = ExtResource("it_10_wooden_buckler")
+drop_chance = 13.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_11_iron_cuirass"]
+script = ExtResource("2_entry")
+item = ExtResource("it_11_iron_cuirass")
+drop_chance = 9.0
 min_quantity = 1
 max_quantity = 1
 
@@ -96,13 +112,14 @@ attack_knockback = Vector2(320, -140)
 attack_speed = 360.0
 attack_hitbox_size = Vector2(40, 30)
 attack_range_travel = 240.0
-xp_reward = 60
-gold_min = 6
-gold_max = 12
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_cleaver"), SubResource("LootDropEntry_jerkin"), SubResource("LootDropEntry_leggings"), SubResource("LootDropEntry_boots"), SubResource("LootDropEntry_buckler"), SubResource("LootDropEntry_cuirass"), SubResource("LootDropEntry_potion")])
+xp_reward = 42
+gold_min = 1
+gold_max = 3
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_health_potion"), SubResource("Drop_4_tusk_trimmed_cap"), SubResource("Drop_5_quarry_iron_coif"), SubResource("Drop_6_boar_tusk_cleaver"), SubResource("Drop_7_boarhide_jerkin"), SubResource("Drop_8_scout_leather_leggings"), SubResource("Drop_9_climbers_boots"), SubResource("Drop_10_wooden_buckler"), SubResource("Drop_11_iron_cuirass")])
 body_color = Color(0.58, 0.34, 0.24, 1)
 telegraph_color = Color(0.98, 0.24, 0.24, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/tunnel_boar.png"
 emissive_sheet_path = ""
 sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -18)
+gear_drop_chance = 0.09

@@ -2,9 +2,19 @@ class_name MobConfig
 extends Resource
 ## Data-driven enemy definition (Phase 0 / Slice 0.3: Cave Spider & Tunnel Boar).
 
+enum MovementMode {
+	GROUNDED,
+	FLYING,
+}
+
 enum MobAttackType {
 	LOW_GROUND_SHOCKWAVE,
 	TELEGRAPHED_CHARGE,
+	FLYING_SWOOP,
+	VENOM_TAIL_STING,
+	COIL_LEAP_STRIKE,
+	SPORE_CLOUD_BURST,
+	DUAL_GROUND_POUND,
 }
 
 @export var mob_id: String = "cave_spider"
@@ -13,6 +23,7 @@ enum MobAttackType {
 @export var max_hp: float = 85.0
 
 @export_group("Physics & Body")
+@export var movement_mode: MovementMode = MovementMode.GROUNDED
 @export var collider_size: Vector2 = Vector2(32.0, 22.0)
 @export var patrol_speed: float = 55.0
 @export var chase_speed: float = 115.0
@@ -27,6 +38,11 @@ enum MobAttackType {
 @export var patrol_radius: float = 96.0
 @export var can_climb_ladders: bool = false
 @export var can_jump_chase: bool = false
+@export var can_platform_leap: bool = false
+@export var platform_leap_max_height: float = 160.0
+@export var platform_leap_max_horiz: float = 240.0
+@export var platform_leap_coil_sec: float = 0.24
+@export var platform_leap_cooldown_sec: float = 1.65
 @export var evade_unreachable_timeout: float = 3.0
 @export var evade_perch_timeout: float = 1.8
 @export var respawn_time_sec: float = 10.0
@@ -58,6 +74,15 @@ enum MobAttackType {
 @export var attack_speed: float = 290.0
 @export var attack_hitbox_size: Vector2 = Vector2(26.0, 14.0)
 @export var attack_range_travel: float = 260.0
+@export var attack_applies_status_id: String = ""
+
+@export_group("Flying Movement & Swoop")
+@export var hover_bob_amplitude: float = 8.0
+@export var hover_bob_speed: float = 2.8
+@export var roost_preferred_height_above_target: float = 88.0
+@export var swoop_arc_depth: float = 26.0
+@export var fly_max_above_home: float = 140.0
+@export var fly_max_below_home: float = 220.0
 
 @export_group("Boss Encounter")
 @export var is_boss: bool = false
@@ -70,8 +95,12 @@ enum MobAttackType {
 
 @export_group("Rewards & Loot")
 @export var xp_reward: int = 35
-@export var gold_min: int = 4
-@export var gold_max: int = 9
+@export var gold_min: int = 1
+@export var gold_max: int = 2
+## Single weighted gear-roll gate for regular mobs (Slice 0.19): when > 0.0, all non-Epic
+## equippable loot_table entries share ONE per-kill gear roll of `gear_drop_chance`, weighted
+## by each entry's `drop_chance` so expanding item variety never inflates drop frequency.
+@export var gear_drop_chance: float = 0.0
 @export var loot_table: Array[LootDropEntry] = []
 
 @export_group("Greybox Visuals")

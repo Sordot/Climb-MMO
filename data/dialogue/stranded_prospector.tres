@@ -6,7 +6,7 @@
 
 [sub_resource type="Resource" id="opt_gate"]
 script = ExtResource("3_opt")
-label = "What is the Sealed Floor 3 Gate?"
+label = "What is the Sealed Floor 5 Gate?"
 next_node_id = "lore_gate"
 service_action = ""
 
@@ -25,13 +25,13 @@ service_action = ""
 [sub_resource type="Resource" id="node_root"]
 script = ExtResource("2_node")
 node_id = "root"
-body_text = "Ho there, climber! Glad to see another lantern out on the Ruin Causeway. This raised stonework keeps the Ironback Boars off my boots while I assay the Deep Cobalt Veins."
+body_text = "Ho there, climber! Glad to see another lantern out on the Ruin Causeway. This raised stonework keeps the Fungal Golems' ground-pound shockwaves off my boots while I assay the Deep Cobalt Veins."
 options = Array[ExtResource("3_opt")]([SubResource("opt_gate"), SubResource("opt_cobalt")])
 
 [sub_resource type="Resource" id="node_gate"]
 script = ExtResource("2_node")
 node_id = "lore_gate"
-body_text = "Keep heading east past the causeway and you'll hit the Deep Overlook. The monumental Sealed Floor 3 Gate stands locked by dormant violet runes — right beside the fissure leading into the Stoneback Matriarch's Sunken Den."
+body_text = "Keep heading east past the causeway and you'll hit the Deep Overlook. The monumental Sealed Floor 5 Gate stands locked by dormant emerald-violet runes — marking the upper ceiling of our expedition's climb until the vanguard breaks through."
 options = Array[ExtResource("3_opt")]([SubResource("opt_cobalt"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_cobalt"]

@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_roots"]
+script = ExtResource("3_opt")
+label = "Why are there damp roots hanging from the ceiling?"
+next_node_id = "lore_roots"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_ore"]
+script = ExtResource("3_opt")
+label = "Where are the rich ore seams on Floor 3?"
+next_node_id = "lore_ore"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to the ledge."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Keep your voice low — two Obsidian Vipers nearly chased me clear off this rock bench! My pickaxe snapped trying to chip a humming purple seam, so I'm waiting for a climber with steady steel."
+options = Array[ExtResource("3_opt")]([SubResource("opt_roots"), SubResource("opt_ore")])
+
+[sub_resource type="Resource" id="node_roots"]
+script = ExtResource("2_node")
+node_id = "lore_roots"
+body_text = "Glad someone else noticed! Pale fungal roots have been cracking straight through the ceiling stone up here, dripping glowing spore dew onto the basalt. Whatever forest grows on Floor 4's Fungal Wilds is pushing downward right into the Obsidian Vein."
+options = Array[ExtResource("3_opt")]([SubResource("opt_ore"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_ore"]
+script = ExtResource("2_node")
+node_id = "lore_ore"
+body_text = "Every solid rock terrace on Floor 3 is loaded with ore — Iron Seams right beside my ledge and across the east bridges, plus rich Deep Cobalt Veins embedded in the Prism Gallery bedrock and way out on the far-west rimrock."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "trapped_miner_dobb"
+display_name = "Trapped Miner Dobb"
+subtitle = "West Vein Prospector"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_roots"), SubResource("node_ore")])

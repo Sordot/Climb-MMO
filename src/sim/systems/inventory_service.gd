@@ -4,7 +4,7 @@ extends RefCounted
 
 const EQUIP_SLOT_ORDER: Array[String] = ["weapon", "offhand", "helm", "chest", "legs", "boots"]
 const DEATH_DURABILITY_LOSS_RATIO: float = 0.20
-const DURABILITY_PER_GOLD: float = 5.0
+const DURABILITY_PER_GOLD: float = 25.0
 
 ## Authoritative single-source-of-truth class proficiency rules (shared by server & client UI).
 const CLASS_WEAPON_PROF: Dictionary = {
@@ -356,7 +356,13 @@ static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> D
 	if inst.quantity <= 0:
 		record.bag.remove_at(bag_idx)
 
-	return {"ok": true, "heal_amount": cfg.heal_amount, "item_name": cfg.display_name}
+	return {
+		"ok": true,
+		"heal_amount": cfg.heal_amount,
+		"restore_mana_amount": cfg.restore_mana_amount,
+		"cleanses_hostile_dots": cfg.cleanses_hostile_dots,
+		"item_name": cfg.display_name,
+	}
 
 
 ## Applies 20% max-durability loss to all equipped gear on death.

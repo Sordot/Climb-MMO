@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/echo_threaded_sandals.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "echo_threaded_sandals"
+display_name = "Echo-Threaded Sandals"
+description = "Feather-light cloth sandals woven from Floor 2 Cavern Bat silk and limestone cord."
+rarity = 1
+item_type = 1
+equip_slot = 6
+bind_type = 0
+weapon_type = 0
+armor_weight = 1
+is_two_handed = false
+bonus_hp = 10.0
+bonus_damage = 4.0
+bonus_defense = 2.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 110
+buy_price = 0
+sell_value = 4
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/boots_basic.png"
+equip_tint = Color(0.74, 0.82, 0.98, 1)
+visual_color = Color(0.62, 0.70, 0.86, 1)

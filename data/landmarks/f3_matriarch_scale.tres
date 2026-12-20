@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f3_matriarch_scale"
+title = "Shed Matriarch Scale"
+short_label = "Matriarch Scale"
+subtitle = "Scorched Basalt · East Crystal Terrace"
+lore_body = "Wedged deep into the bedrock lies a curved obsidian scale nearly the width of a Knight's buckler, still veined with faint pulsing violet light:\n\n\"Vanguard Tag 3E — Recovered two hundred paces west of the Sunken Den fissure. The wyrm's armor grows thicker each molt; bring allies and heavy steel before crossing the eastern threshold.\""
+discovery_xp = 18
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.76, 0.38, 0.98, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

@@ -148,6 +148,125 @@ class TelegraphGroundOverlay extends Node2D:
 				dv += 22.0
 			return
 
+		if kind == 6:
+			# Cavern Bat curved swoop dive corridor along locked dive angle (clamped cleanly at world_solid).
+			var origin_b: Vector2 = Vector2(0.0, -14.0)
+			var dive_ang: float = proxy_ref.get_visual_aim_angle()
+			var dir_b: Vector2 = Vector2.RIGHT.rotated(dive_ang)
+			var perp_b: Vector2 = Vector2(-dir_b.y, dir_b.x)
+			var max_len_b: float = (cfg.attack_range if cfg != null else 230.0) * (0.55 + 0.45 * prog)
+			var dive_len: float = proxy_ref.raycast_solid_distance(origin_b, dir_b, max_len_b)
+			var half_w: float = 13.0
+			var p0: Vector2 = origin_b + perp_b * half_w
+			var p1: Vector2 = origin_b - perp_b * half_w
+			var p2: Vector2 = origin_b + dir_b * dive_len - perp_b * (half_w * 0.85)
+			var p3: Vector2 = origin_b + dir_b * dive_len + perp_b * (half_w * 0.85)
+			draw_colored_polygon(PackedVector2Array([p0, p1, p2, p3]), Color(base_col.r, base_col.g, base_col.b, fill_alpha * 0.72))
+			draw_line(p0, p3, border_col, 1.5)
+			draw_line(p1, p2, border_col, 1.5)
+			draw_line(p2, p3, border_col, 1.5)
+			var scroll_b: float = fmod(anim_t * 105.0, 24.0)
+			var db: float = scroll_b
+			while db < dive_len - 10.0:
+				var c_pt: Vector2 = origin_b + dir_b * db
+				var tip_pt: Vector2 = c_pt + dir_b * 7.0
+				draw_line(c_pt + perp_b * 6.0, tip_pt, border_col, 1.8)
+				draw_line(tip_pt, c_pt - perp_b * 6.0, border_col, 1.8)
+				db += 24.0
+			return
+
+		if kind == 7:
+			# Shale Scorpion forward overhead venom tail sting strike box (1-for-1 with attack_hitbox_size).
+			var s_col: Color = Color(1.0, 0.56, 0.16, 1.0).lerp(Color(0.56, 0.98, 0.28, 1.0), prog)
+			var s_border: Color = Color(1.0, 0.98, 0.88, 0.96) if flash_hot else Color(s_col.r, s_col.g, s_col.b, 0.94)
+			var strike_w: float = cfg.attack_hitbox_size.x if cfg != null else 52.0
+			var strike_h: float = cfg.attack_hitbox_size.y if cfg != null else 34.0
+			var start_x_s: float = facing_f * 8.0
+			var wall_s: float = proxy_ref.raycast_solid_distance(Vector2(0.0, -14.0), Vector2(facing_f, 0.0), 8.0 + strike_w)
+			var clamped_w: float = maxf(10.0, wall_s - 8.0)
+			var lx_s: float = start_x_s if facing_f > 0.0 else (start_x_s - clamped_w)
+			draw_rect(Rect2(Vector2(lx_s, -strike_h), Vector2(clamped_w, strike_h)), Color(s_col.r, s_col.g, s_col.b, fill_alpha * 0.72), true)
+			var sw_s: float = clamped_w * prog
+			var sw_xs: float = start_x_s if facing_f > 0.0 else (start_x_s - sw_s)
+			draw_rect(Rect2(Vector2(sw_xs, -strike_h), Vector2(sw_s, strike_h)), Color(s_col.r, s_col.g, s_col.b, fill_alpha * 1.15), true)
+			draw_rect(Rect2(Vector2(lx_s, -strike_h), Vector2(clamped_w, strike_h)), s_border, false, 1.5)
+			var arc_origin: Vector2 = Vector2(facing_f * 6.0, -strike_h + 3.0)
+			var arc_tip: Vector2 = Vector2(start_x_s + facing_f * (clamped_w * prog), -6.0)
+			draw_line(arc_origin, arc_tip, s_border, 2.0)
+			return
+
+		if kind == 8:
+			# Obsidian Viper low-arc Coil-and-Leap forward strike lane (clamped cleanly at solid walls).
+			var v_col: Color = Color(1.0, 0.44, 0.24, 1.0).lerp(Color(0.84, 0.34, 1.0, 1.0), prog)
+			var v_border: Color = Color(1.0, 0.96, 0.94, 0.96) if flash_hot else Color(v_col.r, v_col.g, v_col.b, 0.94)
+			var lane_h_v: float = cfg.attack_hitbox_size.y if cfg != null else 26.0
+			var lane_len_v: float = (cfg.attack_speed * cfg.attack_active_sec + cfg.attack_hitbox_size.x * 0.5) if cfg != null else 150.0
+			var start_x_v: float = facing_f * 10.0
+			var wall_v: float = proxy_ref.raycast_solid_distance(Vector2(0.0, -14.0), Vector2(facing_f, 0.0), 10.0 + lane_len_v)
+			var clamped_v: float = maxf(12.0, wall_v - 10.0)
+			var lx_v: float = start_x_v if facing_f > 0.0 else (start_x_v - clamped_v)
+			draw_rect(Rect2(Vector2(lx_v, -lane_h_v), Vector2(clamped_v, lane_h_v)), Color(v_col.r, v_col.g, v_col.b, fill_alpha * 0.68), true)
+			var sw_v: float = clamped_v * prog
+			var sw_xv: float = start_x_v if facing_f > 0.0 else (start_x_v - sw_v)
+			draw_rect(Rect2(Vector2(sw_xv, -lane_h_v), Vector2(sw_v, lane_h_v)), Color(v_col.r, v_col.g, v_col.b, fill_alpha * 1.12), true)
+			draw_rect(Rect2(Vector2(lx_v, -lane_h_v), Vector2(clamped_v, lane_h_v)), v_border, false, 1.5)
+			# Crisp low-arc leap curve preview
+			var p_start: Vector2 = Vector2(start_x_v, -8.0)
+			var p_mid_arc: Vector2 = Vector2(start_x_v + facing_f * (clamped_v * 0.5), -lane_h_v - 10.0)
+			var p_end_arc: Vector2 = Vector2(start_x_v + facing_f * clamped_v, -8.0)
+			draw_line(p_start, p_mid_arc, v_border, 1.8)
+			draw_line(p_mid_arc, p_end_arc, v_border, 1.8)
+			return
+
+		if kind == 9:
+			# Sporeback Beetle circular Spore-Cloud Burst AoE danger ring (teal -> warm orange pulse).
+			var sp_col: Color = Color(0.24, 0.92, 0.78, 1.0).lerp(Color(1.0, 0.64, 0.24, 1.0), prog)
+			var sp_border: Color = Color(1.0, 0.98, 0.88, 0.96) if flash_hot else Color(sp_col.r, sp_col.g, sp_col.b, 0.94)
+			var center_s: Vector2 = Vector2(0.0, -16.0)
+			var full_r: float = cfg.attack_range_travel if cfg != null else 104.0
+			draw_circle(center_s, full_r, Color(sp_col.r, sp_col.g, sp_col.b, fill_alpha * 0.42))
+			draw_circle(center_s, full_r * prog, Color(sp_col.r, sp_col.g, sp_col.b, fill_alpha * 0.75))
+			draw_arc(center_s, full_r, 0.0, TAU, 36, sp_border, 1.8)
+			draw_arc(center_s, maxf(8.0, full_r * prog), 0.0, TAU, 28, sp_border, 1.4)
+			return
+
+		if kind == 10:
+			# Fungal Golem bold fiery red-orange Dual Ground-Pound (close slam + left/right jumpable 14px wave lanes).
+			var g_col: Color = Color(1.0, 0.52, 0.16, 1.0).lerp(Color(1.0, 0.24, 0.18, 1.0), prog)
+			var g_border: Color = Color(1.0, 0.96, 0.88, 0.96) if flash_hot else Color(g_col.r, g_col.g, g_col.b, 0.95)
+			# Close fist slam box (-46..46, y=-28..0)
+			draw_rect(Rect2(Vector2(-46.0, -28.0), Vector2(92.0, 28.0)), Color(g_col.r, g_col.g, g_col.b, fill_alpha * 0.62), true)
+			draw_rect(Rect2(Vector2(-46.0, -28.0), Vector2(92.0, 28.0)), g_border, false, 1.6)
+			# Bidirectional jumpable ground shockwave lanes (left & right, 14px tall)
+			var lane_h_g: float = 14.0
+			var origin_off_g: float = 30.0
+			var lane_len_g: float = cfg.attack_range_travel if cfg != null else 300.0
+			var wave_col: Color = Color(0.54, 0.98, 0.56, 1.0).lerp(g_col, 0.55)
+			var spacing_g: float = 24.0
+			var scroll_g: float = fmod(anim_t * 78.0, spacing_g)
+			for dir_s: float in [-1.0, 1.0]:
+				var wall_g: float = proxy_ref.raycast_solid_distance(Vector2(0.0, -10.0), Vector2(dir_s, 0.0), origin_off_g + lane_len_g)
+				if wall_g <= origin_off_g + 2.0:
+					continue
+				var cl_g: float = maxf(0.0, wall_g - origin_off_g)
+				var sx_g: float = dir_s * origin_off_g
+				var ex_g: float = sx_g + dir_s * cl_g
+				var we_g: float = clampf(proxy_ref.global_position.x + ex_g, bounds_x.x, bounds_x.y)
+				ex_g = we_g - proxy_ref.global_position.x
+				var lx_g: float = minf(sx_g, ex_g)
+				var w_g: float = maxf(10.0, absf(ex_g - sx_g))
+				draw_rect(Rect2(Vector2(lx_g, -lane_h_g), Vector2(w_g, lane_h_g)), Color(wave_col.r, wave_col.g, wave_col.b, fill_alpha * 0.56), true)
+				var sw_g: float = w_g * prog
+				var sw_xg: float = sx_g if dir_s > 0.0 else (sx_g - sw_g)
+				draw_rect(Rect2(Vector2(sw_xg, -lane_h_g), Vector2(sw_g, lane_h_g)), Color(g_col.r, g_col.g, g_col.b, fill_alpha * 1.12), true)
+				draw_rect(Rect2(Vector2(lx_g, -lane_h_g), Vector2(w_g, lane_h_g)), g_border, false, 1.5)
+				var dg: float = scroll_g
+				while dg < w_g - 8.0:
+					var cgx: float = sx_g + dir_s * dg
+					draw_line(Vector2(cgx - dir_s * 5.0, -4.0), Vector2(cgx + dir_s * 2.0, -lane_h_g + 1.0), g_border, 1.5)
+					dg += spacing_g
+			return
+
 		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
 		if is_charge:
 			# Exact 1-for-1 Tunnel Boar / Stoneback Matriarch Charge lane (clamped cleanly at solid walls/pillars)
@@ -226,7 +345,7 @@ class TelegraphHudOverlay extends Node2D:
 		var vh: float = proxy_ref.get_visual_height()
 		var kind: int = proxy_ref.telegraph_kind
 		var cfg: MobConfig = proxy_ref.get_mob_config()
-		var is_charge: bool = (kind == 2) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
+		var is_charge: bool = (kind == 2 or kind == 6 or kind == 8) or (kind == 0 and cfg != null and cfg.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE)
 
 		var bar_w: float = 44.0
 		var bar_h: float = 7.0
@@ -252,6 +371,14 @@ class TelegraphHudOverlay extends Node2D:
 			fill_col = Color(0.84, 0.36, 1.0, 1.0).lerp(Color(1.0, 0.20, 0.56, 1.0), prog)
 		elif kind == 5:
 			fill_col = Color(0.46, 0.94, 0.22, 1.0).lerp(Color(0.92, 1.0, 0.32, 1.0), prog)
+		elif kind == 7:
+			fill_col = Color(1.0, 0.60, 0.18, 1.0).lerp(Color(0.54, 0.98, 0.28, 1.0), prog)
+		elif kind == 8:
+			fill_col = Color(1.0, 0.44, 0.24, 1.0).lerp(Color(0.86, 0.34, 1.0, 1.0), prog)
+		elif kind == 9:
+			fill_col = Color(0.24, 0.94, 0.78, 1.0).lerp(Color(1.0, 0.64, 0.24, 1.0), prog)
+		elif kind == 10:
+			fill_col = Color(1.0, 0.64, 0.18, 1.0).lerp(Color(1.0, 0.20, 0.18, 1.0), prog)
 		if flash_hot:
 			fill_col = Color(1.0, 0.96, 0.88, 1.0)
 		var frame_col: Color = Color(1.0, 0.96, 0.88, 1.0) if flash_hot else Color(0.85, 0.88, 0.96, 0.92)
@@ -264,8 +391,11 @@ class TelegraphHudOverlay extends Node2D:
 const MOB_CONFIG_MAP: Dictionary = {
 	"cave_spider": "res://data/mobs/cave_spider.tres",
 	"tunnel_boar": "res://data/mobs/tunnel_boar.tres",
-	"deep_venom_spider": "res://data/mobs/deep_venom_spider.tres",
-	"ironback_boar": "res://data/mobs/ironback_boar.tres",
+	"cavern_bat": "res://data/mobs/cavern_bat.tres",
+	"shale_scorpion": "res://data/mobs/shale_scorpion.tres",
+	"obsidian_viper": "res://data/mobs/obsidian_viper.tres",
+	"sporeback_beetle": "res://data/mobs/sporeback_beetle.tres",
+	"fungal_golem": "res://data/mobs/fungal_golem.tres",
 	"stoneback_matriarch": "res://data/mobs/stoneback_matriarch.tres",
 }
 const TELEGRAPH_ICON_PATHS: Dictionary = {
@@ -344,7 +474,7 @@ static func get_telegraph_icon(kind: int, is_charge: bool) -> Texture2D:
 	if DisplayServer.get_name() == "headless":
 		return null
 	var key: String = "shockwave"
-	if kind == 3:
+	if kind == 3 or kind == 9:
 		key = "tremor"
 	elif kind == 4:
 		key = "roar"
@@ -499,6 +629,8 @@ func _setup_sprites() -> void:
 	_uses_sprite = false
 	var sz: Vector2 = get_body_size()
 	_visual_height = sz.y
+	if _config != null and _config.sprite_offset.y < 0.0:
+		_visual_height = maxf(sz.y, absf(_config.sprite_offset.y) * 2.0)
 
 	if DisplayServer.get_name() == "headless" or _config == null or _config.sprite_sheet_path.is_empty():
 		if _body_rect != null:
@@ -671,7 +803,7 @@ func has_bleed() -> bool:
 
 func apply_snapshot(snap: EnemySnapshot) -> void:
 	var prev_state: int = ai_state
-	if _has_prev_snap and absf(snap.position.x - _prev_snap_pos.x) > 0.6:
+	if _has_prev_snap and snap.position.distance_to(_prev_snap_pos) > 0.6:
 		_move_hold_timer = MOVE_HOLD_GRACE_SEC
 	_prev_snap_pos = snap.position
 	_has_prev_snap = true
@@ -725,6 +857,11 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 	var danger_override_blend: float = 0.0
 	var is_boar: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE
 	var is_spider: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE
+	var is_bat: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.FLYING_SWOOP
+	var is_scorpion: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.VENOM_TAIL_STING
+	var is_viper: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.COIL_LEAP_STRIKE
+	var is_beetle: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.SPORE_CLOUD_BURST
+	var is_golem: bool = (not is_boss) and _config != null and _config.attack_type == MobConfig.MobAttackType.DUAL_GROUND_POUND
 
 	if ai_state == EnemyController.AIState.EVADE_RESET:
 		_current_body_color = Color(0.75, 0.78, 0.85, 0.6)
@@ -751,12 +888,36 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 			_current_body_color = base_color.lerp(Color(0.42, 1.0, 0.28, 1.0), 0.45 + 0.55 * v_t)
 			sprite_tint = Color.WHITE.lerp(Color(0.62, 1.62, 0.48, 1.0), 0.35 + 0.65 * v_t)
 			danger_override_blend = 0.45 + 0.55 * v_t
-		elif is_boar or is_spider:
-			# Subtle warm-orange ramp during late charge / shockwave windup (Floor 1 & 2 pop cleanly).
-			var late_t: float = clampf((_telegraph_progress - 0.42) / 0.58, 0.0, 1.0)
+		elif is_scorpion and telegraph_kind == 7:
+			# Arched tail telegraph: fiery orange ramping into toxic-green venom surge.
+			var sc_t: float = clampf(_telegraph_progress, 0.0, 1.0)
+			_current_body_color = base_color.lerp(Color(0.68, 1.0, 0.28, 1.0), 0.45 + 0.55 * sc_t)
+			sprite_tint = Color(1.48, 0.78, 0.34, 1.0).lerp(Color(0.86, 1.56, 0.42, 1.0), sc_t)
+			danger_override_blend = 0.50 + 0.50 * sc_t
+		elif is_viper and telegraph_kind == 8:
+			# Tight spring-coil: vivid fiery red-orange / violet flash ramp.
+			var vp_t: float = clampf(_telegraph_progress, 0.0, 1.0)
+			_current_body_color = base_color.lerp(Color(0.96, 0.34, 0.96, 1.0), 0.45 + 0.55 * vp_t)
+			sprite_tint = Color(1.52, 0.66, 0.42, 1.0).lerp(Color(1.48, 0.58, 1.56, 1.0), vp_t)
+			danger_override_blend = 0.50 + 0.50 * vp_t
+		elif is_beetle and telegraph_kind == 9:
+			# Armored crouch: glowing teal ramping into warm orange spore-burst charge.
+			var bt_t: float = clampf(_telegraph_progress, 0.0, 1.0)
+			_current_body_color = base_color.lerp(Color(0.32, 0.96, 0.80, 1.0), 0.45 + 0.55 * bt_t)
+			sprite_tint = Color(0.84, 1.44, 1.32, 1.0).lerp(Color(1.54, 0.94, 0.48, 1.0), bt_t)
+			danger_override_blend = 0.45 + 0.55 * bt_t
+		elif is_golem and telegraph_kind == 10:
+			# Overhead two-fist raise: bold fiery red-orange juggernaut flash.
+			var gl_t: float = clampf(_telegraph_progress, 0.0, 1.0)
+			_current_body_color = base_color.lerp(Color(1.0, 0.36, 0.16, 1.0), 0.50 + 0.50 * gl_t)
+			sprite_tint = Color(1.32, 0.92, 0.52, 1.0).lerp(Color(1.74, 0.54, 0.24, 1.0), gl_t)
+			danger_override_blend = 0.55 + 0.45 * gl_t
+		elif is_boar or is_spider or is_bat:
+			# Warm fiery red-orange ramp during charge / shockwave / bat swoop windup.
+			var late_t: float = clampf((_telegraph_progress - 0.35) / 0.65, 0.0, 1.0)
 			_current_body_color = base_color.lerp(tele_color, 0.5 + 0.5 * _telegraph_progress)
-			sprite_tint = Color.WHITE.lerp(Color(1.44, 0.74, 0.38, 1.0), late_t)
-			danger_override_blend = late_t * 0.85
+			sprite_tint = Color.WHITE.lerp(Color(1.52, 0.66, 0.32, 1.0), late_t)
+			danger_override_blend = late_t * 0.90
 		else:
 			_current_body_color = base_color.lerp(tele_color, 0.5 + 0.5 * _telegraph_progress)
 			sprite_tint = Color.WHITE.lerp(Color(1.20, 0.92, 0.82, 1.0), _telegraph_progress)
@@ -768,9 +929,25 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 			# Vivid toxic neon-green peak while firing angled venom spit.
 			sprite_tint = Color(0.54, 1.78, 0.40, 1.0)
 			danger_override_blend = 1.0
-		elif is_boar:
-			# Unmistakable fiery red-orange danger tint throughout active Boar charge.
+		elif is_boar or is_bat:
+			# Unmistakable fiery red-orange danger tint throughout active Boar charge or Bat swoop.
 			sprite_tint = Color(1.72, 0.46, 0.22, 1.0)
+			danger_override_blend = 1.0
+		elif is_scorpion:
+			# Vivid toxic-green & amber sting surge during active Shale Scorpion tail whip.
+			sprite_tint = Color(0.82, 1.66, 0.38, 1.0)
+			danger_override_blend = 1.0
+		elif is_viper:
+			# Fiery orange-violet strike flash during active Obsidian Viper coil-leap.
+			sprite_tint = Color(1.68, 0.52, 1.18, 1.0)
+			danger_override_blend = 1.0
+		elif is_beetle:
+			# Radiant teal-orange spore-cloud eruption flash.
+			sprite_tint = Color(0.76, 1.66, 1.36, 1.0)
+			danger_override_blend = 1.0
+		elif is_golem:
+			# Bold fiery red-orange slam impact flash.
+			sprite_tint = Color(1.76, 0.48, 0.22, 1.0)
 			danger_override_blend = 1.0
 		elif is_spider:
 			# High-visibility fiery red-orange danger tint during active Spider shockwave/lunge.
@@ -789,8 +966,7 @@ func apply_snapshot(snap: EnemySnapshot) -> void:
 		else:
 			_state_label.visible = false
 
-	# Blend Floor 2 base sprite_tint toward Color.WHITE during danger surges so Ironback Boar &
-	# Deep Venom Spider pop just as sharply as Floor 1 variants instead of multiplying muddy.
+	# Blend any custom sprite_tint toward Color.WHITE during danger surges so telegraphs always pop crisply.
 	var cfg_tint: Color = _config.sprite_tint if _config != null else Color.WHITE
 	var eff_cfg_tint: Color = cfg_tint.lerp(Color.WHITE, danger_override_blend) if danger_override_blend > 0.001 else cfg_tint
 	_current_sprite_modulate = Color(
@@ -834,8 +1010,14 @@ func _apply_visual_tint() -> void:
 			if is_boss and (boss_phase >= 2 or ai_state == EnemyController.AIState.WINDUP):
 				_emissive_sprite.modulate = Color(1.38, 1.15, 1.48, em_alpha)
 			elif not is_boss and (ai_state == EnemyController.AIState.WINDUP or ai_state == EnemyController.AIState.ATTACK):
-				if telegraph_kind == 5:
+				if telegraph_kind == 5 or telegraph_kind == 7:
 					_emissive_sprite.modulate = Color(0.92, 1.65, 0.65, em_alpha)
+				elif telegraph_kind == 8:
+					_emissive_sprite.modulate = Color(1.58, 0.68, 1.68, em_alpha)
+				elif telegraph_kind == 9:
+					_emissive_sprite.modulate = Color(1.24, 1.68, 1.36, em_alpha)
+				elif telegraph_kind == 10:
+					_emissive_sprite.modulate = Color(1.76, 0.72, 0.36, em_alpha)
 				else:
 					_emissive_sprite.modulate = Color(1.52, 0.82, 0.54, em_alpha)
 			else:
@@ -1012,7 +1194,7 @@ func _process(delta: float) -> void:
 	# Strictly gated chevron scroll, live venom aim glide & impact-flash tick ONLY during active WINDUP (zero idle redraws!).
 	if ai_state == EnemyController.AIState.WINDUP:
 		_windup_anim_time += delta
-		if telegraph_kind == 5:
+		if telegraph_kind == 5 or telegraph_kind == 6:
 			_visual_aim_angle = lerp_angle(_visual_aim_angle, _target_aim_angle, 1.0 - exp(-18.0 * delta))
 		_windup_redraw_accum += delta
 		if _windup_redraw_accum >= 0.032:

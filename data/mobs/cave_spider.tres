@@ -1,53 +1,61 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=15 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
-[ext_resource type="Resource" path="res://data/items/spider_fang.tres" id="3_fang"]
-[ext_resource type="Resource" path="res://data/items/spider_silk_hood.tres" id="4_hood"]
-[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="5_potion"]
-[ext_resource type="Resource" path="res://data/items/fang_stiletto.tres" id="6_stiletto"]
-[ext_resource type="Resource" path="res://data/items/woven_acolyte_trousers.tres" id="7_trousers"]
-[ext_resource type="Resource" path="res://data/items/silk_slippers.tres" id="8_slippers"]
+[ext_resource type="Resource" path="res://data/items/spider_fang.tres" id="it_3_spider_fang"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_4_health_potion"]
+[ext_resource type="Resource" path="res://data/items/moss_woven_tunic.tres" id="it_5_moss_woven_tunic"]
+[ext_resource type="Resource" path="res://data/items/spider_silk_hood.tres" id="it_6_spider_silk_hood"]
+[ext_resource type="Resource" path="res://data/items/fang_stiletto.tres" id="it_7_fang_stiletto"]
+[ext_resource type="Resource" path="res://data/items/woven_acolyte_trousers.tres" id="it_8_woven_acolyte_trousers"]
+[ext_resource type="Resource" path="res://data/items/silk_slippers.tres" id="it_9_silk_slippers"]
 
-[sub_resource type="Resource" id="LootDropEntry_fang"]
+[sub_resource type="Resource" id="Drop_3_spider_fang"]
 script = ExtResource("2_entry")
-item = ExtResource("3_fang")
-drop_chance = 0.85
+item = ExtResource("it_3_spider_fang")
+drop_chance = 0.8
 min_quantity = 1
 max_quantity = 2
 
-[sub_resource type="Resource" id="LootDropEntry_hood"]
+[sub_resource type="Resource" id="Drop_4_health_potion"]
 script = ExtResource("2_entry")
-item = ExtResource("4_hood")
-drop_chance = 0.3
+item = ExtResource("it_4_health_potion")
+drop_chance = 0.15
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_stiletto"]
+[sub_resource type="Resource" id="Drop_5_moss_woven_tunic"]
 script = ExtResource("2_entry")
-item = ExtResource("6_stiletto")
-drop_chance = 0.25
+item = ExtResource("it_5_moss_woven_tunic")
+drop_chance = 20.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_trousers"]
+[sub_resource type="Resource" id="Drop_6_spider_silk_hood"]
 script = ExtResource("2_entry")
-item = ExtResource("7_trousers")
-drop_chance = 0.25
+item = ExtResource("it_6_spider_silk_hood")
+drop_chance = 20.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_slippers"]
+[sub_resource type="Resource" id="Drop_7_fang_stiletto"]
 script = ExtResource("2_entry")
-item = ExtResource("8_slippers")
-drop_chance = 0.25
+item = ExtResource("it_7_fang_stiletto")
+drop_chance = 20.0
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="LootDropEntry_potion"]
+[sub_resource type="Resource" id="Drop_8_woven_acolyte_trousers"]
 script = ExtResource("2_entry")
-item = ExtResource("5_potion")
-drop_chance = 0.35
+item = ExtResource("it_8_woven_acolyte_trousers")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_9_silk_slippers"]
+script = ExtResource("2_entry")
+item = ExtResource("it_9_silk_slippers")
+drop_chance = 20.0
 min_quantity = 1
 max_quantity = 1
 
@@ -94,13 +102,14 @@ attack_knockback = Vector2(190, -110)
 attack_speed = 285.0
 attack_hitbox_size = Vector2(26, 14)
 attack_range_travel = 270.0
-xp_reward = 45
-gold_min = 4
-gold_max = 8
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_hood"), SubResource("LootDropEntry_stiletto"), SubResource("LootDropEntry_trousers"), SubResource("LootDropEntry_slippers"), SubResource("LootDropEntry_potion")])
+xp_reward = 32
+gold_min = 1
+gold_max = 2
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_spider_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_moss_woven_tunic"), SubResource("Drop_6_spider_silk_hood"), SubResource("Drop_7_fang_stiletto"), SubResource("Drop_8_woven_acolyte_trousers"), SubResource("Drop_9_silk_slippers")])
 body_color = Color(0.48, 0.28, 0.58, 1)
 telegraph_color = Color(0.98, 0.62, 0.16, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/cave_spider.png"
 emissive_sheet_path = "res://assets/sprites/enemies/cave_spider_emissive.png"
 sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -16)
+gear_drop_chance = 0.085

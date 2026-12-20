@@ -20,6 +20,11 @@ const LAYER_ONE_WAY_PLATFORM: int = 2
 const LAYER_ENEMY: int = 6
 const GROUND_COMBAT_HEIGHT_PX: float = 44.0
 const TELEGRAPH_VENOM_SPIT: int = 5
+const TELEGRAPH_SWOOP: int = 6
+const TELEGRAPH_TAIL_STING: int = 7
+const TELEGRAPH_COIL_LEAP: int = 8
+const TELEGRAPH_SPORE_BURST: int = 9
+const TELEGRAPH_GROUND_POUND: int = 10
 
 var mob_uid: int = 0
 var config: MobConfig = null
@@ -65,6 +70,16 @@ var _attack_fired_this_cycle: bool = false
 var _pending_ranged_spit: bool = false
 var _spit_target_pos: Vector2 = Vector2.ZERO
 var _active_windup_total: float = 0.6
+var _hover_time: float = 0.0
+var _swoop_start_pos: Vector2 = Vector2.ZERO
+var _swoop_target_pos: Vector2 = Vector2.ZERO
+var _swoop_hold_y: float = -24.0
+var _swoop_elapsed: float = 0.0
+var _swoop_duration: float = 0.45
+var _recover_total: float = 0.85
+var _platform_leap_coil_timer: float = 0.0
+var _platform_leap_active: bool = false
+var _platform_leap_target_pos: Vector2 = Vector2.ZERO
 
 @onready var _collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var _solid_floor_cast: ShapeCast2D = $SolidFloorCast
@@ -85,6 +100,8 @@ func configure(uid: int, mob_cfg: MobConfig, spawn_pos: Vector2) -> void:
 	velocity = Vector2.ZERO
 	ai_state = AIState.IDLE_PATROL
 	target_peer_id = 0
+	_hover_time = float(uid) * 0.73
+	_restore_one_way_mask()
 
 	if _collision_shape != null:
 		var rect: RectangleShape2D = RectangleShape2D.new()
@@ -101,6 +118,17 @@ func configure(uid: int, mob_cfg: MobConfig, spawn_pos: Vector2) -> void:
 
 func is_alive() -> bool:
 	return ai_state != AIState.DEAD
+
+
+func is_flying() -> bool:
+	return config != null and config.movement_mode == MobConfig.MovementMode.FLYING
+
+
+## Guardrail: Unconditionally restores one-way platform collision on apex, ceiling hit, stagger, evade, or death.
+func _restore_one_way_mask() -> void:
+	_platform_leap_active = false
+	_platform_leap_coil_timer = 0.0
+	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, not is_flying())
 
 
 func is_evading() -> bool:
@@ -186,8 +214,20 @@ func export_snapshot() -> EnemySnapshot:
 	snap.boss_phase = 1
 	if _pending_ranged_spit:
 		snap.telegraph_kind = TELEGRAPH_VENOM_SPIT
+	elif config != null and config.attack_type == MobConfig.MobAttackType.FLYING_SWOOP:
+		snap.telegraph_kind = TELEGRAPH_SWOOP
+	elif config != null and config.attack_type == MobConfig.MobAttackType.VENOM_TAIL_STING:
+		snap.telegraph_kind = TELEGRAPH_TAIL_STING
+	elif config != null and config.attack_type == MobConfig.MobAttackType.COIL_LEAP_STRIKE:
+		snap.telegraph_kind = TELEGRAPH_COIL_LEAP
+	elif config != null and config.attack_type == MobConfig.MobAttackType.SPORE_CLOUD_BURST:
+		snap.telegraph_kind = TELEGRAPH_SPORE_BURST
+	elif config != null and config.attack_type == MobConfig.MobAttackType.DUAL_GROUND_POUND:
+		snap.telegraph_kind = TELEGRAPH_GROUND_POUND
+	elif config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE:
+		snap.telegraph_kind = 1
 	else:
-		snap.telegraph_kind = 1 if (config != null and config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE) else 2
+		snap.telegraph_kind = 2
 	snap.target_peer_id = target_peer_id
 	snap.taunt_remaining = taunt_timer
 	snap.statuses = status_effects.export_packet()
@@ -195,6 +235,10 @@ func export_snapshot() -> EnemySnapshot:
 		var spit_origin: Vector2 = global_position + Vector2(float(facing) * 14.0, -14.0)
 		var to_aim: Vector2 = _spit_target_pos - spit_origin
 		snap.telegraph_aim_angle = to_aim.angle() if to_aim.length_squared() > 1.0 else (deg_to_rad(-42.0) if facing >= 0 else deg_to_rad(-138.0))
+	elif config != null and config.attack_type == MobConfig.MobAttackType.FLYING_SWOOP:
+		var dive_origin: Vector2 = global_position + Vector2(0.0, -14.0)
+		var to_dive: Vector2 = _swoop_target_pos - dive_origin
+		snap.telegraph_aim_angle = to_dive.angle() if to_dive.length_squared() > 1.0 else (deg_to_rad(32.0) if facing >= 0 else deg_to_rad(148.0))
 	else:
 		snap.telegraph_aim_angle = 0.0 if facing >= 0 else PI
 	return snap
@@ -247,7 +291,7 @@ func apply_hit(
 	if stagger_sec >= 0.35 or (stagger_sec > 0.0 and (ai_state == AIState.WINDUP or ai_state == AIState.ATTACK)):
 		_climbing_ladder = null
 		_pending_ranged_spit = false
-		set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+		_restore_one_way_mask()
 		ai_state = AIState.STAGGERED
 		_state_timer = maxf(_state_timer, stagger_sec)
 		did_stagger = true
@@ -281,7 +325,7 @@ func apply_block_recoil(defender_pos: Vector2, min_x: float = -INF, max_x: float
 	_knockback_timer = maxf(_knockback_timer, 0.28)
 	_climbing_ladder = null
 	_pending_ranged_spit = false
-	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+	_restore_one_way_mask()
 	ai_state = AIState.STAGGERED
 	_state_timer = maxf(_state_timer, 0.35)
 	_attack_cooldown = maxf(_attack_cooldown, 0.9)
@@ -372,8 +416,8 @@ func _tick_timers(delta: float) -> void:
 			taunt_target_peer_id = 0
 	if _drop_through_timer > 0.0:
 		_drop_through_timer = maxf(0.0, _drop_through_timer - delta)
-		if _drop_through_timer <= 0.0 and _climbing_ladder == null and ai_state != AIState.EVADE_RESET:
-			set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+		if _drop_through_timer <= 0.0 and _climbing_ladder == null and not _platform_leap_active and ai_state != AIState.EVADE_RESET:
+			set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, not is_flying())
 	if _knockback_timer > 0.0:
 		_knockback_timer = maxf(0.0, _knockback_timer - delta)
 
@@ -468,6 +512,8 @@ func _enter_evade_reset() -> void:
 	hp = max_hp
 	_climbing_ladder = null
 	_pending_ranged_spit = false
+	_platform_leap_active = false
+	_platform_leap_coil_timer = 0.0
 	_unreachable_timer = 0.0
 	_perch_grace_timer = 0.0
 	velocity = Vector2.ZERO
@@ -484,6 +530,7 @@ func _enter_dead() -> void:
 	hp = 0.0
 	_climbing_ladder = null
 	_pending_ranged_spit = false
+	_restore_one_way_mask()
 	_perch_grace_timer = 0.0
 	velocity = Vector2.ZERO
 	_respawn_timer = config.respawn_time_sec
@@ -504,12 +551,15 @@ func _respawn_at_camp() -> void:
 	_perch_grace_timer = 0.0
 	_pending_ranged_spit = false
 	_climbing_ladder = null
-	set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+	_restore_one_way_mask()
 	_collision_shape.disabled = false
 	ai_state = AIState.IDLE_PATROL
 
 
 func _step_idle_patrol(delta: float) -> void:
+	if is_flying():
+		_step_flying_idle_patrol(delta)
+		return
 	var offset_x: float = global_position.x - home_position.x
 	if offset_x > config.patrol_radius:
 		_patrol_dir = -1
@@ -524,15 +574,64 @@ func _step_idle_patrol(delta: float) -> void:
 	move_and_slide()
 
 
+func _step_flying_idle_patrol(delta: float) -> void:
+	_hover_time += delta
+	var offset_x: float = global_position.x - home_position.x
+	if offset_x > config.patrol_radius:
+		_patrol_dir = -1
+	elif offset_x < -config.patrol_radius:
+		_patrol_dir = 1
+	elif is_on_wall():
+		_patrol_dir *= -1
+
+	facing = _patrol_dir
+	var desired_y: float = home_position.y + sin(_hover_time * config.hover_bob_speed) * config.hover_bob_amplitude
+	var mult: float = get_speed_multiplier()
+	velocity.x = float(_patrol_dir) * config.patrol_speed * mult
+	velocity.y = clampf((desired_y - global_position.y) * 4.5, -110.0, 110.0) * mult
+	move_and_slide()
+
+
 func _step_chase(delta: float, target: PlayerController, ladders: Array[ClimbableLadder]) -> Dictionary:
+	if is_flying():
+		return _step_flying_chase(delta, target)
 	if global_position.distance_to(home_position) > config.leash_range:
 		_enter_evade_reset()
 		return {}
 
 	if _knockback_timer > 0.0:
+		_restore_one_way_mask()
 		velocity.x = move_toward(velocity.x, 0.0, 680.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
+		return {}
+
+	# Active vertical platform leap flight (Obsidian Viper): passes upward through one-way shelves,
+	# unconditionally restoring one-way platform collision on apex, solid ceiling hit, or landing.
+	if _platform_leap_active:
+		_apply_gravity(delta)
+		move_and_slide()
+		if velocity.y >= 0.0 or is_on_ceiling() or is_on_floor():
+			_restore_one_way_mask()
+		return {}
+
+	# Brief spring-coil anticipation before deterministic upward vertical platform leap.
+	if _platform_leap_coil_timer > 0.0:
+		_platform_leap_coil_timer = maxf(0.0, _platform_leap_coil_timer - delta)
+		velocity.x = move_toward(velocity.x, 0.0, 1400.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+		if _platform_leap_coil_timer <= 0.0:
+			var dy_up: float = clampf(global_position.y - _platform_leap_target_pos.y, 48.0, config.platform_leap_max_height)
+			var vy: float = -clampf(sqrt(2.0 * maxf(100.0, config.gravity) * (dy_up + 34.0)), 440.0, 690.0)
+			var t_apex: float = absf(vy) / maxf(100.0, config.gravity)
+			var vx: float = clampf((_platform_leap_target_pos.x - global_position.x) / maxf(0.24, t_apex * 1.15), -260.0, 260.0)
+			facing = 1 if vx >= 0.0 else -1
+			velocity = Vector2(vx, vy)
+			_platform_leap_active = true
+			_jump_cooldown = config.platform_leap_cooldown_sec
+			set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, false)
+			_unreachable_timer = 0.0
 		return {}
 
 	var to_target: Vector2 = target.global_position - global_position
@@ -551,7 +650,8 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 		var rate: float = 1.5 if perched_on_surface else 0.75
 		_perch_grace_timer = minf(config.anti_perch_grace_sec + 1.0, _perch_grace_timer + delta * rate)
 
-	var is_perched: bool = (not config.can_climb_ladders and not config.can_jump_chase) and (_perch_grace_timer >= config.anti_perch_grace_sec)
+	var has_vertical_chase: bool = config.can_climb_ladders or config.can_jump_chase or (config.can_platform_leap and height_above <= config.platform_leap_max_height)
+	var is_perched: bool = (not has_vertical_chase) and (_perch_grace_timer >= config.anti_perch_grace_sec)
 
 	# 1. Ground-level primary telegraphed attack (require clear solid-wall LOS so mobs never attack through walls).
 	if _climbing_ladder == null and _attack_cooldown <= 0.0 and abs_dx <= config.attack_range and absf(dy) <= GROUND_COMBAT_HEIGHT_PX and _has_solid_los_to(target.global_position + Vector2(0.0, -14.0)):
@@ -642,6 +742,24 @@ func _step_chase(delta: float, target: PlayerController, ladders: Array[Climbabl
 			else:
 				velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
 
+			# Vertical Platform Leap (Obsidian Viper): ~1.5 platform upward chase onto reachable upper tiers.
+			if (
+				config.can_platform_leap
+				and is_on_floor()
+				and _jump_cooldown <= 0.0
+				and height_above > GROUND_COMBAT_HEIGHT_PX
+				and height_above <= config.platform_leap_max_height
+				and abs_dx <= config.platform_leap_max_horiz
+				and _has_solid_los_to(global_position + Vector2(0.0, -minf(height_above, 96.0)))
+			):
+				facing = 1 if to_target.x >= 0.0 else -1
+				_platform_leap_coil_timer = maxf(0.08, config.platform_leap_coil_sec)
+				_platform_leap_target_pos = target.global_position
+				velocity.x = 0.0
+				_apply_gravity(delta)
+				move_and_slide()
+				return {}
+
 			# Jump toward higher platform ONLY when MobConfig.can_jump_chase == true.
 			if config.can_jump_chase and is_on_floor() and _jump_cooldown <= 0.0 and dy < -24.0 and dy >= -112.0 and abs_dx <= 180.0:
 				velocity.y = config.jump_velocity
@@ -721,27 +839,95 @@ func _find_useful_ladder(target_pos: Vector2, ladders: Array[ClimbableLadder]) -
 	return best
 
 
+func _step_flying_chase(delta: float, target: PlayerController) -> Dictionary:
+	_hover_time += delta
+	if global_position.distance_to(home_position) > config.leash_range:
+		_enter_evade_reset()
+		return {}
+
+	if _knockback_timer > 0.0:
+		velocity = velocity.move_toward(Vector2.ZERO, 650.0 * delta)
+		move_and_slide()
+		return {}
+
+	var to_target: Vector2 = target.global_position - global_position
+	var dist_2d: float = to_target.length()
+	facing = 1 if to_target.x >= 0.0 else -1
+
+	# Trigger curved FLYING_SWOOP windup when within swoop range and unobstructed solid LOS.
+	if _attack_cooldown <= 0.0 and dist_2d <= config.attack_range and _has_solid_los_to(target.global_position + Vector2(0.0, -24.0)):
+		_pending_ranged_spit = false
+		_swoop_target_pos = target.global_position + Vector2(0.0, -18.0)
+		_active_windup_total = config.attack_windup_sec
+		ai_state = AIState.WINDUP
+		_state_timer = _active_windup_total
+		_attack_fired_this_cycle = false
+		_charge_hit_peers.clear()
+		velocity *= 0.25
+		return {}
+
+	if status_effects.is_rooted():
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return {}
+
+	# Steer smoothly toward an elevated swoop perch beside & above the target, clamped strictly to flying bounds & solid ceilings.
+	var min_y: float = home_position.y - config.fly_max_above_home
+	var max_y: float = minf(-18.0, home_position.y + config.fly_max_below_home)
+	var desired_x: float = target.global_position.x - float(facing) * 108.0
+	if hub_exclusion_enabled:
+		if home_position.x < hub_min_x:
+			desired_x = minf(desired_x, hub_min_x - 36.0)
+		elif home_position.x > hub_max_x:
+			desired_x = maxf(desired_x, hub_max_x + 36.0)
+	var desired_y: float = clampf(target.global_position.y - config.roost_preferred_height_above_target + sin(_hover_time * 3.0) * 6.0, min_y, max_y)
+	var to_perch: Vector2 = Vector2(desired_x, desired_y) - global_position
+	var speed: float = config.chase_speed * get_speed_multiplier()
+	if to_perch.length() > 12.0:
+		velocity = velocity.move_toward(to_perch.normalized() * speed, 540.0 * delta)
+	else:
+		velocity = velocity.move_toward(Vector2.ZERO, 420.0 * delta)
+	move_and_slide()
+	return {}
+
+
 func _step_windup(delta: float, target: PlayerController) -> void:
 	_state_timer -= delta
-	velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
-	_apply_gravity(delta)
-	move_and_slide()
+	if is_flying():
+		velocity = velocity.move_toward(Vector2.ZERO, 960.0 * delta)
+		move_and_slide()
+		if target != null and _state_timer > 0.15:
+			var desired_dive: Vector2 = target.global_position + Vector2(0.0, -18.0)
+			var track_t: float = 1.0 - exp(-8.0 * delta)
+			_swoop_target_pos = _swoop_target_pos.lerp(desired_dive, track_t)
+			facing = 1 if _swoop_target_pos.x >= global_position.x else -1
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
 
-	# Smoothly track perched target position until final 0.15s lock-in so the visual aim indicator
-	# follows the player naturally and the fired projectile always matches the locked indicator.
-	if _pending_ranged_spit and target != null and _state_timer > 0.15:
-		var desired_pos: Vector2 = target.global_position + Vector2(0.0, -24.0)
-		var track_t: float = 1.0 - exp(-7.5 * delta)
-		_spit_target_pos = _spit_target_pos.lerp(desired_pos, track_t)
-		facing = 1 if _spit_target_pos.x >= global_position.x else -1
+		# Smoothly track perched target position until final 0.15s lock-in so the visual aim indicator
+		# follows the player naturally and the fired projectile always matches the locked indicator.
+		if _pending_ranged_spit and target != null and _state_timer > 0.15:
+			var desired_pos: Vector2 = target.global_position + Vector2(0.0, -24.0)
+			var track_t: float = 1.0 - exp(-7.5 * delta)
+			_spit_target_pos = _spit_target_pos.lerp(desired_pos, track_t)
+			facing = 1 if _spit_target_pos.x >= global_position.x else -1
 
 	if _state_timer <= 0.0:
-		if target != null and not _pending_ranged_spit:
+		if target != null and not _pending_ranged_spit and not is_flying():
 			facing = 1 if target.global_position.x >= global_position.x else -1
 		ai_state = AIState.ATTACK
 		_state_timer = 0.20 if _pending_ranged_spit else config.attack_active_sec
 		_attack_fired_this_cycle = false
 		_charge_hit_peers.clear()
+		if is_flying():
+			_swoop_start_pos = global_position
+			_swoop_elapsed = 0.0
+			_swoop_duration = maxf(0.28, config.attack_active_sec)
+			_swoop_hold_y = minf(-16.0, _swoop_target_pos.y)
+		elif config.attack_type == MobConfig.MobAttackType.COIL_LEAP_STRIKE and not status_effects.is_rooted():
+			velocity = Vector2(float(facing) * config.attack_speed * get_speed_multiplier(), -165.0)
 
 
 func _step_attack(delta: float) -> Dictionary:
@@ -759,6 +945,91 @@ func _step_attack(delta: float) -> Dictionary:
 				"mob": self,
 				"origin": global_position + Vector2(float(facing) * 14.0, -14.0),
 				"target_pos": _spit_target_pos,
+			}
+	elif config.attack_type == MobConfig.MobAttackType.FLYING_SWOOP:
+		_swoop_elapsed += delta
+		var t: float = clampf(_swoop_elapsed / maxf(0.1, _swoop_duration), 0.0, 1.0)
+		if status_effects.is_rooted():
+			velocity = Vector2.ZERO
+		else:
+			var dive_end: Vector2 = _swoop_target_pos + Vector2(float(facing) * 32.0, 2.0)
+			dive_end.y = clampf(dive_end.y, home_position.y - config.fly_max_above_home, minf(-12.0, home_position.y + config.fly_max_below_home))
+			var arc_pt: Vector2 = _swoop_start_pos.lerp(dive_end, t) + Vector2(0.0, sin(t * PI) * config.swoop_arc_depth)
+			arc_pt.y = minf(arc_pt.y, -10.0)
+			var raw_vel: Vector2 = (arc_pt - global_position) / maxf(delta, 0.008)
+			var max_spd: float = config.attack_speed * 1.35 * get_speed_multiplier()
+			velocity = raw_vel.limit_length(max_spd)
+		move_and_slide()
+		if is_on_wall() or is_on_floor():
+			_state_timer = 0.0
+		else:
+			action = {
+				"type": "charge_hitbox",
+				"mob": self,
+				"rect": Rect2(
+					global_position + Vector2(-config.attack_hitbox_size.x * 0.5, -config.attack_hitbox_size.y),
+					config.attack_hitbox_size
+				),
+				"hit_peers": _charge_hit_peers,
+				"status_id": config.attack_applies_status_id,
+			}
+	elif config.attack_type == MobConfig.MobAttackType.VENOM_TAIL_STING:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+		var strike_w: float = config.attack_hitbox_size.x
+		var strike_h: float = config.attack_hitbox_size.y
+		var start_x: float = 8.0 if facing >= 0 else (-8.0 - strike_w)
+		action = {
+			"type": "charge_hitbox",
+			"mob": self,
+			"rect": Rect2(global_position + Vector2(start_x, -strike_h), Vector2(strike_w, strike_h)),
+			"hit_peers": _charge_hit_peers,
+			"status_id": config.attack_applies_status_id,
+		}
+	elif config.attack_type == MobConfig.MobAttackType.COIL_LEAP_STRIKE:
+		# Fast low-arc leaping strike (Obsidian Viper) — Root halts horizontal lunge without stalling timer.
+		velocity.x = 0.0 if status_effects.is_rooted() else (float(facing) * config.attack_speed * get_speed_multiplier())
+		_apply_gravity(delta)
+		move_and_slide()
+		if is_on_wall():
+			_state_timer = 0.0
+		else:
+			action = {
+				"type": "charge_hitbox",
+				"mob": self,
+				"rect": Rect2(
+					global_position + Vector2(-config.attack_hitbox_size.x * 0.5, -config.attack_hitbox_size.y),
+					config.attack_hitbox_size
+				),
+				"hit_peers": _charge_hit_peers,
+				"status_id": config.attack_applies_status_id,
+			}
+	elif config.attack_type == MobConfig.MobAttackType.SPORE_CLOUD_BURST:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+		if not _attack_fired_this_cycle:
+			_attack_fired_this_cycle = true
+			action = {
+				"type": "spore_cloud_burst",
+				"mob": self,
+				"origin": global_position + Vector2(0.0, -16.0),
+				"radius": config.attack_range_travel,
+				"hit_peers": _charge_hit_peers,
+				"status_id": config.attack_applies_status_id,
+			}
+	elif config.attack_type == MobConfig.MobAttackType.DUAL_GROUND_POUND:
+		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
+		if not _attack_fired_this_cycle:
+			_attack_fired_this_cycle = true
+			action = {
+				"type": "spawn_dual_ground_shockwave",
+				"mob": self,
+				"origin": global_position,
+				"hit_peers": _charge_hit_peers,
 			}
 	elif config.attack_type == MobConfig.MobAttackType.LOW_GROUND_SHOCKWAVE:
 		velocity.x = move_toward(velocity.x, 0.0, 1200.0 * delta)
@@ -788,15 +1059,20 @@ func _step_attack(delta: float) -> Dictionary:
 					config.attack_hitbox_size
 				),
 				"hit_peers": _charge_hit_peers,
+				"status_id": config.attack_applies_status_id,
 			}
 
 	if _state_timer <= 0.0:
 		var was_spit: bool = _pending_ranged_spit
 		_pending_ranged_spit = false
+		_restore_one_way_mask()
 		ai_state = AIState.RECOVERY
-		_state_timer = 0.50 if was_spit else config.attack_recovery_sec
+		_recover_total = 0.50 if was_spit else config.attack_recovery_sec
+		_state_timer = _recover_total
 		_attack_cooldown = config.anti_perch_cooldown_sec if was_spit else config.attack_cooldown_sec
 		velocity.x *= 0.25
+		if is_flying():
+			_swoop_hold_y = clampf(global_position.y, -48.0, -14.0)
 
 	return action
 
@@ -815,9 +1091,20 @@ func _has_solid_los_to(world_point: Vector2) -> bool:
 
 func _step_recovery(delta: float, target: PlayerController) -> void:
 	_state_timer -= delta
-	velocity.x = move_toward(velocity.x, 0.0, 1000.0 * delta)
-	_apply_gravity(delta)
-	move_and_slide()
+	if is_flying():
+		velocity.x = move_toward(velocity.x, 0.0, 920.0 * delta)
+		# Guardrail: Hold briefly at low/reachable altitude during first ~64% of wing-flare settle
+		# so melee classes (Knight, Bandit, Monk) have a responsive punish window before roost climb!
+		if _state_timer > _recover_total * 0.36:
+			velocity.y = clampf((_swoop_hold_y - global_position.y) * 4.5, -60.0, 60.0)
+		else:
+			var climb_y: float = home_position.y
+			velocity.y = clampf((climb_y - global_position.y) * 3.8, -175.0, 120.0) * get_speed_multiplier()
+		move_and_slide()
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 1000.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
 	if _state_timer <= 0.0:
 		if target != null:
 			_enter_chase()
@@ -827,9 +1114,13 @@ func _step_recovery(delta: float, target: PlayerController) -> void:
 
 func _step_staggered(delta: float) -> void:
 	_state_timer -= delta
-	velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
-	_apply_gravity(delta)
-	move_and_slide()
+	if is_flying():
+		velocity = velocity.move_toward(Vector2.ZERO, 820.0 * delta)
+		move_and_slide()
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
+		_apply_gravity(delta)
+		move_and_slide()
 	if _state_timer <= 0.0:
 		_enter_chase()
 
@@ -842,7 +1133,7 @@ func _step_evade_reset(delta: float) -> void:
 	if dist <= return_speed * delta + 4.0:
 		global_position = home_position
 		velocity = Vector2.ZERO
-		set_collision_mask_value(LAYER_ONE_WAY_PLATFORM, true)
+		_restore_one_way_mask()
 		ai_state = AIState.IDLE_PATROL
 		return
 

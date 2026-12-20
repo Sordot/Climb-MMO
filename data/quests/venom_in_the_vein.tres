@@ -1,0 +1,47 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_fangs"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "obsidian_viper_fang"
+description = "Obsidian Viper Fangs collected"
+required_count = 5
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="choice_cloth"]
+script = ExtResource("3_rew")
+item_id = "obsidian_runed_vestments"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_leather"]
+script = ExtResource("3_rew")
+item_id = "viper_scale_harness"
+quantity = 1
+
+[sub_resource type="Resource" id="choice_plate"]
+script = ExtResource("3_rew")
+item_id = "basalt_forged_cuirass"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "venom_in_the_vein"
+title = "Venom in the Vein"
+level = 5
+min_level = 3
+giver_npc_id = "crystal_assayer_kael"
+turn_in_npc_id = "crystal_assayer_kael"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Collect 5 Obsidian Viper Fangs from Obsidian Vipers across Floor 3 and return them to Crystal Assayer Kael for a Rare chestpiece."
+offer_text = "The Obsidian Vipers nesting along both wings of Floor 3 absorb trace quartz straight into their fangs. If you can bring me 5 intact Obsidian Viper Fangs, I can stabilize our assay reagents — and forge you a Rare chestpiece tempered for the Sunken Den.\n\nRemember: Vipers leap right up onto overhead ledges, so stay sharp even on the catwalks."
+progress_text = "I need 5 Obsidian Viper Fangs from the Obsidian Vipers patrolling Floor 3's west and east veins. Watch their coiled lunge!"
+completion_text = "Remarkable — the crystalline sheen on these fangs is razor-pure! Take your pick from my tempered obsidian chest armor; you'll want every point of protection before stepping into the Matriarch's Den."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_fangs")])
+reward_xp = 680
+reward_gold = 18
+guaranteed_items = Array[ExtResource("3_rew")]([])
+choice_items = Array[ExtResource("3_rew")]([SubResource("choice_cloth"), SubResource("choice_leather"), SubResource("choice_plate")])

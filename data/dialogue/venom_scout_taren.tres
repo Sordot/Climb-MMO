@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_sting"]
+script = ExtResource("3_opt")
+label = "How did a Shale Scorpion catch you?"
+next_node_id = "lore_sting"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_tactics"]
+script = ExtResource("3_opt")
+label = "How should I fight Shale Scorpions?"
+next_node_id = "lore_tactics"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Hold tight, Taren."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Hngh — keep your boots on this refuge stone, climber. Took a Shale Scorpion tail right across the forearm while rigging the east rope-bridge. The venom burns like hot lime, though at least those heavy shells can't climb up here after me."
+options = Array[ExtResource("3_opt")]([SubResource("opt_sting"), SubResource("opt_tactics")])
+
+[sub_resource type="Resource" id="node_sting"]
+script = ExtResource("2_node")
+node_id = "lore_sting"
+body_text = "Thought it was just a loose slab of shale until the tail arched straight over its back and lit up neon green. My partner hauled the stretcher up here before running back to Sanctuary for supplies — I'm not budging until I neutralize this toxin."
+options = Array[ExtResource("3_opt")]([SubResource("opt_tactics"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_tactics"]
+script = ExtResource("2_node")
+node_id = "lore_tactics"
+body_text = "Watch the tail arc! When it glows green and cocks overhead, dodge through the strike or catch it clean on a Knight's shield — a clean block or dodge keeps the venom out of your blood entirely. And if you need breathing room, hop onto a timber ledge; scorpions stay strictly grounded."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "venom_scout_taren"
+display_name = "Scout Taren"
+subtitle = "Venom-Struck Vanguard"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_sting"), SubResource("node_tactics")])

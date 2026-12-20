@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/obsidian_viper_fang.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "obsidian_viper_fang"
+display_name = "Obsidian Viper Fang"
+description = "Razor-sharp volcanic glass fang laced with resonant violet crystal dust."
+rarity = 1
+item_type = 3
+equip_slot = 0
+bind_type = 0
+max_durability = 0
+buy_price = 0
+sell_value = 3
+max_stack = 20
+visual_color = Color(0.68, 0.38, 0.92, 1)
+icon = ExtResource("2_icon")

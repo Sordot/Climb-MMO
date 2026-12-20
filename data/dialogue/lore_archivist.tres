@@ -37,7 +37,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_tower"), SubResource("op
 [sub_resource type="Resource" id="node_tower"]
 script = ExtResource("2_node")
 node_id = "lore_tower"
-body_text = "The earliest stone markers speak of thirty-three rising chambers carved from living bedrock. Floor 1 is only the sunlit threshold — Floor 2 opens into the Fungal Wilds, where the Sealed Floor 3 Gate still waits for the Matriarch's downfall."
+body_text = "The earliest stone markers speak of thirty-three rising chambers carved from living bedrock. Floor 1 is only the sunlit threshold — Floor 4 opens into the Fungal Wilds, where the Sealed Floor 5 Gate still waits for the Matriarch's downfall."
 options = Array[ExtResource("3_opt")]([SubResource("opt_caches"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_caches"]
@@ -49,7 +49,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_professions"), SubResour
 [sub_resource type="Resource" id="node_professions"]
 script = ExtResource("2_node")
 node_id = "lore_professions"
-body_text = "Solid Iron Seams run richest through the Western Quarries west of Sanctuary, while Glowing Cave Moss thrives in damp hollows and along the eastern balconies. Once you reach Level 4 and ascend to Floor 2, hunt for Luminous Sporecaps and solid bedrock Deep Cobalt Veins."
+body_text = "Solid Iron Seams run richest through the Western Quarries west of Sanctuary, while Glowing Cave Moss thrives in damp hollows and along the eastern balconies. Once you reach Level 4 and ascend to Floor 4, hunt for Luminous Sporecaps and solid bedrock Deep Cobalt Veins."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

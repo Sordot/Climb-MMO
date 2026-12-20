@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/scorpion_venom_gland.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "scorpion_venom_gland"
+display_name = "Scorpion Venom Gland"
+description = "Potent greenish venom sac extracted from a Shale Scorpion. Prized for mixing cavern antivenoms."
+rarity = 1
+item_type = 3
+equip_slot = 0
+bind_type = 0
+max_durability = 0
+buy_price = 0
+sell_value = 2
+max_stack = 20
+visual_color = Color(0.44, 0.90, 0.34, 1)
+icon = ExtResource("2_icon")

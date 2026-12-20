@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_climbers_stretcher"
+title = "Abandoned Climber's Stretcher"
+short_label = "Field Stretcher"
+subtitle = "Canvas & Ash Poles · Stretcher Refuge"
+lore_body = "Lashed neatly beside Scout Taren's elevated rock refuge sits a reinforced canvas evacuation litter stained with dried pale-green shale venom.\n\nA folded field card tucked into the leather strap reads: \"STING PROTOCOL — A Shale Scorpion's overhead tail whip injects fast-acting venom. Dodge through the strike or raise a solid shield; if stung, retreat to the Arrival Camp brazier immediately to purge the toxin.\""
+discovery_xp = 15
+base_texture_path = "res://assets/sprites/props/landmark_journal_camp.png"
+glow_texture_path = "res://assets/sprites/props/landmark_journal_camp_glow.png"
+halo_color = Color(0.54, 0.96, 0.42, 1)
+sprite_offset = Vector2(0, -16)
+interact_radius = 56.0

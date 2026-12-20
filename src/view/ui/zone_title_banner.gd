@@ -15,13 +15,23 @@ const ZONE_META: Dictionary = {
 		"accent": Color(0.95, 0.76, 0.30, 1.0),
 	},
 	"floor_02": {
-		"title": "Floor 2 — Fungal Wilds",
-		"subtitle": "Overgrown Cavern Depths  ·  Levels 4–6",
+		"title": "Floor 2 — Echoing Caverns",
+		"subtitle": "Limestone Roosts & Shale Fissures  ·  Levels 3–4",
+		"accent": Color(0.86, 0.72, 0.44, 1.0),
+	},
+	"floor_03": {
+		"title": "Floor 3 — Obsidian Vein",
+		"subtitle": "Crystalline Basalt & Violet Seams  ·  Levels 4–6",
+		"accent": Color(0.78, 0.40, 0.98, 1.0),
+	},
+	"floor_04": {
+		"title": "Floor 4 — Fungal Wilds",
+		"subtitle": "Overgrown Cavern Depths  ·  Levels 5–8",
 		"accent": Color(0.38, 0.90, 0.66, 1.0),
 	},
 	"dungeon_sunken_den": {
 		"title": "Sunken Den — Lair of the Matriarch",
-		"subtitle": "3-Player Instanced Dungeon  ·  Levels 4+",
+		"subtitle": "3-Player Instanced Dungeon  ·  Levels 5+",
 		"accent": Color(0.92, 0.36, 0.78, 1.0),
 	},
 }

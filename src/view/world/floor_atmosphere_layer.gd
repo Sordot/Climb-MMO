@@ -191,7 +191,7 @@ class MicroLifeLayer extends Node2D:
 			is_boss_flags.append(1)
 
 		if not all_pts.is_empty():
-			_ember_count = mini(32, all_pts.size() * 4)
+			_ember_count = mini(56, all_pts.size() * 3)
 			_ex.resize(_ember_count)
 			_ey.resize(_ember_count)
 			_eox.resize(_ember_count)
@@ -210,7 +210,7 @@ class MicroLifeLayer extends Node2D:
 				_respawn_ember(i, true)
 
 		if enable_droplets and drop_x_max > drop_x_min + 64.0:
-			_drop_count = clampi(int(roundf((drop_x_max - drop_x_min) / 260.0)), 7, 20)
+			_drop_count = clampi(int(roundf((drop_x_max - drop_x_min) / 260.0)), 7, 36)
 			_drop_min_x = drop_x_min
 			_drop_max_x = drop_x_max
 			_has_hub_exclusion = has_hub_excl
@@ -440,7 +440,7 @@ func setup(floor_node: FloorBase, cfg: FloorAtmosphereConfig) -> void:
 	_mote_layer.max_x = bounds.y + 100.0
 	_mote_layer.mote_color = cfg.mote_color
 	_mote_layer.material = LightTextureCache.get_unshaded_material()
-	var mote_count: int = clampi(int(roundf((bounds.y - bounds.x) / 80.0)), 28, 72)
+	var mote_count: int = clampi(int(roundf((bounds.y - bounds.x) / 80.0)), 28, 110)
 	_mote_layer.init_motes(cfg.cavern_seed, mote_count)
 	_mote_layer.visible = not _bot_lightweight
 	add_child(_mote_layer)

@@ -12,7 +12,7 @@ service_action = ""
 
 [sub_resource type="Resource" id="opt_terrace"]
 script = ExtResource("3_opt")
-label = "Is Floor 2 ready for climbers?"
+label = "Is Floor 4 ready for climbers?"
 next_node_id = "lore_terrace"
 service_action = ""
 
@@ -25,13 +25,13 @@ service_action = ""
 [sub_resource type="Resource" id="node_root"]
 script = ExtResource("2_node")
 node_id = "root"
-body_text = "You made it past Tusk Hollow in one piece — good. The air right here on the Ascent Terrace hums with resonance from Floor 2's portal. Catch your breath before stepping through."
+body_text = "You made it past Tusk Hollow in one piece — good. The air right here on the Ascent Terrace hums with resonance from Floor 4's portal. Catch your breath before stepping through."
 options = Array[ExtResource("3_opt")]([SubResource("opt_matriarch"), SubResource("opt_terrace")])
 
 [sub_resource type="Resource" id="node_matriarch"]
 script = ExtResource("2_node")
 node_id = "lore_matriarch"
-body_text = "A shed scale from the Stoneback Matriarch herself, found near the eastern cliff of Floor 2. Her hide turns aside glancing blows, and once she drops below half health she slams tremors across the entire Sunken Den floor. Jump cleanly when the purple seal flashes!"
+body_text = "A shed scale from the Stoneback Matriarch herself, found near the eastern cliff of Floor 4. Her hide turns aside glancing blows, and once she drops below half health she slams tremors across the entire Sunken Den floor. Jump cleanly when the purple seal flashes!"
 options = Array[ExtResource("3_opt")]([SubResource("opt_terrace"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_terrace"]

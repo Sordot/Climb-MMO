@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/viper_hide_treads.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "viper_hide_treads"
+display_name = "Viper-Hide Treads"
+description = "Gripping obsidian-scaled leather boots built for leaping across jagged basalt ledges."
+rarity = 2
+item_type = 1
+equip_slot = 6
+bind_type = 0
+weapon_type = 0
+armor_weight = 2
+is_two_handed = false
+bonus_hp = 15.0
+bonus_damage = 6.0
+bonus_defense = 3.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 130
+buy_price = 0
+sell_value = 7
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/boots_basic.png"
+equip_tint = Color(0.68, 0.48, 0.88, 1)
+visual_color = Color(0.56, 0.38, 0.76, 1)

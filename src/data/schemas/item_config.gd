@@ -88,6 +88,8 @@ enum ArmorWeight {
 @export var bonus_damage: float = 0.0
 @export var bonus_defense: float = 0.0
 @export var heal_amount: float = 0.0
+@export var restore_mana_amount: float = 0.0
+@export var cleanses_hostile_dots: bool = false
 @export var max_durability: int = 0
 
 @export_group("Economy & Stacking")

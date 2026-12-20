@@ -43,13 +43,13 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_floor2"), SubResource("o
 [sub_resource type="Resource" id="node_floor2"]
 script = ExtResource("2_node")
 node_id = "lore_floor2"
-body_text = "Beyond the eastern ascent portal lies Floor 2 — the Fungal Wilds. The cavern opens wide, bioluminescent spores light the ledges, and Deep Venom Spiders and Ironback Boars hit far harder. Only Level 4 climbers are cleared to ascend."
+body_text = "Beyond the eastern ascent portal lies Floor 2 — the Echoing Caverns — followed by Floor 3's crystalline Obsidian Vein and Floor 4's Fungal Wilds above. Each stratum climbs steeper in danger: bats and shale scorpions on Floor 2, leaping Obsidian Vipers on Floor 3, and spore-hardened beasts on Floor 4."
 options = Array[ExtResource("3_opt")]([SubResource("opt_sunken"), SubResource("opt_back")])
 
 [sub_resource type="Resource" id="node_sunken"]
 script = ExtResource("2_node")
 node_id = "lore_sunken_den"
-body_text = "At the far eastern cliff of Floor 2 yawns the Sunken Den — a sealed 3-player delve ruled by the Stoneback Matriarch. Her obsidian scales shrug off sloppy swings, and when she rears back to slam the earth, jump the shockwaves or rally behind a Knight's shield."
+body_text = "At the far eastern Obsidian Threshold of Floor 3 yawns the Sunken Den — a sealed 3-player delve ruled by the Stoneback Matriarch. Her obsidian scales shrug off sloppy swings, and when she rears back to slam the earth, jump the shockwaves or rally behind a Knight's shield."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

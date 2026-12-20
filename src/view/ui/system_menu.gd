@@ -13,6 +13,8 @@ signal bot_toggle_requested()
 signal god_mode_toggle_requested()
 signal clear_lockouts_requested()
 signal damage_boss_half_requested()
+signal tp_echoing_floor2_requested()
+signal tp_obsidian_floor3_requested()
 signal tp_floor2_requested()
 signal telemetry_toggle_requested()
 signal closed()
@@ -45,8 +47,10 @@ var _current_race_id: String = "human"
 @onready var _god_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row2/GodModeButton
 @onready var _lockout_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row3/ClearLockoutButton
 @onready var _dmg_boss_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row3/DamageBossButton
+@onready var _tp_echoing_floor2_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row4/TpEchoingFloor2Button
+@onready var _tp_obsidian_floor3_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row4/TpObsidianFloor3Button
 @onready var _tp_floor2_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row4/TpFloor2Button
-@onready var _telemetry_btn: Button = $Center/Panel/VBox/Tabs/DevTools/Row4/TelemetryButton
+@onready var _telemetry_btn: Button = $Center/Panel/VBox/Tabs/DevTools/TelemetryButton
 @onready var _resume_btn: Button = $Center/Panel/VBox/ResumeButton
 
 
@@ -60,7 +64,7 @@ func _ready() -> void:
 	for ctrl: Control in [
 		_master_slider, _master_mute, _sfx_slider, _sfx_mute, _move_slider, _move_mute, _amb_slider, _amb_mute,
 		_level_up_btn, _party_btn, _class_btn, _race_btn, _bot_btn, _god_btn,
-		_lockout_btn, _dmg_boss_btn, _tp_floor2_btn, _telemetry_btn, _resume_btn,
+		_lockout_btn, _dmg_boss_btn, _tp_echoing_floor2_btn, _tp_obsidian_floor3_btn, _tp_floor2_btn, _telemetry_btn, _resume_btn,
 	]:
 		if ctrl != null:
 			ctrl.focus_mode = Control.FOCUS_NONE
@@ -85,6 +89,10 @@ func _ready() -> void:
 	_god_btn.pressed.connect(func() -> void: _god_btn.release_focus(); god_mode_toggle_requested.emit())
 	_lockout_btn.pressed.connect(func() -> void: _lockout_btn.release_focus(); clear_lockouts_requested.emit())
 	_dmg_boss_btn.pressed.connect(func() -> void: _dmg_boss_btn.release_focus(); damage_boss_half_requested.emit())
+	if _tp_echoing_floor2_btn != null:
+		_tp_echoing_floor2_btn.pressed.connect(func() -> void: _tp_echoing_floor2_btn.release_focus(); tp_echoing_floor2_requested.emit())
+	if _tp_obsidian_floor3_btn != null:
+		_tp_obsidian_floor3_btn.pressed.connect(func() -> void: _tp_obsidian_floor3_btn.release_focus(); tp_obsidian_floor3_requested.emit())
 	_tp_floor2_btn.pressed.connect(func() -> void: _tp_floor2_btn.release_focus(); tp_floor2_requested.emit())
 	_telemetry_btn.pressed.connect(func() -> void: _telemetry_btn.release_focus(); telemetry_toggle_requested.emit())
 	_resume_btn.pressed.connect(_on_resume_pressed)

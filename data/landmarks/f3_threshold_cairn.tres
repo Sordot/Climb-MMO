@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f3_threshold_cairn"
+title = "Obsidian Threshold Cairn"
+short_label = "Warning Cairn"
+subtitle = "Carved Basalt · Sunken Den Approach"
+lore_body = "Stacked basalt slabs bound with expedition iron chains flank the eastern rim where the cavern floor drops toward the Matriarch's delve:\n\n\"THRESHOLD NOTICE — Beyond this cairn stand the Sunken Den Fissure (3-Player Delve, Lv 5+) and the Ascent Portal to Floor 4's Fungal Wilds (Lv 5+). Damp pale roots have begun breaching the high ceiling overhead; brace for thicker spore air above.\""
+discovery_xp = 20
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.76, 0.38, 0.98, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

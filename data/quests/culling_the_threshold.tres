@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_vipers"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "obsidian_viper"
+description = "Obsidian Vipers slain"
+required_count = 4
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="obj_bats"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "cavern_bat"
+description = "Cavern Bats slain"
+required_count = 3
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_pots"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "culling_the_threshold"
+title = "Culling the Threshold"
+level = 5
+min_level = 4
+giver_npc_id = "vanguard_captain_rhen"
+turn_in_npc_id = "vanguard_captain_rhen"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Thin the predators crowding the approach to Sunken Den by slaying 4 Obsidian Vipers and 3 Cavern Bats for Vanguard Captain Rhen."
+offer_text = "Every time the Stoneback Matriarch roars inside the Sunken Den, more Vipers and Cavern Bats swarm the eastern basalt chasm. Before any strike team marches into the delve, we need the approach cleared.\n\nSlay 4 Obsidian Vipers and 3 Cavern Bats along Floor 3's veins, then report back to me at the Threshold."
+progress_text = "Clear 4 Obsidian Vipers and 3 Cavern Bats across Floor 3 so our delve teams can reach the Sunken Den safely."
+completion_text = "Clean work, climber. The approach is holding steady — take these vanguard rations and gold. When you're ready, the Sunken Den and Floor 4 portal stand right behind me."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_vipers"), SubResource("obj_bats")])
+reward_xp = 720
+reward_gold = 19
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_pots")])
+choice_items = Array[ExtResource("3_rew")]([])

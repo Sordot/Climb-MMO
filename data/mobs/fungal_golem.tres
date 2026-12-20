@@ -1,0 +1,144 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=25 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+[ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://data/items/fungal_heartstone.tres" id="it_3_fungal_heartstone"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_4_health_potion"]
+[ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="it_5_boar_tusk_cleaver"]
+[ext_resource type="Resource" path="res://data/items/boarhide_jerkin.tres" id="it_6_boarhide_jerkin"]
+[ext_resource type="Resource" path="res://data/items/mycelial_warstaff.tres" id="it_7_mycelial_warstaff"]
+[ext_resource type="Resource" path="res://data/items/golem_stone_greathelm.tres" id="it_8_golem_stone_greathelm"]
+[ext_resource type="Resource" path="res://data/items/mycelium_stalker_tunic.tres" id="it_9_mycelium_stalker_tunic"]
+[ext_resource type="Resource" path="res://data/items/heartstone_scalemail.tres" id="it_10_heartstone_scalemail"]
+[ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="it_11_iron_cuirass"]
+[ext_resource type="Resource" path="res://data/items/iron_greaves.tres" id="it_12_iron_greaves"]
+[ext_resource type="Resource" path="res://data/items/stoneplate_sabatons.tres" id="it_13_stoneplate_sabatons"]
+
+[sub_resource type="Resource" id="Drop_3_fungal_heartstone"]
+script = ExtResource("2_entry")
+item = ExtResource("it_3_fungal_heartstone")
+drop_chance = 0.8
+min_quantity = 1
+max_quantity = 2
+
+[sub_resource type="Resource" id="Drop_4_health_potion"]
+script = ExtResource("2_entry")
+item = ExtResource("it_4_health_potion")
+drop_chance = 0.25
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_5_boar_tusk_cleaver"]
+script = ExtResource("2_entry")
+item = ExtResource("it_5_boar_tusk_cleaver")
+drop_chance = 35.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_6_boarhide_jerkin"]
+script = ExtResource("2_entry")
+item = ExtResource("it_6_boarhide_jerkin")
+drop_chance = 35.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_7_mycelial_warstaff"]
+script = ExtResource("2_entry")
+item = ExtResource("it_7_mycelial_warstaff")
+drop_chance = 5.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_8_golem_stone_greathelm"]
+script = ExtResource("2_entry")
+item = ExtResource("it_8_golem_stone_greathelm")
+drop_chance = 5.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_9_mycelium_stalker_tunic"]
+script = ExtResource("2_entry")
+item = ExtResource("it_9_mycelium_stalker_tunic")
+drop_chance = 5.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_10_heartstone_scalemail"]
+script = ExtResource("2_entry")
+item = ExtResource("it_10_heartstone_scalemail")
+drop_chance = 5.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_11_iron_cuirass"]
+script = ExtResource("2_entry")
+item = ExtResource("it_11_iron_cuirass")
+drop_chance = 3.4
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_12_iron_greaves"]
+script = ExtResource("2_entry")
+item = ExtResource("it_12_iron_greaves")
+drop_chance = 3.3
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_13_stoneplate_sabatons"]
+script = ExtResource("2_entry")
+item = ExtResource("it_13_stoneplate_sabatons")
+drop_chance = 3.3
+min_quantity = 1
+max_quantity = 1
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "fungal_golem"
+display_name = "Fungal Golem"
+level = 8
+max_hp = 340.0
+movement_mode = 0
+collider_size = Vector2(46, 52)
+patrol_speed = 38.0
+chase_speed = 78.0
+jump_velocity = -520.0
+climb_speed = 90.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 250.0
+leash_range = 560.0
+patrol_radius = 68.0
+can_climb_ladders = false
+can_jump_chase = false
+can_platform_leap = false
+evade_unreachable_timeout = 3.2
+evade_perch_timeout = 1.7
+respawn_time_sec = 12.0
+anti_perch_enabled = false
+anti_perch_grace_sec = 1.25
+bump_damage = 9.0
+bump_knockback = Vector2(245, -118)
+bump_grace_sec = 0.9
+attack_type = 6
+attack_range = 240.0
+attack_windup_sec = 0.88
+attack_active_sec = 0.36
+attack_recovery_sec = 1.15
+attack_cooldown_sec = 3.5
+attack_damage = 38.0
+attack_knockback = Vector2(310, -140)
+attack_speed = 275.0
+attack_hitbox_size = Vector2(32, 14)
+attack_range_travel = 300.0
+attack_applies_status_id = ""
+xp_reward = 142
+gold_min = 5
+gold_max = 8
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_fungal_heartstone"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_boar_tusk_cleaver"), SubResource("Drop_6_boarhide_jerkin"), SubResource("Drop_7_mycelial_warstaff"), SubResource("Drop_8_golem_stone_greathelm"), SubResource("Drop_9_mycelium_stalker_tunic"), SubResource("Drop_10_heartstone_scalemail"), SubResource("Drop_11_iron_cuirass"), SubResource("Drop_12_iron_greaves"), SubResource("Drop_13_stoneplate_sabatons")])
+body_color = Color(0.36, 0.44, 0.42, 1)
+telegraph_color = Color(1, 0.36, 0.16, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/fungal_golem.png"
+emissive_sheet_path = "res://assets/sprites/enemies/fungal_golem_emissive.png"
+sprite_tint = Color(1, 1, 1, 1)
+sprite_offset = Vector2(0, -32)
+gear_drop_chance = 0.1

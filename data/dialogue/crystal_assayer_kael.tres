@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_vein"]
+script = ExtResource("3_opt")
+label = "What makes these purple crystals glow?"
+next_node_id = "lore_vein"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_vipers"]
+script = ExtResource("3_opt")
+label = "Any tips for fighting Obsidian Vipers?"
+next_node_id = "lore_vipers"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to camp."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Welcome to Obsidian Camp, climber. Keep your footing steady — Floor 3 is all razor-edged basalt and resonant violet crystal, and the serpents nesting in these veins don't respect high ground."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vein"), SubResource("opt_vipers")])
+
+[sub_resource type="Resource" id="node_vein"]
+script = ExtResource("2_node")
+node_id = "lore_vein"
+body_text = "We call it Matriarch Quartz. Every vein on this floor vibrates in sympathy with the Sunken Den far to the east. When the Stoneback Matriarch stirs in her lair, these crystal seams flare bright violet all the way across the western galleries."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vipers"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_vipers"]
+script = ExtResource("2_node")
+node_id = "lore_vipers"
+body_text = "Don't try to cheese Obsidian Vipers from a wooden shelf! They coil tight and spring straight onto overhead walkways, then drop right back down if you jump clear. Watch for the tight red-violet coil telegraph before their low lunge — dodge or shield-block cleanly and punish them during the recovery."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "crystal_assayer_kael"
+display_name = "Crystal Assayer Kael"
+subtitle = "Obsidian Camp Assayist"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_vein"), SubResource("node_vipers")])

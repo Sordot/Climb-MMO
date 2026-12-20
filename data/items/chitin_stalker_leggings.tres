@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/chitin_stalker_leggings.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "chitin_stalker_leggings"
+display_name = "Chitin-Reinforced Leggings"
+description = "Supple climber's leather fitted with layered Shale Scorpion chitin plates."
+rarity = 2
+item_type = 1
+equip_slot = 5
+bind_type = 1
+armor_weight = 2
+bonus_hp = 26.0
+bonus_damage = 4.0
+bonus_defense = 3.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 7
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/legs_armor.png"
+equip_tint = Color(0.76, 0.82, 0.64, 1.0)
+visual_color = Color(0.54, 0.62, 0.44, 1)

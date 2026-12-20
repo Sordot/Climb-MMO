@@ -25,7 +25,7 @@ service_action = ""
 [sub_resource type="Resource" id="node_root"]
 script = ExtResource("2_node")
 node_id = "root"
-body_text = "Welcome to Floor 2 — mind the spore drift! The Arrival Camp here is safe, and just east of the threshold the Fungal Canopy stretches for miles. If you gather Botany or Mining nodes, you're in paradise."
+body_text = "Welcome to Floor 4 — mind the spore drift! The Arrival Camp here is safe, and just east of the threshold the Fungal Canopy stretches for miles. If you gather Botany or Mining nodes, you're in paradise."
 options = Array[ExtResource("3_opt")]([SubResource("opt_spores"), SubResource("opt_canopy")])
 
 [sub_resource type="Resource" id="node_spores"]
@@ -37,7 +37,7 @@ options = Array[ExtResource("3_opt")]([SubResource("opt_canopy"), SubResource("o
 [sub_resource type="Resource" id="node_canopy"]
 script = ExtResource("2_node")
 node_id = "lore_canopy"
-body_text = "Climb the first ladder east of camp to ride the Fungal Canopy shelves above the Deep Venom Spiders — or head west through the arch into the Weeping Root Grotto, where ancient fungal monoliths and rich sporecaps thrive. Eastward on the ruined stone refuge, Prospector Bram holds watch over the Cobalt Veins."
+body_text = "Climb the first ladder east of camp to ride the Fungal Canopy shelves above the Sporeback Beetles — or head west through the arch past the Weeping Root Grotto into the Ancient Mycelium Hollow, where Root-Seer Senna studies drafts drifting down from Floor 5. Eastward on the ruined stone refuge, Prospector Bram holds watch over the Cobalt Veins."
 options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
 
 [resource]

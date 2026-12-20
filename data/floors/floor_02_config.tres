@@ -6,10 +6,10 @@
 [resource]
 script = ExtResource("1_floor_config")
 floor_id = "floor_02"
-display_name = "Floor 2: Wild Proxy"
-min_level = 4
+display_name = "Floor 2: Echoing Caverns"
+min_level = 3
 max_players_per_wing = 1
-scene_path = "res://scenes/world/floors/floor_02_wild_proxy.tscn"
+scene_path = "res://scenes/world/floors/floor_02_echoing_caverns.tscn"
 has_hub_phasing = true
 hub_min_x = -448.0
 hub_max_x = 0.0

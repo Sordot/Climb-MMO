@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ExplorerCacheConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/explorer_cache_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+cache_id = "f2_echoing_cache"
+display_name = "Surveyor's Supply Cache"
+short_label = "Surveyor Cache"
+personal_cooldown_sec = 180.0
+gold_min = 5
+gold_max = 8
+guaranteed_item_ids = PackedStringArray("fried_bat_wings")
+guaranteed_item_qtys = PackedInt32Array(2)
+bonus_item_ids = PackedStringArray("iron_ore", "cave_moss", "bat_wing", "scorpion_venom_gland")
+bonus_item_qtys = PackedInt32Array(3, 2, 2, 1)
+sprite_sheet_path = "res://assets/sprites/props/explorer_cache.png"
+halo_color = Color(1, 0.82, 0.36, 1)

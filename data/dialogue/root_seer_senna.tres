@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_surface"]
+script = ExtResource("3_opt")
+label = "Is that fresh surface air drifting down here?"
+next_node_id = "lore_surface"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_beasts"]
+script = ExtResource("3_opt")
+label = "How do I survive the Beetles and Golems?"
+next_node_id = "lore_beasts"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to the hollow."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Easy, climber — breathe deep. Out here in the Ancient Mycelium Hollow, the cavern ceiling grows thin enough for pale root-light and cool drafts from Floor 5 to seep down into the stone."
+options = Array[ExtResource("3_opt")]([SubResource("opt_surface"), SubResource("opt_beasts")])
+
+[sub_resource type="Resource" id="node_surface"]
+script = ExtResource("2_node")
+node_id = "lore_surface"
+body_text = "Aye — the oldest climbers call it Surface Breath. Far to the east, past Prospector Bram's causeway, shafts of pale light spill right through the Sunlit Root Rift beside the Sealed Floor 5 Gate. Whatever realm lies beyond Floor 4 is closer to the sky than anything below us."
+options = Array[ExtResource("3_opt")]([SubResource("opt_beasts"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_beasts"]
+script = ExtResource("2_node")
+node_id = "lore_beasts"
+body_text = "Respect their weight! When a Sporeback Beetle hunches and glows bright teal-orange, step outside its spore ring before it erupts — or the rot will slow your boots. And when a Fungal Golem raises both stone fists overhead, time your jump over the low shockwaves rippling left and right along the floor."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "root_seer_senna"
+display_name = "Root-Seer Senna"
+subtitle = "Ancient Mycelium Hollow"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_surface"), SubResource("node_beasts")])

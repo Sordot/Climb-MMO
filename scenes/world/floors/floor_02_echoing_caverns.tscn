@@ -1,0 +1,305 @@
+[gd_scene load_steps=23 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/floor_02_echoing_caverns.gd" id="1_script"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/echoing_caverns_tileset.tres" id="2_tileset"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
+[ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
+[ext_resource type="Resource" path="res://data/mobs/cavern_bat.tres" id="6_bat"]
+[ext_resource type="Resource" path="res://data/mobs/shale_scorpion.tres" id="7_scorpion"]
+[ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="8_spider"]
+[ext_resource type="Resource" path="res://data/mobs/tunnel_boar.tres" id="9_boar"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/quest_npc.tscn" id="10_quest_npc"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/gathering_node.tscn" id="11_gather_node"]
+[ext_resource type="Resource" path="res://data/gathering/glowing_cave_moss.tres" id="12_moss_cfg"]
+[ext_resource type="Resource" path="res://data/gathering/iron_seam.tres" id="13_iron_cfg"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/explorer_cache.tscn" id="14_cache"]
+[ext_resource type="Resource" path="res://data/caches/f2_echoing_cache.tres" id="15_f2_cache"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/lore_landmark.tscn" id="16_landmark"]
+[ext_resource type="Resource" path="res://data/landmarks/f2_surveyor_elevation.tres" id="17_lm_elev"]
+[ext_resource type="Resource" path="res://data/landmarks/f2_guano_overlook.tres" id="18_lm_guano"]
+[ext_resource type="Resource" path="res://data/landmarks/f2_climbers_stretcher.tres" id="19_lm_stretcher"]
+[ext_resource type="Resource" path="res://data/landmarks/f2_whispering_fissure.tres" id="20_lm_fissure"]
+
+[node name="Floor02EchoingCaverns" type="Node2D"]
+script = ExtResource("1_script")
+min_bound_x = -5120.0
+max_bound_x = 5056.0
+has_central_hub = true
+hub_min_x = -448.0
+hub_max_x = 0.0
+
+[node name="VisualMarkers" type="Node2D" parent="."]
+z_index = -10
+
+[node name="Background" type="ColorRect" parent="VisualMarkers"]
+offset_left = -6400.0
+offset_top = -1200.0
+offset_right = 6400.0
+offset_bottom = 600.0
+mouse_filter = 2
+color = Color(0.08, 0.082, 0.11, 1)
+
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
+[node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="Props" type="Node2D" parent="."]
+z_index = -3
+
+[node name="LadderWestVault" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-4544, 0)
+width_px = 32.0
+height_px = 192.0
+
+[node name="LadderWestRoost" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-2304, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderEastShale" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(1120, 0)
+width_px = 32.0
+height_px = 160.0
+
+[node name="LadderFissureWest" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(2240, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderFissureEast" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(3360, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="SpawnPoints" type="Node2D" parent="."]
+
+[node name="center" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-208, 0)
+
+[node name="Portals" type="Node2D" parent="."]
+z_index = -2
+
+[node name="DescendToFloor01" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(-368, 0)
+portal_id = "descend_floor_01"
+target_floor_id = "floor_01"
+target_spawn_id = "center"
+prompt_text = "[E] Descend to Floor 1"
+world_label = "Floor 1"
+arch_color = Color(0.92, 0.72, 0.28, 0.9)
+
+[node name="AscendToFloor03" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(4960, 0)
+portal_id = "ascend_floor_03"
+target_floor_id = "floor_03"
+target_spawn_id = "center"
+prompt_text = "[E] Ascend to Floor 3 (Lv 4+)"
+world_label = "Floor 3 (Lv 4+)"
+arch_color = Color(0.76, 0.38, 0.96, 0.92)
+
+[node name="MobSpawns" type="Node2D" parent="."]
+
+[node name="ScorpionCampW2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4800, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_scorpion")
+
+[node name="SpiderCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4176, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("8_spider")
+
+[node name="BatCampW2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-2560, -160)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_bat")
+
+[node name="ScorpionCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1792, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_scorpion")
+
+[node name="BatCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1056, -156)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_bat")
+
+[node name="ScorpionCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(576, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_scorpion")
+
+[node name="BatCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(1248, -160)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_bat")
+
+[node name="BoarCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(2480, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("9_boar")
+
+[node name="ScorpionCampE2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(3136, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_scorpion")
+
+[node name="BatCampE2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(3840, -158)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_bat")
+
+[node name="SpiderCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(4448, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("8_spider")
+
+[node name="Npcs" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CampChefBramble" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(-128, 0)
+npc_id = "camp_chef_bramble"
+display_name = "Camp Chef Bramble"
+world_label = "Chef Bramble"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/chef_bramble_npc.png"
+chatter_lines = PackedStringArray("Hot skillet! Fresh wings beat cold jerky any day.", "Bring me five Cavern Bat Wings and taste heaven!", "Watch the vaulted arches — bats dive fast, then flare low.")
+
+[node name="EchoCartographerOrla" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(-3472, -96)
+npc_id = "echo_cartographer_orla"
+display_name = "Cartographer Orla"
+world_label = "Cartographer Orla"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/cartographer_orla_npc.png"
+chatter_lines = PackedStringArray("Do you see that faint violet shimmer overhead?", "My compass keeps drifting toward the obsidian fissures above.", "Thin out the roosts and I can finish my Floor 3 soundings.")
+
+[node name="VenomScoutTaren" parent="Npcs" instance=ExtResource("10_quest_npc")]
+position = Vector2(1808, -96)
+npc_id = "venom_scout_taren"
+display_name = "Scout Taren"
+world_label = "Scout Taren"
+prompt_text = "[E] Talk"
+sprite_sheet_path = "res://assets/sprites/npcs/scout_taren_npc.png"
+chatter_lines = PackedStringArray("Watch for the green tail arc — dodge or raise your shield!", "Scorpions can't climb ledges... thank the surface for that.", "Three venom glands and two cave moss — hurry if you can.")
+
+[node name="GatheringNodes" type="Node2D" parent="."]
+z_index = -1
+
+[node name="IronSeamW4" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-5072, -96)
+node_uid = "f2_iron_w4"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamW3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-3584, -96)
+node_uid = "f2_iron_w3"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-2096, -64)
+node_uid = "f2_iron_w2"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-736, -64)
+node_uid = "f2_iron_w1"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(896, -64)
+node_uid = "f2_iron_e1"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamE2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(2768, -64)
+node_uid = "f2_iron_e2"
+config = ExtResource("13_iron_cfg")
+
+[node name="IronSeamE3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(4688, -64)
+node_uid = "f2_iron_e3"
+config = ExtResource("13_iron_cfg")
+
+[node name="CaveMossW3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-4448, 0)
+node_uid = "f2_moss_w3"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-2656, -224)
+node_uid = "f2_moss_w2"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-1184, 0)
+node_uid = "f2_moss_w1"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(448, 0)
+node_uid = "f2_moss_e1"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(640, -160)
+node_uid = "f2_moss_e2"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE3" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(2944, 0)
+node_uid = "f2_moss_e3"
+config = ExtResource("12_moss_cfg")
+
+[node name="CaveMossE4" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(3296, -224)
+node_uid = "f2_moss_e4"
+config = ExtResource("12_moss_cfg")
+
+[node name="Caches" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CacheRoostVault" parent="Caches" instance=ExtResource("14_cache")]
+position = Vector2(-4992, -256)
+cache_uid = "f2_cache_roost_vault"
+config = ExtResource("15_f2_cache")
+
+[node name="CacheFissureCrown" parent="Caches" instance=ExtResource("14_cache")]
+position = Vector2(3024, -288)
+cache_uid = "f2_cache_fissure_crown"
+config = ExtResource("15_f2_cache")
+
+[node name="Landmarks" type="Node2D" parent="."]
+z_index = -1
+
+[node name="LandmarkGuanoOverlook" parent="Landmarks" instance=ExtResource("16_landmark")]
+position = Vector2(-4976, -96)
+config = ExtResource("18_lm_guano")
+
+[node name="LandmarkSurveyorElevation" parent="Landmarks" instance=ExtResource("16_landmark")]
+position = Vector2(-2000, -64)
+config = ExtResource("17_lm_elev")
+
+[node name="LandmarkClimbersStretcher" parent="Landmarks" instance=ExtResource("16_landmark")]
+position = Vector2(1936, -96)
+config = ExtResource("19_lm_stretcher")
+
+[node name="LandmarkWhisperingFissure" parent="Landmarks" instance=ExtResource("16_landmark")]
+position = Vector2(4784, -64)
+config = ExtResource("20_lm_fissure")
+
+[node name="Entities" type="Node2D" parent="."]

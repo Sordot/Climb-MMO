@@ -1,0 +1,111 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+[ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://data/items/scorpion_venom_gland.tres" id="it_3_scorpion_venom_gland"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_4_health_potion"]
+[ext_resource type="Resource" path="res://data/items/chitin_knuckles.tres" id="it_5_chitin_knuckles"]
+[ext_resource type="Resource" path="res://data/items/shale_forged_blade.tres" id="it_6_shale_forged_blade"]
+[ext_resource type="Resource" path="res://data/items/shale_ringmail_hauberk.tres" id="it_7_shale_ringmail_hauberk"]
+[ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="it_8_boar_tusk_cleaver"]
+[ext_resource type="Resource" path="res://data/items/iron_greaves.tres" id="it_9_iron_greaves"]
+
+[sub_resource type="Resource" id="Drop_3_scorpion_venom_gland"]
+script = ExtResource("2_entry")
+item = ExtResource("it_3_scorpion_venom_gland")
+drop_chance = 0.8
+min_quantity = 1
+max_quantity = 2
+
+[sub_resource type="Resource" id="Drop_4_health_potion"]
+script = ExtResource("2_entry")
+item = ExtResource("it_4_health_potion")
+drop_chance = 0.18
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_5_chitin_knuckles"]
+script = ExtResource("2_entry")
+item = ExtResource("it_5_chitin_knuckles")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_6_shale_forged_blade"]
+script = ExtResource("2_entry")
+item = ExtResource("it_6_shale_forged_blade")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_7_shale_ringmail_hauberk"]
+script = ExtResource("2_entry")
+item = ExtResource("it_7_shale_ringmail_hauberk")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_8_boar_tusk_cleaver"]
+script = ExtResource("2_entry")
+item = ExtResource("it_8_boar_tusk_cleaver")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_9_iron_greaves"]
+script = ExtResource("2_entry")
+item = ExtResource("it_9_iron_greaves")
+drop_chance = 20.0
+min_quantity = 1
+max_quantity = 1
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "shale_scorpion"
+display_name = "Shale Scorpion"
+level = 4
+max_hp = 155.0
+movement_mode = 0
+collider_size = Vector2(40, 26)
+patrol_speed = 52.0
+chase_speed = 112.0
+jump_velocity = -520.0
+climb_speed = 100.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 225.0
+leash_range = 520.0
+patrol_radius = 72.0
+can_climb_ladders = false
+can_jump_chase = false
+evade_unreachable_timeout = 3.0
+evade_perch_timeout = 1.6
+respawn_time_sec = 10.0
+anti_perch_enabled = false
+anti_perch_grace_sec = 1.25
+bump_damage = 5.0
+bump_knockback = Vector2(180, -95)
+bump_grace_sec = 0.85
+attack_type = 3
+attack_range = 62.0
+attack_windup_sec = 0.68
+attack_active_sec = 0.24
+attack_recovery_sec = 0.90
+attack_cooldown_sec = 2.8
+attack_damage = 20.0
+attack_knockback = Vector2(210, -100)
+attack_speed = 0.0
+attack_hitbox_size = Vector2(54, 34)
+attack_range_travel = 54.0
+attack_applies_status_id = "venom_shale_sting"
+xp_reward = 92
+gold_min = 2
+gold_max = 4
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_scorpion_venom_gland"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_chitin_knuckles"), SubResource("Drop_6_shale_forged_blade"), SubResource("Drop_7_shale_ringmail_hauberk"), SubResource("Drop_8_boar_tusk_cleaver"), SubResource("Drop_9_iron_greaves")])
+body_color = Color(0.48, 0.42, 0.36, 1)
+telegraph_color = Color(0.56, 0.98, 0.28, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/shale_scorpion.png"
+emissive_sheet_path = "res://assets/sprites/enemies/shale_scorpion_emissive.png"
+sprite_tint = Color(1, 1, 1, 1)
+sprite_offset = Vector2(0, -20)
+gear_drop_chance = 0.095

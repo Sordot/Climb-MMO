@@ -262,17 +262,28 @@ text = "Dmg Boss 50%"
 
 [node name="Row4" type="HBoxContainer" parent="Center/Panel/VBox/Tabs/DevTools"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
+
+[node name="TpEchoingFloor2Button" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "TP F2 (Lv3)"
+
+[node name="TpObsidianFloor3Button" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "TP F3 (Lv5)"
 
 [node name="TpFloor2Button" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-text = "TP Floor 2 (Lv4)"
+text = "TP F4 (Lv5)"
 
-[node name="TelemetryButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools/Row4"]
+[node name="TelemetryButton" type="Button" parent="Center/Panel/VBox/Tabs/DevTools"]
 layout_mode = 2
-size_flags_horizontal = 3
 focus_mode = 0
 text = "Telemetry (F3): OFF"
 

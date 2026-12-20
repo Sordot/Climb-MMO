@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_den"]
+script = ExtResource("3_opt")
+label = "Tell me about the Sunken Den ahead."
+next_node_id = "lore_den"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_floor4"]
+script = ExtResource("3_opt")
+label = "What lies through the Floor 4 portal?"
+next_node_id = "lore_floor4"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Return to vanguard briefing."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Hold the line, climber. You've reached the Obsidian Threshold — the last solid footing before the Stoneback Matriarch's Sunken Den and the Ascent Portal to Floor 4."
+options = Array[ExtResource("3_opt")]([SubResource("opt_den"), SubResource("opt_floor4")])
+
+[sub_resource type="Resource" id="node_den"]
+script = ExtResource("2_node")
+node_id = "lore_den"
+body_text = "Those twin violet crystal spires just east of me frame the Sunken Den fissure. Inside waits the Stoneback Matriarch — a Level 6 obsidian wyrm whose tremors split stone. Gather up to three climbers, jump her shockwaves, and watch her crimson arena slam."
+options = Array[ExtResource("3_opt")]([SubResource("opt_floor4"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_floor4"]
+script = ExtResource("2_node")
+node_id = "lore_floor4"
+body_text = "Past the Den fissure stands the Ascent Portal to Floor 4 — the Fungal Wilds. Our scouts report glowing giant mushrooms, armored Sporeback Beetles, and towering Fungal Golems up there. Make sure you're Level 5 and geared in Rare armor before stepping through."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "vanguard_captain_rhen"
+display_name = "Vanguard Captain Rhen"
+subtitle = "Obsidian Threshold Watch"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_den"), SubResource("node_floor4")])

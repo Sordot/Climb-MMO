@@ -14,6 +14,8 @@ const ENEMY_PROXY_SCENE: PackedScene = preload("res://scenes/entities/enemies/en
 const FLOOR_CONFIG_PATHS: Array[String] = [
 	"res://data/floors/floor_01_config.tres",
 	"res://data/floors/floor_02_config.tres",
+	"res://data/floors/floor_03_config.tres",
+	"res://data/floors/floor_04_config.tres",
 	"res://data/floors/dungeon_sunken_den_config.tres",
 ]
 
@@ -76,6 +78,7 @@ var _personal_cache_cooldowns: Dictionary = {}
 var _discovered_landmarks: Dictionary = {}
 var _ui_panel_blocks_skills: bool = false
 var _text_input_focused: bool = false
+var _map_overlay_open: bool = false
 var _bot_enabled: bool = false
 var _bot_pilot: DevBotPilot = DevBotPilot.new()
 var _last_local_snap: PlayerSnapshot = null
@@ -299,6 +302,12 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 func set_text_input_focused(focused: bool) -> void:
 	_text_input_focused = focused
 	if focused:
+		_clear_skill_buffer()
+
+
+func set_map_open(open: bool) -> void:
+	_map_overlay_open = open
+	if open:
 		_clear_skill_buffer()
 
 
@@ -533,8 +542,8 @@ func sample_and_predict(delta: float) -> Array:
 			if r_val is RemotePlayerProxy:
 				remote_list.append(r_val as RemotePlayerProxy)
 		frame = _bot_pilot.generate_frame(seq, delta, _local_player, _last_local_snap, enemy_list, remote_list)
-	elif _text_input_focused:
-		# Global Text-Focus Suppression guardrail: neutral zero-input frame while typing in any LineEdit/SpinBox.
+	elif _text_input_focused or _map_overlay_open:
+		# Global Text-Focus & Map-Panning Suppression: neutral zero-input frame while typing or panning Map [M].
 		_clear_skill_buffer()
 		frame = PlayerInputFrame.new()
 		frame.seq = seq
@@ -680,7 +689,7 @@ func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_
 		if _local_step_timer <= 0.0:
 			_local_step_timer = cadence
 			if _audio_manager != null:
-				var step_sfx: String = "footstep_moss" if _current_floor_id == "floor_02" else "footstep_stone"
+				var step_sfx: String = "footstep_moss" if _current_floor_id == "floor_04" else "footstep_stone"
 				_audio_manager.play_movement_sfx(step_sfx, feet_pos, feet_pos, true, -18.0 if is_run else -20.5)
 			if is_run and is_instance_valid(_vfx_layer):
 				_vfx_layer.spawn_dust_burst(feet_pos, 2, 34.0, 26.0)
@@ -745,7 +754,7 @@ func _on_remote_movement_feedback(kind: String, world_pos: Vector2, intensity: f
 			_vfx_layer.spawn_dust_burst(world_pos + Vector2(0.0, -14.0), 3, 42.0, 38.0, puff_col)
 	elif kind == "step_run" or kind == "step_walk":
 		if _audio_manager != null:
-			var r_step_sfx: String = "footstep_moss" if _current_floor_id == "floor_02" else "footstep_stone"
+			var r_step_sfx: String = "footstep_moss" if _current_floor_id == "floor_04" else "footstep_stone"
 			_audio_manager.play_movement_sfx(r_step_sfx, world_pos, listener_pos, false, -18.5 if kind == "step_run" else -20.5)
 		if kind == "step_run" and is_instance_valid(_vfx_layer):
 			_vfx_layer.spawn_dust_burst(world_pos, 2, 26.0, 20.0)
@@ -912,6 +921,11 @@ func play_combat_events(events: Array) -> void:
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
+				if sfx_id == "golem_slam" and is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 520.0:
+					_camera.add_trauma(0.24, Vector2(0.0, 1.0))
+					if is_instance_valid(_vfx_layer):
+						_vfx_layer.spawn_directional_puff_burst(world_pos, 1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
+						_vfx_layer.spawn_directional_puff_burst(world_pos, -1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
 
 		elif kind == "sfx":
 			var actor_peer: int = int(roundf(float(ev[4])))
@@ -921,6 +935,11 @@ func play_combat_events(events: Array) -> void:
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, is_local, 0.0, sfx_id == "boss_roar")
+				if sfx_id == "golem_slam" and is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 520.0:
+					_camera.add_trauma(0.24, Vector2(0.0, 1.0))
+					if is_instance_valid(_vfx_layer):
+						_vfx_layer.spawn_directional_puff_burst(world_pos, 1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
+						_vfx_layer.spawn_directional_puff_burst(world_pos, -1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
 
 		elif kind == "tremor_hit":
 			var trauma: float = float(ev[4])
@@ -998,8 +1017,13 @@ func _on_enemy_windup_started(world_pos: Vector2, is_boss_mob: bool, telegraph_k
 func _on_enemy_recovery_started(world_pos: Vector2, mob_id: String, facing_dir: int, was_venom_spit: bool) -> void:
 	var listener_pos: Vector2 = get_local_player_position()
 	var dir_f: float = 1.0 if facing_dir >= 0 else -1.0
-	var is_boar: bool = (mob_id == "tunnel_boar" or mob_id == "ironback_boar")
-	var is_spider: bool = (mob_id == "cave_spider" or mob_id == "deep_venom_spider")
+	var is_boar: bool = (mob_id == "tunnel_boar")
+	var is_spider: bool = (mob_id == "cave_spider")
+	var is_bat: bool = (mob_id == "cavern_bat")
+	var is_scorpion: bool = (mob_id == "shale_scorpion")
+	var is_viper: bool = (mob_id == "obsidian_viper")
+	var is_beetle: bool = (mob_id == "sporeback_beetle")
+	var is_golem: bool = (mob_id == "fungal_golem")
 	if is_boar:
 		if is_instance_valid(_vfx_layer):
 			var snout_pos: Vector2 = world_pos + Vector2(dir_f * 18.0, -14.0)
@@ -1013,6 +1037,35 @@ func _on_enemy_recovery_started(world_pos: Vector2, mob_id: String, facing_dir: 
 			_vfx_layer.spawn_directional_puff_burst(fang_pos, dir_f, 5, 28.0, 70.0, -30.0, 8.0, mist_col)
 		if _audio_manager != null:
 			_audio_manager.play_sfx("spider_hiss", world_pos, listener_pos, false, -3.0)
+	elif is_bat:
+		if is_instance_valid(_vfx_layer):
+			var wing_pos: Vector2 = world_pos + Vector2(0.0, -12.0)
+			_vfx_layer.spawn_directional_puff_burst(wing_pos, dir_f, 4, 24.0, 62.0, 10.0, 34.0, Color(0.78, 0.76, 0.82, 0.78))
+			_vfx_layer.spawn_directional_puff_burst(wing_pos, -dir_f, 4, 24.0, 62.0, 10.0, 34.0, Color(0.78, 0.76, 0.82, 0.78))
+		if _audio_manager != null:
+			_audio_manager.play_sfx("bat_screech", world_pos, listener_pos, false, -3.0)
+	elif is_scorpion:
+		if is_instance_valid(_vfx_layer):
+			var tail_pos: Vector2 = world_pos + Vector2(dir_f * 18.0, -16.0)
+			_vfx_layer.spawn_directional_puff_burst(tail_pos, dir_f, 6, 30.0, 74.0, -34.0, 6.0, Color(0.68, 0.98, 0.56, 0.84))
+		if _audio_manager != null:
+			_audio_manager.play_sfx("scorpion_chitter", world_pos, listener_pos, false, -2.5)
+	elif is_viper:
+		if is_instance_valid(_vfx_layer):
+			var fang_pos_v: Vector2 = world_pos + Vector2(dir_f * 18.0, -14.0)
+			_vfx_layer.spawn_directional_puff_burst(fang_pos_v, dir_f, 6, 32.0, 78.0, -28.0, 8.0, Color(0.84, 0.58, 1.0, 0.86))
+		if _audio_manager != null:
+			_audio_manager.play_sfx("viper_hiss", world_pos, listener_pos, false, -2.5)
+	elif is_beetle:
+		if is_instance_valid(_vfx_layer):
+			var cap_pos: Vector2 = world_pos + Vector2(0.0, -24.0)
+			_vfx_layer.spawn_directional_puff_burst(cap_pos, 1.0, 5, 22.0, 56.0, -44.0, -10.0, Color(0.38, 0.98, 0.84, 0.86))
+			_vfx_layer.spawn_directional_puff_burst(cap_pos, -1.0, 5, 22.0, 56.0, -44.0, -10.0, Color(1.0, 0.72, 0.34, 0.82))
+	elif is_golem:
+		if is_instance_valid(_vfx_layer):
+			var sh_pos: Vector2 = world_pos + Vector2(0.0, -34.0)
+			_vfx_layer.spawn_directional_puff_burst(sh_pos, 1.0, 5, 24.0, 58.0, -32.0, 10.0, Color(0.56, 0.92, 0.68, 0.82))
+			_vfx_layer.spawn_directional_puff_burst(sh_pos, -1.0, 5, 24.0, 58.0, -32.0, 10.0, Color(0.72, 0.74, 0.72, 0.84))
 
 
 func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:

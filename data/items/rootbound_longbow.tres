@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/rootbound_longbow.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "rootbound_longbow"
+display_name = "Rootbound Longbow"
+description = "Heavy living-root longbow strung with luminous Floor 4 mycelium cord. Fires zero-mana arrows."
+rarity = 2
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 7
+armor_weight = 0
+is_two_handed = true
+attack_interval_sec = 0.74
+attack_damage_mult = 1.42
+attack_range_px = 570.0
+attack_recovery_sec = 0.17
+basic_attack_is_ranged = true
+projectile_speed = 670.0
+projectile_radius = 6.0
+projectile_tint = Color(0.46, 0.98, 0.80, 1)
+projectile_sfx = "bow_shot"
+bonus_hp = 0.0
+bonus_damage = 20.0
+bonus_defense = 0.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 145
+buy_price = 0
+sell_value = 10
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_bow.png"
+equip_tint = Color(0.46, 0.88, 0.68, 1)
+visual_color = Color(0.36, 0.74, 0.56, 1)

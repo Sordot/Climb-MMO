@@ -15,7 +15,7 @@ func load_or_create(character_id: String) -> CharacterRecord:
 	created.class_id = "knight"
 	created.level = 1
 	created.xp = 0
-	created.gold = 25
+	created.gold = 5
 	created.floor_id = "floor_01"
 	created.spawn_id = "center"
 

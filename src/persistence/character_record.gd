@@ -8,7 +8,7 @@ const MAX_PHASE_0_LEVEL: int = 10
 const DEFAULT_BAG_CAPACITY: int = 16
 const DEFAULT_BANK_CAPACITY: int = 24
 const MAX_PROFESSION_LEVEL: int = 99
-const TALENT_RESET_GOLD_COST: int = 10
+const TALENT_RESET_GOLD_COST: int = 2
 const MAX_ACTIVE_QUESTS: int = 10
 
 var character_id: String = ""
@@ -16,7 +16,7 @@ var race_id: String = "human"
 var class_id: String = "knight"
 var level: int = 1
 var xp: int = 0
-var gold: int = 25
+var gold: int = 5
 var floor_id: String = "floor_01"
 var spawn_id: String = "center"
 
@@ -57,10 +57,18 @@ var completed_quests: PackedStringArray = PackedStringArray()
 var discovered_landmarks: PackedStringArray = PackedStringArray()
 
 
+## RuneScape-inspired grind curve with damped endgame scaling (Slice 0.19).
+## Uncapped projection helper (also used to inspect Lv 1..20+ slope).
+static func project_xp_for_next_level(current_level: int) -> int:
+	var lv: int = maxi(1, current_level)
+	var raw: float = 550.0 + 950.0 * pow(float(lv - 1), 1.62)
+	return int(roundf(raw / 50.0)) * 50
+
+
 static func get_xp_for_next_level(current_level: int) -> int:
 	if current_level >= MAX_PHASE_0_LEVEL:
 		return 0
-	return maxi(1, current_level) * 100
+	return project_xp_for_next_level(current_level)
 
 
 static func get_profession_xp_for_next_level(prof_level: int) -> int:

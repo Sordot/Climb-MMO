@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_iron"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "iron_ore"
+description = "Iron Ore mined"
+required_count = 4
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_cobalt"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cobalt_ore"
+description = "Deep Cobalt Ore mined"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_wings"]
+script = ExtResource("3_rew")
+item_id = "fried_bat_wings"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "deep_vein_assay"
+title = "Deep Vein Assay"
+level = 5
+min_level = 3
+giver_npc_id = "trapped_miner_dobb"
+turn_in_npc_id = "trapped_miner_dobb"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Mine 4 Iron Ore and 2 Deep Cobalt Ore from Floor 3's bedrock veins and bring them to Trapped Miner Dobb."
+offer_text = "With my pickaxe snapped in half, I can't finish my Floor 3 mineral assay — and Assayer Kael won't believe how pure the bedrock veins are out here without samples.\n\nMine 4 Iron Ore and 2 Deep Cobalt Ore from the rock seams across Floor 3 and bring them back to my ledge. I'll share my stash of fried bat wings and coin for the trouble!"
+progress_text = "I still need 4 Iron Ore and 2 Deep Cobalt Ore from the bedrock seams. Look along the solid rock ledges across both wings."
+completion_text = "Ha! Look at that cobalt luster — finest ore below the Fungal Wilds! Here's your coin and some trail rations; watch out for those leaping serpents on your way east."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_iron"), SubResource("obj_cobalt")])
+reward_xp = 620
+reward_gold = 16
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_wings")])
+choice_items = Array[ExtResource("3_rew")]([])

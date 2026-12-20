@@ -11,6 +11,8 @@ const EFFECT_PATHS: Array[String] = [
 	"res://data/status_effects/slow_caltrops.tres",
 	"res://data/status_effects/hot_rejuvenation.tres",
 	"res://data/status_effects/curse_frailty.tres",
+	"res://data/status_effects/venom_shale_sting.tres",
+	"res://data/status_effects/spore_cloud_rot.tres",
 ]
 
 static var _cache: Dictionary = {}

@@ -16,7 +16,7 @@ extends Node2D
 const CHATTER_LINES: Array[String] = [
 	"Keep your lanterns bright — the Cavern does not forgive carelessness.",
 	"Check in with the Quartermaster before pushing past the archway.",
-	"Word from Floor 2 says the Matriarch's tremors grow stronger each night.",
+	"Word from Floor 3 says the Matriarch's tremors grow stronger each night.",
 	"Every climber who holds the line brings us closer to the surface.",
 ]
 const CHATTER_DURATION_SEC: float = 4.2

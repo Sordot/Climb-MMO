@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/obsidian_runed_vestments.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "obsidian_runed_vestments"
+display_name = "Obsidian-Runed Vestments"
+description = "Deep violet vestments woven with crystalline filaments harvested from Floor 3's Obsidian Vein."
+rarity = 2
+item_type = 1
+equip_slot = 4
+bind_type = 1
+armor_weight = 1
+bonus_hp = 34.0
+bonus_damage = 8.0
+bonus_defense = 3.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 9
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/chest_starter_tunic.png"
+equip_tint = Color(0.72, 0.52, 1.0, 1.0)
+visual_color = Color(0.54, 0.36, 0.88, 1)

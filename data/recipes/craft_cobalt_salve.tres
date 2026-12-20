@@ -17,4 +17,4 @@ ingredient_2_qty = 1
 output_item = ExtResource("2_salve")
 output_qty = 1
 profession_xp_reward = 50
-first_craft_char_xp = 95
+first_craft_char_xp = 40

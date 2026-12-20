@@ -1,0 +1,37 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_wings"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "bat_wing"
+description = "Cavern Bat Wings collected"
+required_count = 5
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_fried"]
+script = ExtResource("3_rew")
+item_id = "fried_bat_wings"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "crispy_cavern_delicacy"
+title = "Crispy Cavern Delicacy"
+level = 3
+min_level = 2
+giver_npc_id = "camp_chef_bramble"
+turn_in_npc_id = "camp_chef_bramble"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Collect 5 Cavern Bat Wings from flying Cavern Bats in the Echoing Caverns and bring them to Camp Chef Bramble at the Arrival Camp."
+offer_text = "Don't give me that skeptical look, climber! Once you sear Cavern Bat Wings in a blazing iron skillet with cave salt, they're the finest hot meal between Sanctuary and the clouds.\n\nKnock down a few Cavern Bats in the West Roosting Vaults or East Fissures — wait for their swoop dive to flare low so you can strike cleanly — and bring me 5 Bat Wings. I'll fry you up a batch on the house!"
+progress_text = "My skillet's smoking hot, climber! Bring me 5 Cavern Bat Wings from the roosts west or east of camp."
+completion_text = "Ha! Listen to that sizzle — golden, crisp, and packed with trail-ready warmth. Take three servings of my Fried Bat Wings for the climb ahead!"
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_wings")])
+reward_xp = 780
+reward_gold = 11
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_fried")])
+choice_items = Array[ExtResource("3_rew")]([])

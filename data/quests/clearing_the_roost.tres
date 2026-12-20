@@ -1,0 +1,45 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_bats"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "cavern_bat"
+description = "Cavern Bats slain"
+required_count = 4
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="obj_scorpions"]
+script = ExtResource("2_obj")
+objective_type = 0
+target_id = "shale_scorpion"
+description = "Shale Scorpions slain"
+required_count = 3
+consume_on_turn_in = false
+
+[sub_resource type="Resource" id="rew_potions"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 3
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "clearing_the_roost"
+title = "Clearing the Roost"
+level = 3
+min_level = 2
+giver_npc_id = "echo_cartographer_orla"
+turn_in_npc_id = "echo_cartographer_orla"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Slay 4 Cavern Bats and 3 Shale Scorpions across the Echoing Caverns so Cartographer Orla can finish triangulating the Floor 3 fissures."
+offer_text = "I can't take clean acoustic readings while Cavern Bats dive through my survey lines and Shale Scorpions rattle across the stone below.\n\nThin out 4 Cavern Bats and 3 Shale Scorpions across the vaults and report back to my perch. I'll pay you out of the Survey Guild stipend and share my spare field potions."
+progress_text = "Still hearing wings overhead and chitin scraping the shale. Slay 4 Cavern Bats and 3 Shale Scorpions so I can finish my Floor 3 soundings."
+completion_text = "At last — clean silence across the arches. Now I can trace that violet hum leaking down from Floor 3's obsidian ceiling. Take this guild stipend and these potions with my thanks."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_bats"), SubResource("obj_scorpions")])
+reward_xp = 920
+reward_gold = 14
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_potions")])
+choice_items = Array[ExtResource("3_rew")]([])

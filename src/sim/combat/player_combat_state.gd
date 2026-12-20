@@ -664,6 +664,29 @@ func apply_incoming_damage(
 	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather}
 
 
+## Applies a ticking hostile DoT (e.g. Shale Scorpion Venom): absorbs with Monk Spirit Barrier first,
+## respects God Mode >= 1 clamp, enters combat, and applies no knockback or directional block recoil.
+func apply_dot_damage(raw_damage: float, player: PlayerController) -> Dictionary:
+	if player == null or player.is_ghost or raw_damage <= 0.0:
+		return {"outcome": "ignored", "damage": 0.0, "absorbed": 0.0, "died": false}
+	var interrupted_gather: bool = cancel_gather_channel()
+	var dmg: float = maxf(1.0, roundf(raw_damage))
+	var absorbed: float = _absorb_with_shield(dmg)
+	var hp_damage: float = dmg - absorbed
+	hp = maxf(1.0 if god_mode else 0.0, hp - hp_damage)
+	enter_combat()
+	if hp_damage > 0.0:
+		status_effects.break_stealth()
+	var outcome_str: String = "absorb" if (absorbed > 0.0 and hp_damage <= 0.0) else "hit"
+	return {
+		"outcome": outcome_str,
+		"damage": hp_damage,
+		"absorbed": absorbed,
+		"died": (not god_mode and hp <= 0.0),
+		"gather_interrupted": interrupted_gather,
+	}
+
+
 func _absorb_with_shield(incoming: float) -> float:
 	if shield_hp <= 0.0 or incoming <= 0.0:
 		return 0.0

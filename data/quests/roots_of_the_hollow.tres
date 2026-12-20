@@ -1,0 +1,50 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_sacs"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "concentrated_spore_sac"
+description = "Concentrated Spore Sacs gathered"
+required_count = 4
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="obj_hearts"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "fungal_heartstone"
+description = "Fungal Heartstones recovered"
+required_count = 2
+consume_on_turn_in = true
+
+[sub_resource type="Resource" id="rew_tonics"]
+script = ExtResource("3_rew")
+item_id = "sporecap_tonic"
+quantity = 3
+
+[sub_resource type="Resource" id="rew_salves"]
+script = ExtResource("3_rew")
+item_id = "cobalt_salve"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "roots_of_the_hollow"
+title = "Roots of the Hollow"
+level = 7
+min_level = 5
+giver_npc_id = "root_seer_senna"
+turn_in_npc_id = "root_seer_senna"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Recover 4 Concentrated Spore Sacs from Sporeback Beetles and 2 Fungal Heartstones from Fungal Golems for Root-Seer Senna."
+offer_text = "The mycelium here feeds directly on drafts drifting down from Floor 5, and it's waking the heavier stone guardians along the hollow. Bring me 4 Concentrated Spore Sacs from Sporeback Beetles and 2 Fungal Heartstones from defeated Fungal Golems — I'll trade you my strongest expedition tonics and salves."
+progress_text = "Sporeback Beetles and Fungal Golems prowl both wings of Floor 4. Dodge outside the Beetle's spore ring and jump the Golem's twin floor shockwaves!"
+completion_text = "Feel the warmth still pulsing in these heartstones... the roots overhead are alive with surface wind. Take these tonics, salves, and coin — keep climbing toward the light."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_sacs"), SubResource("obj_hearts")])
+reward_xp = 3000
+reward_gold = 28
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_tonics"), SubResource("rew_salves")])
+choice_items = Array[ExtResource("3_rew")]([])

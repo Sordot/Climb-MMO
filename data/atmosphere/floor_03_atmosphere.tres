@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="FloorAtmosphereConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/floor_atmosphere_config.gd" id="1_atmo"]
+
+[resource]
+script = ExtResource("1_atmo")
+ambient_color = Color(0.38, 0.34, 0.48, 1)
+backdrop_color = Color(0.058, 0.052, 0.094, 1)
+player_lantern_color = Color(1, 0.84, 0.66, 1)
+local_lantern_energy = 0.44
+remote_lantern_energy = 0.24
+player_lantern_scale = 2.8
+brazier_positions = Array[Vector2]([Vector2(-4928, -96), Vector2(-4320, 0), Vector2(-3408, -96), Vector2(-2816, 0), Vector2(-2048, -64), Vector2(-1344, 0), Vector2(-704, -64), Vector2(-256, 0), Vector2(-48, 0), Vector2(416, 0), Vector2(928, -64), Vector2(1824, -64), Vector2(2624, 0), Vector2(3392, -64), Vector2(4320, 0), Vector2(4832, 0)])
+brazier_color = Color(0.98, 0.56, 0.34, 1)
+brazier_energy = 0.78
+brazier_scale = 3.1
+brazier_flicker_amp = 0.09
+brazier_base_sheet_path = "res://assets/sprites/props/sanctuary_brazier_base.png"
+brazier_flame_sheet_path = "res://assets/sprites/props/sanctuary_brazier_flame.png"
+boss_brazier_positions = Array[Vector2]([])
+boss_phase2_color = Color(0.95, 0.24, 0.72, 1)
+parallax_far_color = Color(0.11, 0.09, 0.17, 1)
+parallax_mid_color = Color(0.16, 0.14, 0.24, 1)
+parallax_far_texture_path = "res://assets/sprites/world/obsidian_vein_parallax_far.png"
+parallax_mid_texture_path = "res://assets/sprites/world/obsidian_vein_parallax_mid.png"
+mote_color = Color(0.84, 0.56, 1, 0.42)
+cavern_seed = 301
+ambience_hub_id = "depths"
+ambience_wild_id = "depths"

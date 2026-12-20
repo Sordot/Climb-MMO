@@ -8,8 +8,16 @@ const QUEST_PATHS: Array[String] = [
 	"res://data/quests/tusk_and_hide.tres",
 	"res://data/quests/lair_of_the_matriarch.tres",
 	"res://data/quests/gallery_reconnaissance.tres",
+	"res://data/quests/deep_shaft_salvage.tres",
 	"res://data/quests/relics_of_the_lower_gallery.tres",
+	"res://data/quests/crispy_cavern_delicacy.tres",
+	"res://data/quests/field_antivenom.tres",
+	"res://data/quests/clearing_the_roost.tres",
+	"res://data/quests/venom_in_the_vein.tres",
+	"res://data/quests/culling_the_threshold.tres",
+	"res://data/quests/deep_vein_assay.tres",
 	"res://data/quests/canopy_spores.tres",
+	"res://data/quests/roots_of_the_hollow.tres",
 	"res://data/quests/clear_the_causeway.tres",
 ]
 

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f1_watch_beacon_tablet"
+title = "High Watch Signal Stone"
+short_label = "Watch Stone"
+subtitle = "Outrider Pillar · High Watch Galleries"
+lore_body = "Carved into the final solid bluff before the eastern precipice, signal notches tally every Expedition party that crossed the High Watch Galleries:\n\n\"From the Signal Watch Loft above, lookouts tracked Tunnel Boars stalking the lower floor while keeping watch on the glowing eastern portal. Those who hold the upper catwalks reach the precipice with steel unchipped and potions full.\""
+discovery_xp = 12
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.46, 0.88, 1, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

@@ -7,7 +7,7 @@
 script = ExtResource("1_floor_config")
 floor_id = "dungeon_sunken_den"
 display_name = "Sunken Den (3-Player Dungeon)"
-min_level = 4
+min_level = 5
 max_players_per_wing = 3
 scene_path = "res://scenes/world/floors/dungeon_sunken_den.tscn"
 has_hub_phasing = false

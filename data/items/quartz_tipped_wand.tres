@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/quartz_tipped_wand.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "quartz_tipped_wand"
+display_name = "Quartz-Tipped Wand"
+description = "Obsidian rod crowned with resonant violet Floor 3 quartz channeling swift zero-mana bolts."
+rarity = 2
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 6
+armor_weight = 0
+is_two_handed = false
+attack_interval_sec = 0.58
+attack_damage_mult = 0.9
+attack_range_px = 470.0
+attack_recovery_sec = 0.14
+basic_attack_is_ranged = true
+projectile_speed = 575.0
+projectile_radius = 7.0
+projectile_tint = Color(0.82, 0.48, 1, 1)
+projectile_sfx = "arcane_zap"
+bonus_hp = 0.0
+bonus_damage = 13.0
+bonus_defense = 0.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 130
+buy_price = 0
+sell_value = 8
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_wand.png"
+equip_tint = Color(0.86, 0.56, 1, 1)
+visual_color = Color(0.76, 0.42, 0.96, 1)

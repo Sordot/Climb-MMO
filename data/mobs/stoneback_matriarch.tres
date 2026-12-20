@@ -2,62 +2,62 @@
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
-[ext_resource type="Resource" path="res://data/items/matriarchs_obsidian_greatsword.tres" id="3_relic"]
-[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="4_potion"]
 [ext_resource type="Resource" path="res://data/mobs/cave_spider.tres" id="5_spider_add"]
-[ext_resource type="Resource" path="res://data/items/matriarchs_bulwark.tres" id="6_bulwark"]
-[ext_resource type="Resource" path="res://data/items/obsidian_venom_fang.tres" id="7_fang"]
-[ext_resource type="Resource" path="res://data/items/stoneheart_warbow.tres" id="8_warbow"]
-[ext_resource type="Resource" path="res://data/items/abyssal_spire_staff.tres" id="9_staff"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_3_health_potion"]
+[ext_resource type="Resource" path="res://data/items/matriarchs_obsidian_greatsword.tres" id="it_4_matriarchs_obsidian_greatsword"]
+[ext_resource type="Resource" path="res://data/items/matriarchs_bulwark.tres" id="it_5_matriarchs_bulwark"]
+[ext_resource type="Resource" path="res://data/items/obsidian_venom_fang.tres" id="it_6_obsidian_venom_fang"]
+[ext_resource type="Resource" path="res://data/items/stoneheart_warbow.tres" id="it_7_stoneheart_warbow"]
+[ext_resource type="Resource" path="res://data/items/abyssal_spire_staff.tres" id="it_8_abyssal_spire_staff"]
 
-[sub_resource type="Resource" id="LootDropEntry_relic"]
+[sub_resource type="Resource" id="Drop_3_health_potion"]
 script = ExtResource("2_entry")
-item = ExtResource("3_relic")
-drop_chance = 1.0
-min_quantity = 1
-max_quantity = 1
-
-[sub_resource type="Resource" id="LootDropEntry_bulwark"]
-script = ExtResource("2_entry")
-item = ExtResource("6_bulwark")
-drop_chance = 1.0
-min_quantity = 1
-max_quantity = 1
-
-[sub_resource type="Resource" id="LootDropEntry_fang"]
-script = ExtResource("2_entry")
-item = ExtResource("7_fang")
-drop_chance = 1.0
-min_quantity = 1
-max_quantity = 1
-
-[sub_resource type="Resource" id="LootDropEntry_warbow"]
-script = ExtResource("2_entry")
-item = ExtResource("8_warbow")
-drop_chance = 1.0
-min_quantity = 1
-max_quantity = 1
-
-[sub_resource type="Resource" id="LootDropEntry_staff"]
-script = ExtResource("2_entry")
-item = ExtResource("9_staff")
-drop_chance = 1.0
-min_quantity = 1
-max_quantity = 1
-
-[sub_resource type="Resource" id="LootDropEntry_potions"]
-script = ExtResource("2_entry")
-item = ExtResource("4_potion")
+item = ExtResource("it_3_health_potion")
 drop_chance = 1.0
 min_quantity = 2
 max_quantity = 2
+
+[sub_resource type="Resource" id="Drop_4_matriarchs_obsidian_greatsword"]
+script = ExtResource("2_entry")
+item = ExtResource("it_4_matriarchs_obsidian_greatsword")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_5_matriarchs_bulwark"]
+script = ExtResource("2_entry")
+item = ExtResource("it_5_matriarchs_bulwark")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_6_obsidian_venom_fang"]
+script = ExtResource("2_entry")
+item = ExtResource("it_6_obsidian_venom_fang")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_7_stoneheart_warbow"]
+script = ExtResource("2_entry")
+item = ExtResource("it_7_stoneheart_warbow")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_8_abyssal_spire_staff"]
+script = ExtResource("2_entry")
+item = ExtResource("it_8_abyssal_spire_staff")
+drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
 
 [resource]
 script = ExtResource("1_mob")
 mob_id = "stoneback_matriarch"
 display_name = "Stoneback Matriarch"
-level = 5
-max_hp = 680.0
+level = 6
+max_hp = 760.0
 collider_size = Vector2(54, 44)
 patrol_speed = 35.0
 chase_speed = 108.0
@@ -96,13 +96,14 @@ shockwave_speed = 290.0
 tremor_damage = 24.0
 tremor_windup_sec = 1.2
 phase_2_add_mob = ExtResource("5_spider_add")
-xp_reward = 220
-gold_min = 30
-gold_max = 45
-loot_table = Array[ExtResource("2_entry")]([SubResource("LootDropEntry_relic"), SubResource("LootDropEntry_bulwark"), SubResource("LootDropEntry_fang"), SubResource("LootDropEntry_warbow"), SubResource("LootDropEntry_staff"), SubResource("LootDropEntry_potions")])
+xp_reward = 650
+gold_min = 18
+gold_max = 28
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_health_potion"), SubResource("Drop_4_matriarchs_obsidian_greatsword"), SubResource("Drop_5_matriarchs_bulwark"), SubResource("Drop_6_obsidian_venom_fang"), SubResource("Drop_7_stoneheart_warbow"), SubResource("Drop_8_abyssal_spire_staff")])
 body_color = Color(0.36, 0.16, 0.48, 1)
 telegraph_color = Color(0.98, 0.22, 0.42, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch.png"
 emissive_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch_emissive.png"
 sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -38)
+gear_drop_chance = 0.0

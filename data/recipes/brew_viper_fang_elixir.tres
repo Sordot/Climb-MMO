@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/viper_fang_elixir.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "brew_viper_fang_elixir"
+display_name = "Viper-Fang Elixir"
+profession_id = "alchemy"
+required_prof_level = 3
+requires_station = false
+ingredient_1_item_id = "obsidian_viper_fang"
+ingredient_1_qty = 1
+ingredient_2_item_id = "cave_moss"
+ingredient_2_qty = 2
+output_item = ExtResource("2_out")
+output_qty = 2
+profession_xp_reward = 48
+first_craft_char_xp = 40

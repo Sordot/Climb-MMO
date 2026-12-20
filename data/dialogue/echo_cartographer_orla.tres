@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_violet"]
+script = ExtResource("3_opt")
+label = "What is that violet glow above the ceiling?"
+next_node_id = "lore_violet"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_vaults"]
+script = ExtResource("3_opt")
+label = "What lies further west in the Roosting Vaults?"
+next_node_id = "lore_vaults"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to your survey notes."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Quiet — listen to the ceiling arches. Every footstep rings twice in the Echoing Caverns, and every draft carries something strange down from the next floor. Welcome to my survey perch."
+options = Array[ExtResource("3_opt")]([SubResource("opt_violet"), SubResource("opt_vaults")])
+
+[sub_resource type="Resource" id="node_violet"]
+script = ExtResource("2_node")
+node_id = "lore_violet"
+body_text = "Look closely through the highest limestone fissures when the braziers dim: faint violet light bleeds downward through the fractures. My compass needle drifts toward it every hour. Floor 3 above us isn't ordinary stone — it's an entire Obsidian Vein humming with raw pressure."
+options = Array[ExtResource("3_opt")]([SubResource("opt_vaults"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_vaults"]
+script = ExtResource("2_node")
+node_id = "lore_vaults"
+body_text = "Past the western spiders and the deep shale nest sits the Guano Roost Abyss. A timber trestle and loft still hang against the far west wall — our survey crew left a sealed supply cache up there when the bat colony swarmed."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "echo_cartographer_orla"
+display_name = "Cartographer Orla"
+subtitle = "Echo Hermit & Surveyor"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_violet"), SubResource("node_vaults")])

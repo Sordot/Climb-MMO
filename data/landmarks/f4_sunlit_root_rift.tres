@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f4_sunlit_root_rift"
+title = "Sunlit Root Rift"
+short_label = "Sunlit Rift"
+subtitle = "Surface Draft · Sunlit Root Threshold"
+lore_body = "Pale golden motes drift down from a hair-thin fissure threaded with living tree roots overhead, warming the mossy bedrock before the Sealed Floor 5 Gate:\n\n\"Expedition Survey 4E — Air pressure rises and smells faintly of rain and pine. Root-Seer Senna was right: the canopy above Floor 4 is no ordinary cavern ceiling. Beyond the sealed gate, the climb nears the open sky.\""
+discovery_xp = 24
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.86, 0.96, 0.56, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_surveyor_elevation"
+title = "Surveyor's Elevation Marker"
+short_label = "Elevation Marker"
+subtitle = "Triangulation Stone · Stalactite Gallery"
+lore_body = "Driven flush into stratified limestone beneath the western stalactite arches, a brass-capped elevation post marks the acoustic heart of Floor 2:\n\n\"ALTITUDE +280M — DRY LIMESTONE VAULTS. Sound carries nearly four hundred paces through these arches. Do not fire flares beneath active roosts; Cavern Bats dive in formation when startled, then stall briefly low to the stone before climbing back.\""
+discovery_xp = 15
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.95, 0.78, 0.38, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

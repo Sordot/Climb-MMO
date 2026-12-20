@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f1_collapsed_shaft_plaque"
+title = "Collapsed Shaft Survey"
+short_label = "Shaft Plaque"
+subtitle = "Engraved Slate · Deep Western Seam"
+lore_body = "Bolted into solid western bedrock beside Foreman Garrick's outpost, a brass survey plaque records the final week of the First Quarry dig:\n\n\"West Drift 9 — Iron veins thicken toward the dead-end mine face, where the timber assay loft still holds our emergency crate. Beyond the lower faults, distant echoes vibrate upward from unmapped caverns and obsidian strata.\"\n\nScratched beneath in hurried chalk: \"SEALED AFTER BOAR BREAKTHROUGH. CLIMB THE TRESTLES TO BYPASS.\""
+discovery_xp = 11
+base_texture_path = "res://assets/sprites/props/landmark_journal_camp.png"
+glow_texture_path = "res://assets/sprites/props/landmark_journal_camp_glow.png"
+halo_color = Color(1, 0.76, 0.36, 1)
+sprite_offset = Vector2(0, -16)
+interact_radius = 56.0

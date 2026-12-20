@@ -23,6 +23,18 @@ func clear() -> void:
 	_active.clear()
 
 
+## Removes hostile DOT effects cleanly (e.g. when retreating into a Central Safe Hub).
+func clear_hostile_dots() -> void:
+	var to_remove: Array[String] = []
+	for key_val: Variant in _active.keys():
+		var k: String = str(key_val)
+		var inst: ActiveStatus = _active[k] as ActiveStatus
+		if inst != null and inst.config != null and inst.config.category == StatusEffectConfig.Category.DOT:
+			to_remove.append(k)
+	for k: String in to_remove:
+		_active.erase(k)
+
+
 func apply_effect(
 	cfg: StatusEffectConfig,
 	source_peer_id: int = 0,

@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_rations"]
+script = ExtResource("3_opt")
+label = "What's sizzling in that skillet?"
+next_node_id = "lore_rations"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_caverns"]
+script = ExtResource("3_opt")
+label = "Any tips for surviving the Echoing Caverns?"
+next_node_id = "lore_caverns"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to the campfire."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Pull up a crate by the brazier, climber! You're in the Echoing Caverns now — dry stone, howling drafts, and zero decent trail rations unless Camp Chef Bramble fires up the cast-iron skillet."
+options = Array[ExtResource("3_opt")]([SubResource("opt_rations"), SubResource("opt_caverns")])
+
+[sub_resource type="Resource" id="node_rations"]
+script = ExtResource("2_node")
+node_id = "lore_rations"
+body_text = "Hardtack and cavern jerky don't patch bruised ribs! A pinch of rock salt, a hot skillet, and fresh Cavern Bat Wings fry up crisper than tavern pheasant — restores more vigor than a standard field flask, too."
+options = Array[ExtResource("3_opt")]([SubResource("opt_caverns"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_caverns"]
+script = ExtResource("2_node")
+node_id = "lore_caverns"
+body_text = "Head west into the Roosting Vaults if you're looking for Cartographer Orla — she's perched on a safe ledge past the stalactites. Head east into the Shale Fissures if you want to check on Scout Taren. And watch the sky when a bat tucks its wings!"
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "camp_chef_bramble"
+display_name = "Camp Chef Bramble"
+subtitle = "Expedition Quarter-Cook"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_rations"), SubResource("node_caverns")])

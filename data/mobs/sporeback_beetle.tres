@@ -1,0 +1,128 @@
+[gd_resource type="Resource" script_class="MobConfig" load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
+[ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://data/items/concentrated_spore_sac.tres" id="it_3_concentrated_spore_sac"]
+[ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_4_health_potion"]
+[ext_resource type="Resource" path="res://data/items/woven_acolyte_trousers.tres" id="it_5_woven_acolyte_trousers"]
+[ext_resource type="Resource" path="res://data/items/scout_leather_leggings.tres" id="it_6_scout_leather_leggings"]
+[ext_resource type="Resource" path="res://data/items/silk_slippers.tres" id="it_7_silk_slippers"]
+[ext_resource type="Resource" path="res://data/items/sporewood_mace.tres" id="it_8_sporewood_mace"]
+[ext_resource type="Resource" path="res://data/items/bioluminescent_grimoire.tres" id="it_9_bioluminescent_grimoire"]
+[ext_resource type="Resource" path="res://data/items/sporelight_circlet.tres" id="it_10_sporelight_circlet"]
+[ext_resource type="Resource" path="res://data/items/rootbound_longbow.tres" id="it_11_rootbound_longbow"]
+
+[sub_resource type="Resource" id="Drop_3_concentrated_spore_sac"]
+script = ExtResource("2_entry")
+item = ExtResource("it_3_concentrated_spore_sac")
+drop_chance = 0.8
+min_quantity = 1
+max_quantity = 2
+
+[sub_resource type="Resource" id="Drop_4_health_potion"]
+script = ExtResource("2_entry")
+item = ExtResource("it_4_health_potion")
+drop_chance = 0.22
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_5_woven_acolyte_trousers"]
+script = ExtResource("2_entry")
+item = ExtResource("it_5_woven_acolyte_trousers")
+drop_chance = 24.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_6_scout_leather_leggings"]
+script = ExtResource("2_entry")
+item = ExtResource("it_6_scout_leather_leggings")
+drop_chance = 23.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_7_silk_slippers"]
+script = ExtResource("2_entry")
+item = ExtResource("it_7_silk_slippers")
+drop_chance = 23.0
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_8_sporewood_mace"]
+script = ExtResource("2_entry")
+item = ExtResource("it_8_sporewood_mace")
+drop_chance = 7.5
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_9_bioluminescent_grimoire"]
+script = ExtResource("2_entry")
+item = ExtResource("it_9_bioluminescent_grimoire")
+drop_chance = 7.5
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_10_sporelight_circlet"]
+script = ExtResource("2_entry")
+item = ExtResource("it_10_sporelight_circlet")
+drop_chance = 7.5
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_11_rootbound_longbow"]
+script = ExtResource("2_entry")
+item = ExtResource("it_11_rootbound_longbow")
+drop_chance = 7.5
+min_quantity = 1
+max_quantity = 1
+
+[resource]
+script = ExtResource("1_mob")
+mob_id = "sporeback_beetle"
+display_name = "Sporeback Beetle"
+level = 7
+max_hp = 245.0
+movement_mode = 0
+collider_size = Vector2(40, 28)
+patrol_speed = 46.0
+chase_speed = 96.0
+jump_velocity = -520.0
+climb_speed = 100.0
+gravity = 1350.0
+max_fall_speed = 650.0
+aggro_range = 230.0
+leash_range = 540.0
+patrol_radius = 72.0
+can_climb_ladders = false
+can_jump_chase = false
+can_platform_leap = false
+evade_unreachable_timeout = 3.0
+evade_perch_timeout = 1.6
+respawn_time_sec = 10.0
+anti_perch_enabled = false
+anti_perch_grace_sec = 1.25
+bump_damage = 7.0
+bump_knockback = Vector2(195, -95)
+bump_grace_sec = 0.85
+attack_type = 5
+attack_range = 92.0
+attack_windup_sec = 0.72
+attack_active_sec = 0.30
+attack_recovery_sec = 0.95
+attack_cooldown_sec = 3.1
+attack_damage = 30.0
+attack_knockback = Vector2(230, -110)
+attack_speed = 0.0
+attack_hitbox_size = Vector2(96, 64)
+attack_range_travel = 104.0
+attack_applies_status_id = "spore_cloud_rot"
+xp_reward = 122
+gold_min = 4
+gold_max = 6
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_concentrated_spore_sac"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_woven_acolyte_trousers"), SubResource("Drop_6_scout_leather_leggings"), SubResource("Drop_7_silk_slippers"), SubResource("Drop_8_sporewood_mace"), SubResource("Drop_9_bioluminescent_grimoire"), SubResource("Drop_10_sporelight_circlet"), SubResource("Drop_11_rootbound_longbow")])
+body_color = Color(0.22, 0.48, 0.44, 1)
+telegraph_color = Color(0.32, 0.96, 0.78, 1)
+sprite_sheet_path = "res://assets/sprites/enemies/sporeback_beetle.png"
+emissive_sheet_path = "res://assets/sprites/enemies/sporeback_beetle_emissive.png"
+sprite_tint = Color(1, 1, 1, 1)
+sprite_offset = Vector2(0, -18)
+gear_drop_chance = 0.1

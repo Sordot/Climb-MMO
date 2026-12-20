@@ -719,7 +719,13 @@ func _spawn_player_projectile(
 	projectiles.append(proj)
 
 
-func _spawn_enemy_ground_wave(enemy: EnemyController, origin: Vector2, facing_dir: int) -> void:
+func _spawn_enemy_ground_wave(
+	enemy: EnemyController,
+	origin: Vector2,
+	facing_dir: int,
+	pre_hit_peers: Dictionary = {},
+	custom_tint: Color = Color(0.98, 0.62, 0.16, 1.0)
+) -> void:
 	# Guard: never spawn a ground shockwave inside or on the far side of a solid wall/pillar.
 	if is_instance_valid(floor_node):
 		var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
@@ -741,12 +747,74 @@ func _spawn_enemy_ground_wave(enemy: EnemyController, origin: Vector2, facing_di
 	var dmg: float = enemy.config.shockwave_damage if enemy.config.is_boss else enemy.config.attack_damage
 	proj.velocity = Vector2(float(facing_dir) * spd, 0.0)
 	proj.radius = 7.0
-	proj.hitbox_half_size = Vector2(15.0, 7.0)
+	proj.hitbox_half_size = Vector2(16.0, 7.0)
 	proj.max_travel = enemy.config.attack_range_travel
 	proj.damage = dmg
 	proj.knockback = enemy.config.attack_knockback
-	proj.tint_color = Color(0.98, 0.62, 0.16, 1.0)
+	proj.tint_color = custom_tint
+	for pid_val: Variant in pre_hit_peers.keys():
+		proj.hit_targets[int(pid_val)] = true
 	projectiles.append(proj)
+
+
+func _execute_spore_cloud_burst(
+	enemy: EnemyController,
+	origin: Vector2,
+	radius: float,
+	hit_peers: Dictionary,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int],
+	status_id: String = ""
+) -> void:
+	_queue_rich_event("aoe_ring", origin, Color(0.32, 0.96, 0.78, 1.0), [radius, 0.34, 0, "beetle_hiss"])
+	var rad_sq: float = radius * radius
+	for peer_val: Variant in players_by_peer.keys():
+		var peer_id: int = int(peer_val)
+		if hit_peers.has(peer_id):
+			continue
+		var player: PlayerController = players_by_peer[peer_id] as PlayerController
+		var cstate: PlayerCombatState = combat_states_by_peer.get(peer_id, null) as PlayerCombatState
+		if not is_instance_valid(player) or player.is_ghost or cstate == null:
+			continue
+		var p_rect: Rect2 = _get_player_aabb(player)
+		var closest: Vector2 = Vector2(
+			clampf(origin.x, p_rect.position.x, p_rect.end.x),
+			clampf(origin.y, p_rect.position.y, p_rect.end.y)
+		)
+		if origin.distance_squared_to(closest) <= rad_sq:
+			hit_peers[peer_id] = true
+			_apply_enemy_hit_to_player(
+				peer_id,
+				player,
+				cstate,
+				enemy.config.attack_damage,
+				enemy.global_position,
+				enemy.config.attack_knockback,
+				defeated_peers,
+				enemy,
+				true,
+				false,
+				status_id
+			)
+
+
+func _execute_dual_ground_pound(
+	enemy: EnemyController,
+	origin: Vector2,
+	hit_peers: Dictionary,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int]
+) -> void:
+	_queue_rich_event("aoe_ring", origin + Vector2(0.0, -8.0), Color(0.96, 0.56, 0.22, 1.0), [56.0, 0.28, 0, "golem_slam"])
+	# Guardrail (Slice 0.18): Close fist-slam check runs first and records struck peers in hit_peers,
+	# which is pre-populated into both spawned ground waves' hit_targets so a single slam can NEVER double-hit.
+	var fist_rect: Rect2 = Rect2(origin + Vector2(-46.0, -34.0), Vector2(92.0, 34.0))
+	_check_enemy_attack_rect(enemy, fist_rect, hit_peers, players_by_peer, combat_states_by_peer, defeated_peers, "")
+	var wave_tint: Color = Color(0.54, 0.96, 0.56, 1.0)
+	_spawn_enemy_ground_wave(enemy, origin + Vector2(-30.0, -7.0), -1, hit_peers, wave_tint)
+	_spawn_enemy_ground_wave(enemy, origin + Vector2(30.0, -7.0), 1, hit_peers, wave_tint)
 
 
 func dev_damage_boss_half(attacker_peer_id: int, attacker_pos: Vector2, combat_state: PlayerCombatState) -> bool:
@@ -791,19 +859,40 @@ func step_runtime(
 		var action_type: String = str(action.get("type", ""))
 		if action_type == "spawn_ground_shockwave":
 			_spawn_enemy_ground_wave(enemy, action["origin"] as Vector2, int(action["facing"]))
+		elif action_type == "spore_cloud_burst":
+			_execute_spore_cloud_burst(
+				enemy,
+				action["origin"] as Vector2,
+				float(action.get("radius", 104.0)),
+				action["hit_peers"] as Dictionary,
+				players_by_peer,
+				combat_states_by_peer,
+				defeated_peers,
+				str(action.get("status_id", ""))
+			)
+		elif action_type == "spawn_dual_ground_shockwave":
+			_execute_dual_ground_pound(
+				enemy,
+				action["origin"] as Vector2,
+				action["hit_peers"] as Dictionary,
+				players_by_peer,
+				combat_states_by_peer,
+				defeated_peers
+			)
 		elif action_type == "spawn_venom_spit":
 			_spawn_enemy_venom_spit(enemy, action["origin"] as Vector2, action["target_pos"] as Vector2)
 		elif action_type == "charge_hitbox":
 			var rect: Rect2 = action["rect"] as Rect2
 			var hit_peers: Dictionary = action["hit_peers"] as Dictionary
-			_check_enemy_attack_rect(enemy, rect, hit_peers, players_by_peer, combat_states_by_peer, defeated_peers)
+			var status_id: String = str(action.get("status_id", ""))
+			_check_enemy_attack_rect(enemy, rect, hit_peers, players_by_peer, combat_states_by_peer, defeated_peers, status_id)
 		elif action_type == "boss_phase_2":
 			_handle_boss_phase_2(enemy as BossController)
 		elif action_type == "cavern_tremor":
 			_execute_cavern_tremor(enemy as BossController, players_by_peer, combat_states_by_peer, defeated_peers)
 
-	# 2. Step player status effects (HoT ticks, stealth duration).
-	_step_player_statuses(delta, players_by_peer, combat_states_by_peer)
+	# 2. Step player status effects (HoT heals, hostile Venom DoT ticks, stealth duration).
+	_step_player_statuses(delta, players_by_peer, combat_states_by_peer, defeated_peers)
 
 	# 3. Step server-authoritative ground traps (Bear Trap & Caltrops).
 	_step_traps(delta, players_by_peer, combat_states_by_peer)
@@ -862,28 +951,50 @@ func _step_enemy_statuses(delta: float, enemy: EnemyController, combat_states_by
 				_record_enemy_kill(enemy)
 
 
-func _step_player_statuses(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> void:
+func _step_player_statuses(
+	delta: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	defeated_peers: Array[int] = []
+) -> void:
+	var in_safe_hub: bool = (layer_id == "hub" and not is_dungeon)
 	for pid_val: Variant in combat_states_by_peer.keys():
 		var target_peer: int = int(pid_val)
 		var player: PlayerController = players_by_peer.get(target_peer, null) as PlayerController
 		var cstate: PlayerCombatState = combat_states_by_peer.get(target_peer, null) as PlayerCombatState
 		if not is_instance_valid(player) or player.is_ghost or cstate == null:
 			continue
+		# Guardrail: Retreating into the Central Safe Hub cleanses hostile DoTs & prevents safe-zone DoT deaths.
+		if in_safe_hub:
+			cstate.status_effects.clear_hostile_dots()
 		var ticks: Array[Dictionary] = cstate.status_effects.tick(delta)
 		for tk: Dictionary in ticks:
+			var cfg: StatusEffectConfig = tk.get("config", null) as StatusEffectConfig
 			var heal_amt: float = float(tk.get("heal", 0.0))
-			if heal_amt <= 0.0:
-				continue
-			var source_peer: int = int(tk.get("source_peer_id", 0))
-			var healed: float = cstate.apply_heal(heal_amt)
-			if healed > 0.0:
-				_queue_text("+%d" % int(roundf(healed)), player.global_position + Vector2(0.0, -56.0), Color(0.36, 0.98, 0.56, 1.0), TEXT_STYLE_HEAL)
-				_queue_rich_event("dot_tick", player.global_position + Vector2(0.0, -24.0), Color(0.36, 0.98, 0.56, 1.0), [0.0, 1.0])
-				_add_healing_threat(source_peer, target_peer, healed)
-			if cstate.is_in_combat():
-				var caster_cs: PlayerCombatState = combat_states_by_peer.get(source_peer, null) as PlayerCombatState
-				if caster_cs != null:
-					caster_cs.enter_combat()
+			if heal_amt > 0.0:
+				var source_peer: int = int(tk.get("source_peer_id", 0))
+				var healed: float = cstate.apply_heal(heal_amt)
+				if healed > 0.0:
+					_queue_text("+%d" % int(roundf(healed)), player.global_position + Vector2(0.0, -56.0), Color(0.36, 0.98, 0.56, 1.0), TEXT_STYLE_HEAL)
+					_queue_rich_event("dot_tick", player.global_position + Vector2(0.0, -24.0), Color(0.36, 0.98, 0.56, 1.0), [0.0, 1.0])
+					_add_healing_threat(source_peer, target_peer, healed)
+				if cstate.is_in_combat():
+					var caster_cs: PlayerCombatState = combat_states_by_peer.get(source_peer, null) as PlayerCombatState
+					if caster_cs != null:
+						caster_cs.enter_combat()
+			var dot_dmg: float = float(tk.get("damage", 0.0))
+			if dot_dmg > 0.0 and not in_safe_hub:
+				var dot_res: Dictionary = cstate.apply_dot_damage(dot_dmg, player)
+				var dot_out: String = str(dot_res.get("outcome", ""))
+				if dot_out == "hit" or dot_out == "absorb":
+					var tick_col: Color = cfg.badge_color if cfg != null else Color(0.46, 0.96, 0.34, 1.0)
+					var hp_dmg: int = int(roundf(float(dot_res.get("damage", 0.0))))
+					var abs_dmg: int = int(roundf(float(dot_res.get("absorbed", 0.0))))
+					var lbl: String = "ABSORBED" if (dot_out == "absorb" and hp_dmg <= 0) else ("-%d (%d abs)" % [hp_dmg, abs_dmg] if abs_dmg > 0 else "-%d" % hp_dmg)
+					_queue_text(lbl, player.global_position + Vector2(0.0, -56.0), tick_col, TEXT_STYLE_BASIC)
+					_queue_rich_event("dot_tick", player.global_position + Vector2(0.0, -24.0), tick_col, [1.0, 0.0])
+					if bool(dot_res.get("died", false)) and not defeated_peers.has(target_peer):
+						defeated_peers.append(target_peer)
 
 
 func _step_traps(delta: float, players_by_peer: Dictionary, combat_states_by_peer: Dictionary) -> void:
@@ -1107,7 +1218,8 @@ func _check_enemy_attack_rect(
 	hit_peers: Dictionary,
 	players_by_peer: Dictionary,
 	combat_states_by_peer: Dictionary,
-	defeated_peers: Array[int]
+	defeated_peers: Array[int],
+	status_id: String = ""
 ) -> void:
 	for peer_val: Variant in players_by_peer.keys():
 		var peer_id: int = int(peer_val)
@@ -1129,7 +1241,8 @@ func _check_enemy_attack_rect(
 				defeated_peers,
 				enemy,
 				true,
-				false
+				false,
+				status_id
 			)
 
 
@@ -1302,7 +1415,11 @@ func _step_bump_damage(
 		# Fairness: staggered enemies never deal contact bump damage.
 		if enemy.ai_state == EnemyController.AIState.STAGGERED:
 			continue
-		if enemy.ai_state == EnemyController.AIState.ATTACK and enemy.config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE:
+		if enemy.ai_state == EnemyController.AIState.ATTACK and (
+			enemy.config.attack_type == MobConfig.MobAttackType.TELEGRAPHED_CHARGE
+			or enemy.config.attack_type == MobConfig.MobAttackType.FLYING_SWOOP
+			or enemy.config.attack_type == MobConfig.MobAttackType.COIL_LEAP_STRIKE
+		):
 			continue
 		var enemy_rect: Rect2 = enemy.get_world_aabb()
 		for peer_val: Variant in players_by_peer.keys():
@@ -1397,7 +1514,8 @@ func _apply_enemy_hit_to_player(
 	defeated_peers: Array[int],
 	attacker_enemy: EnemyController = null,
 	is_heavy_attack: bool = false,
-	is_bump: bool = false
+	is_bump: bool = false,
+	apply_status_id: String = ""
 ) -> void:
 	var res: Dictionary = combat_state.apply_incoming_damage(raw_damage, source_pos, player, raw_knockback)
 	var outcome: String = str(res.get("outcome", ""))
@@ -1432,6 +1550,13 @@ func _apply_enemy_hit_to_player(
 			var col: Color = Color(1.0, 0.30, 0.32, 1.0) if is_heavy_attack else Color(1.0, 0.42, 0.40, 1.0)
 			_queue_text(hit_lbl, text_pos, col, TEXT_STYLE_HEAVY if is_heavy_attack else TEXT_STYLE_BASIC)
 			_queue_rich_event("hit_impact", hit_center, col, [dir_x, 1 if is_heavy_attack else 0, 2, peer_id, peer_id, "heavy_stagger" if is_heavy_attack else "sword_hit"])
+
+	if (outcome == "hit" or outcome == "absorb") and not apply_status_id.is_empty() and not bool(res.get("died", false)):
+		var scfg: StatusEffectConfig = StatusEffectRegistry.get_effect(apply_status_id)
+		if scfg != null:
+			var src_uid: int = attacker_enemy.mob_uid if is_instance_valid(attacker_enemy) else 0
+			combat_state.status_effects.apply_effect(scfg, -src_uid, false, 1.0)
+			_queue_text("%s!" % scfg.display_name.to_upper(), text_pos + Vector2(0.0, -16.0), scfg.badge_color, TEXT_STYLE_INFO)
 
 	if bool(res.get("died", false)) and not defeated_peers.has(peer_id):
 		defeated_peers.append(peer_id)

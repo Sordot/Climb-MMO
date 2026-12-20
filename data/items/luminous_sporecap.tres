@@ -7,14 +7,14 @@
 script = ExtResource("1_item")
 item_id = "luminous_sporecap"
 display_name = "Luminous Sporecap"
-description = "Radiant Floor 2 cave fungus harvested via Botany for potent Alchemy tonics and First Aid salves."
+description = "Radiant Floor 4 cave fungus harvested via Botany for potent Alchemy tonics and First Aid salves."
 rarity = 1
 item_type = 3
 equip_slot = 0
 bind_type = 0
 max_durability = 0
 buy_price = 0
-sell_value = 9
+sell_value = 2
 max_stack = 20
 visual_color = Color(0.32, 0.94, 0.80, 1)
 icon = ExtResource("icon_tex")

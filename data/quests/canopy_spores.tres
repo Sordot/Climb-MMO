@@ -15,9 +15,9 @@ consume_on_turn_in = true
 [sub_resource type="Resource" id="obj_vspiders"]
 script = ExtResource("2_obj")
 objective_type = 0
-target_id = "deep_venom_spider"
-description = "Deep Venom Spiders slain"
-required_count = 2
+target_id = "sporeback_beetle"
+description = "Sporeback Beetles slain"
+required_count = 3
 consume_on_turn_in = false
 
 [sub_resource type="Resource" id="rew_tonics"]
@@ -29,17 +29,17 @@ quantity = 2
 script = ExtResource("1_quest")
 quest_id = "canopy_spores"
 title = "Canopy Spores"
-level = 4
-min_level = 4
+level = 7
+min_level = 5
 giver_npc_id = "field_mycologist"
 turn_in_npc_id = "field_mycologist"
 prerequisite_quest_ids = PackedStringArray()
-summary = "Harvest 3 Luminous Sporecaps in the Fungal Canopy and defeat 2 Deep Venom Spiders for Field Mycologist Lyra."
-offer_text = "I'm distilling a new batch of Floor 2 tonics, but Deep Venom Spiders have nested right underneath the richest mushroom shelves. Thin out two of the spiders and gather 3 Luminous Sporecaps from the canopy ledges — I'll share the finished tonics with you!"
-progress_text = "Climb the first ladder east of Arrival Camp to reach the upper Luminous Sporecap shelves cleanly."
+summary = "Harvest 3 Luminous Sporecaps in the Fungal Canopy and defeat 3 Sporeback Beetles for Field Mycologist Lyra."
+offer_text = "I'm distilling a new batch of Floor 4 tonics, but armored Sporeback Beetles have nested right beneath the richest mushroom shelves. Clear out three of the beetles and gather 3 Luminous Sporecaps from the canopy ledges — watch their glowing teal-orange spore-cloud burst!"
+progress_text = "Climb the ladders east or west of Arrival Camp for Luminous Sporecaps, and step outside the Sporeback Beetle's glowing burst ring before it erupts."
 completion_text = "Magnificent specimens — still glowing bright teal! Here are two fresh Sporecap Tonics and your gold bounty. Remember you can brew your own under Alchemy [C] anytime."
 objectives = Array[ExtResource("2_obj")]([SubResource("obj_spores"), SubResource("obj_vspiders")])
-reward_xp = 230
-reward_gold = 70
+reward_xp = 2600
+reward_gold = 22
 guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_tonics")])
 choice_items = Array[ExtResource("3_rew")]([])

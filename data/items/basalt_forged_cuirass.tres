@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/basalt_forged_cuirass.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "basalt_forged_cuirass"
+display_name = "Basalt-Forged Cuirass"
+description = "Heavy volcanic plate inlaid with a resonant violet crystal breastplate."
+rarity = 2
+item_type = 1
+equip_slot = 4
+bind_type = 1
+armor_weight = 3
+bonus_hp = 48.0
+bonus_damage = 4.0
+bonus_defense = 7.0
+heal_amount = 0.0
+max_durability = 100
+buy_price = 0
+sell_value = 10
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/chest_iron_cuirass.png"
+equip_tint = Color(0.66, 0.62, 0.92, 1.0)
+visual_color = Color(0.46, 0.44, 0.74, 1)

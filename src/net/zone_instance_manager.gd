@@ -17,6 +17,8 @@ const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.t
 const FLOOR_CONFIG_PATHS: Array[String] = [
 	"res://data/floors/floor_01_config.tres",
 	"res://data/floors/floor_02_config.tres",
+	"res://data/floors/floor_03_config.tres",
+	"res://data/floors/floor_04_config.tres",
 	"res://data/floors/dungeon_sunken_den_config.tres",
 ]
 
@@ -58,6 +60,13 @@ func get_floor_config(floor_id: String) -> FloorConfig:
 	if _floor_configs.has(floor_id):
 		return _floor_configs[floor_id] as FloorConfig
 	return null
+
+
+func get_floor_spawn_position(floor_id: String, spawn_id: String) -> Vector2:
+	var hub_inst: ZoneInstance = ensure_instance(floor_id, "hub")
+	if hub_inst == null or hub_inst.floor_node == null:
+		return Vector2.ZERO
+	return hub_inst.floor_node.get_spawn_position(spawn_id)
 
 
 func ensure_instance(floor_id: String, layer_id: String) -> ZoneInstance:

@@ -1,6 +1,8 @@
 class_name FloorMapOverlay
 extends CanvasLayer
-## Client-only persistent Metroidvania Fog-of-War Map Overlay (M Key / Esc).
+## Client-only persistent Metroidvania Fog-of-War Map Overlay (M Key / Esc, Slice 0.15 scrollable window).
+
+const KEY_PAN_SPEED_PX_SEC: float = 2200.0
 
 var _session: NetworkSession = null
 ## floor_id -> Dictionary{ "cx,cy": true }
@@ -16,6 +18,7 @@ var _last_drawn_floor: String = ""
 var _last_drawn_layer: String = ""
 
 @onready var _title_label: Label = $Center/Panel/VBox/Header/TitleLabel
+@onready var _center_button: Button = get_node_or_null("Center/Panel/VBox/Header/CenterButton") as Button
 @onready var _close_button: Button = $Center/Panel/VBox/Header/CloseButton
 @onready var _canvas: FloorMapCanvas = $Center/Panel/VBox/MapCanvas
 @onready var _legend_bar: PanelContainer = $Center/Panel/VBox/LegendBar
@@ -26,10 +29,18 @@ func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		visible = false
 		set_process(false)
+		set_process_unhandled_input(false)
 		return
 	visible = false
 	UiThemeFactory.apply_theme(self)
 	_setup_legend()
+	if _center_button != null:
+		_center_button.focus_mode = Control.FOCUS_NONE
+		_center_button.pressed.connect(func() -> void:
+			_center_button.release_focus()
+			if _canvas != null:
+				_canvas.center_on_player()
+		)
 	_close_button.focus_mode = Control.FOCUS_NONE
 	_close_button.pressed.connect(func() -> void:
 		_close_button.release_focus()
@@ -38,8 +49,20 @@ func _ready() -> void:
 	visibility_changed.connect(func() -> void:
 		if visible:
 			_dirty = true
-			_refresh_canvas()
+			_refresh_canvas(true)
+		elif _canvas != null:
+			_canvas.reset_interaction_state()
 	)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or _canvas == null:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and (ke.keycode == KEY_HOME or ke.keycode == KEY_SPACE):
+			_canvas.center_on_player()
+			get_viewport().set_input_as_handled()
 
 
 func _setup_legend() -> void:
@@ -111,14 +134,14 @@ func add_revealed_chunks(floor_id: String, revealed_chunks: Array) -> void:
 		explored[str(chunk_val)] = true
 	_dirty = true
 	if visible:
-		_refresh_canvas()
+		_refresh_canvas(false)
 
 
 func set_party_pins(floor_id: String, pins: Array) -> void:
 	_party_pins_by_floor[floor_id] = pins.duplicate()
 	_dirty = true
 	if visible:
-		_refresh_canvas()
+		_refresh_canvas(false)
 
 
 func set_npc_quest_markers(markers: Dictionary) -> void:
@@ -127,10 +150,10 @@ func set_npc_quest_markers(markers: Dictionary) -> void:
 	_npc_quest_markers = markers.duplicate()
 	_dirty = true
 	if visible:
-		_refresh_canvas()
+		_refresh_canvas(false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not visible or _session == null:
 		return
 	var world: ClientWorldController = _session.get_client_world()
@@ -139,11 +162,22 @@ func _process(_delta: float) -> void:
 	var pos: Vector2 = world.get_local_player_position()
 	var fid: String = _session.get_current_floor_id()
 	var lid: String = _session.get_current_layer_id()
-	if _dirty or fid != _last_drawn_floor or lid != _last_drawn_layer or pos.distance_squared_to(_last_drawn_pos) > 4.0:
-		_refresh_canvas()
+	var floor_changed: bool = (fid != _last_drawn_floor)
+	if _dirty or floor_changed or lid != _last_drawn_layer or pos.distance_squared_to(_last_drawn_pos) > 4.0:
+		_refresh_canvas(floor_changed)
+
+	# Smooth horizontal keyboard panning (A/D or Left/Right) while player movement is safely paused.
+	if _canvas != null and _canvas.is_scrollable():
+		var pan_dir: float = 0.0
+		if Input.is_action_pressed(&"move_left") or Input.is_key_pressed(KEY_LEFT):
+			pan_dir -= 1.0
+		if Input.is_action_pressed(&"move_right") or Input.is_key_pressed(KEY_RIGHT):
+			pan_dir += 1.0
+		if absf(pan_dir) > 0.01:
+			_canvas.pan_by_world_dx(pan_dir * KEY_PAN_SPEED_PX_SEC * delta)
 
 
-func _refresh_canvas() -> void:
+func _refresh_canvas(recenter: bool = false) -> void:
 	if _session == null or _canvas == null:
 		return
 	var world: ClientWorldController = _session.get_client_world()
@@ -169,4 +203,9 @@ func _refresh_canvas() -> void:
 	_canvas.party_pins = _party_pins_by_floor.get(floor_id, []) as Array
 	_canvas.corpse_info = world.get_corpse_info()
 	_canvas.npc_quest_markers = _npc_quest_markers
-	_canvas.queue_redraw()
+	if _center_button != null:
+		_center_button.visible = _canvas.is_scrollable()
+	if recenter:
+		_canvas.center_on_player()
+	else:
+		_canvas.queue_redraw()

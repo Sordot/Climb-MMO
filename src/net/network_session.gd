@@ -1036,6 +1036,16 @@ func request_dev_damage_boss_half() -> void:
 		_rpc_request_dev_damage_boss_half.rpc_id(1)
 
 
+func request_dev_tp_echoing_floor2() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_tp_floor.rpc_id(1, "floor_02", 3)
+
+
+func request_dev_tp_obsidian_floor3() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_dev_tp_floor.rpc_id(1, "floor_03", 5)
+
+
 func request_dev_tp_floor2() -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_dev_tp_floor2.rpc_id(1)
@@ -1380,6 +1390,13 @@ func _rpc_request_interact() -> void:
 			_rpc_server_notice.rpc_id(sender_id, str(alloc.get("reason", "Cannot enter dungeon.")), true)
 			return
 		target_layer = str(alloc["layer_id"])
+	elif target_cfg.has_hub_phasing and portal.target_spawn_id != "center":
+		# Guardrail (Slice 0.17): Exiting Sunken Den to Floor 3's eastern Obsidian Threshold (outside hub)
+		# allocates a party-aware wing layer immediately so party members stay co-located with zero flicker.
+		var dest_spawn: Vector2 = _zone_manager.get_floor_spawn_position(target_cfg.floor_id, portal.target_spawn_id)
+		if dest_spawn.x < target_cfg.hub_min_x or dest_spawn.x > target_cfg.hub_max_x:
+			var party_members_exit: Array[int] = _party_service.get_party_members(sender_id)
+			target_layer = _zone_manager.allocate_wing_layer(sender_id, target_cfg.floor_id, party_members_exit)
 
 	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, portal.target_floor_id, portal.target_spawn_id, target_layer)
 	if result.is_empty():
@@ -1481,12 +1498,26 @@ func _rpc_request_use_potion(preferred_uid: int) -> void:
 		return
 
 	var healed: float = cstate.apply_potion_heal(float(res["heal_amount"]))
+	var mana_amt: float = float(res.get("restore_mana_amount", 0.0))
+	var mana_restored: float = 0.0
+	if mana_amt > 0.0 and cstate.max_mana > 0.0:
+		var before_mp: float = cstate.mana
+		cstate.mana = minf(cstate.max_mana, cstate.mana + mana_amt)
+		mana_restored = cstate.mana - before_mp
+	var cleansed: bool = false
+	if bool(res.get("cleanses_hostile_dots", false)):
+		cstate.status_effects.clear_hostile_dots()
+		cleansed = true
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
 
 	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
 	if inst != null and inst.combat_runtime != null:
 		inst.combat_runtime.queue_floating_text("+%d HP" % int(roundf(healed)), player.global_position + Vector2(0.0, -60.0), Color(0.36, 0.96, 0.48, 1.0))
+		if mana_restored > 0.5:
+			inst.combat_runtime.queue_floating_text("+%d MP" % int(roundf(mana_restored)), player.global_position + Vector2(0.0, -76.0), Color(0.38, 0.80, 1.0, 1.0))
+		if cleansed:
+			inst.combat_runtime.queue_floating_text("CLEANSED!", player.global_position + Vector2(0.0, -90.0), Color(0.54, 0.98, 0.84, 1.0))
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1899,10 +1930,18 @@ func _rpc_request_dev_damage_boss_half() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_dev_tp_floor(target_floor_id: String, min_lv: int) -> void:
+	_execute_dev_tp_floor(multiplayer.get_remote_sender_id(), target_floor_id, min_lv)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_dev_tp_floor2() -> void:
+	_execute_dev_tp_floor(multiplayer.get_remote_sender_id(), "floor_04", 5)
+
+
+func _execute_dev_tp_floor(sender_id: int, target_floor_id: String, min_lv: int) -> void:
 	if not is_server_mode or _zone_manager == null:
 		return
-	var sender_id: int = multiplayer.get_remote_sender_id()
 	var record: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
 	if record == null or cstate == null:
@@ -1911,18 +1950,19 @@ func _rpc_request_dev_tp_floor2() -> void:
 		_rpc_server_notice.rpc_id(sender_id, "Reclaim your corpse before teleporting.", true)
 		return
 
-	if record.level < 4:
-		record.level = 4
+	if record.level < min_lv:
+		record.level = min_lv
 		record.xp = 0
 		cstate.update_level(record.level, true)
 
-	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, "floor_02", "center", "hub")
+	var result: Dictionary = _zone_manager.transfer_peer_to_floor(sender_id, target_floor_id, "center", "hub")
 	if result.is_empty():
 		return
 
 	_cancel_peer_trade(sender_id, "Trade cancelled (teleported).")
 	cstate.cancel_gather_channel()
-	record.floor_id = "floor_02"
+	cstate.status_effects.clear_hostile_dots()
+	record.floor_id = target_floor_id
 	record.spawn_id = "center"
 	_repository.save(record)
 	_peer_input_queues[sender_id] = []
@@ -1932,12 +1972,14 @@ func _rpc_request_dev_tp_floor2() -> void:
 	var party_members: Array[int] = _party_service.get_party_members(sender_id)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
 
-	_rpc_enter_zone.rpc_id(sender_id, "floor_02", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
-	_update_peer_fog_of_war(sender_id, "floor_02", spawn_pos)
-	_push_full_fog_for_floor(sender_id, "floor_02")
+	_rpc_enter_zone.rpc_id(sender_id, target_floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(sender_id, target_floor_id, spawn_pos)
+	_push_full_fog_for_floor(sender_id, target_floor_id)
 	_push_talents_state(sender_id)
 	_push_corpse_state(sender_id)
-	_rpc_server_notice.rpc_id(sender_id, "Teleported to Floor 2 Hub (Lv %d)." % record.level, false)
+	var fcfg: FloorConfig = _zone_manager.get_floor_config(target_floor_id)
+	var fname: String = fcfg.display_name if fcfg != null else target_floor_id
+	_rpc_server_notice.rpc_id(sender_id, "Teleported to %s Hub (Lv %d)." % [fname, record.level], false)
 	_emit_server_telemetry()
 
 
@@ -1954,7 +1996,7 @@ func _rpc_request_party_toggle() -> void:
 		affected_peers = _party_service.leave_party(sender_id)
 		print("[SERVER] Peer %d left party" % sender_id)
 		_rpc_server_notice.rpc_id(sender_id, "Left party (Solo phasing active)", false)
-		_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 2 Hub.")
+		_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 4 Hub.")
 	else:
 		var party_id: int = _party_service.join_or_create_dev_party(sender_id)
 		affected_peers = _party_service.get_party_members(sender_id)
@@ -2319,12 +2361,12 @@ func _evict_from_dungeon_if_needed(peer_id: int, reason: String) -> void:
 		return
 
 	_cancel_peer_trade(peer_id, "Trade cancelled (left dungeon).")
-	var result: Dictionary = _zone_manager.transfer_peer_to_floor(peer_id, "floor_02", "center", "hub")
+	var result: Dictionary = _zone_manager.transfer_peer_to_floor(peer_id, "floor_03", "center", "hub")
 	if result.is_empty():
 		return
 
 	cstate.cancel_gather_channel()
-	record.floor_id = "floor_02"
+	record.floor_id = "floor_03"
 	record.spawn_id = "center"
 	_repository.save(record)
 	_peer_input_queues[peer_id] = []
@@ -2333,9 +2375,9 @@ func _evict_from_dungeon_if_needed(peer_id: int, reason: String) -> void:
 	var party_id: int = _party_service.get_party_id(peer_id)
 	var party_members: Array[int] = _party_service.get_party_members(peer_id)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
-	_rpc_enter_zone.rpc_id(peer_id, "floor_02", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
-	_update_peer_fog_of_war(peer_id, "floor_02", spawn_pos)
-	_push_full_fog_for_floor(peer_id, "floor_02")
+	_rpc_enter_zone.rpc_id(peer_id, "floor_03", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_update_peer_fog_of_war(peer_id, "floor_03", spawn_pos)
+	_push_full_fog_for_floor(peer_id, "floor_03")
 	_push_corpse_state(peer_id)
 	_rpc_server_notice.rpc_id(peer_id, reason, true)
 	_emit_server_telemetry()
@@ -2553,7 +2595,7 @@ func _rpc_request_party_leave() -> void:
 			_push_party_state(mid)
 			if mid != sender_id:
 				_rpc_server_notice.rpc_id(mid, "P%d left the party." % sender_id, false)
-	_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 2 Hub.")
+	_evict_from_dungeon_if_needed(sender_id, "Left party inside dungeon — returned to Floor 4 Hub.")
 	_broadcast_party_frames()
 	_emit_server_telemetry()
 
@@ -2578,7 +2620,7 @@ func _rpc_request_party_kick(target_peer_id: int) -> void:
 			else:
 				_rpc_server_notice.rpc_id(mid, "P%d was kicked from the party." % target_peer_id, false)
 
-	_evict_from_dungeon_if_needed(target_peer_id, "Removed from party inside dungeon — returned to Floor 2 Hub.")
+	_evict_from_dungeon_if_needed(target_peer_id, "Removed from party inside dungeon — returned to Floor 4 Hub.")
 	_broadcast_party_frames()
 	_emit_server_telemetry()
 

@@ -131,6 +131,8 @@ func _ready() -> void:
 		_system_menu.god_mode_toggle_requested.connect(_session.request_dev_toggle_god_mode)
 		_system_menu.clear_lockouts_requested.connect(_session.request_dev_clear_lockouts)
 		_system_menu.damage_boss_half_requested.connect(_session.request_dev_damage_boss_half)
+		_system_menu.tp_echoing_floor2_requested.connect(_session.request_dev_tp_echoing_floor2)
+		_system_menu.tp_obsidian_floor3_requested.connect(_session.request_dev_tp_obsidian_floor3)
 		_system_menu.tp_floor2_requested.connect(_session.request_dev_tp_floor2)
 		_system_menu.telemetry_toggle_requested.connect(_toggle_telemetry_overlay)
 		_audio_manager = CombatAudioManager.new()
@@ -456,6 +458,9 @@ func _sync_ui_combat_block() -> void:
 		return
 	var any_open: bool = _any_gameplay_panel_open() or (is_instance_valid(_system_menu) and _system_menu.visible)
 	_session.set_ui_skills_blocked(any_open)
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw != null:
+		cw.set_map_open(is_instance_valid(_map_overlay) and _map_overlay.visible)
 
 
 func _process(delta: float) -> void:

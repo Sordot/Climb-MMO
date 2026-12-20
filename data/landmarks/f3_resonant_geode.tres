@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f3_resonant_geode"
+title = "Resonant Violet Geode"
+short_label = "Violet Geode"
+subtitle = "Crystalline Basalt · West Prism Gallery"
+lore_body = "A fractured obsidian geode hums softly along the gallery bedrock, its jagged violet needles glowing with the exact mineral signature found on the Stoneback Matriarch's dorsal plates:\n\n\"Assay Log 11 — Tap the seam with iron and the whole vault answers back in pitch. Whatever heat fused Floor 3's basalt also fed these purple veins from below.\""
+discovery_xp = 18
+base_texture_path = "res://assets/sprites/props/landmark_waystone.png"
+glow_texture_path = "res://assets/sprites/props/landmark_waystone_glow.png"
+halo_color = Color(0.76, 0.38, 0.98, 1)
+sprite_offset = Vector2(0, -24)
+interact_radius = 56.0

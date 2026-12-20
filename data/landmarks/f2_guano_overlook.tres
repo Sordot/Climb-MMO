@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="LoreLandmarkConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/lore_landmark_config.gd" id="1_cfg"]
+
+[resource]
+script = ExtResource("1_cfg")
+landmark_id = "f2_guano_overlook"
+title = "Guano Roost Overlook"
+short_label = "Roost Overlook"
+subtitle = "Chiseled Cairn · Deep West Vault"
+lore_body = "Stacked atop the westernmost bedrock ledge, weathered survey boards overlook the echoing roost chasm:\n\n\"West Vault Terminus — The upper timber loft still holds our sealed emergency pack. Watch the shale floor below: armored Scorpions nest beneath the bat roosts to scavenge fallen prey. Keep off the stone if you need to reset a bad pull.\""
+discovery_xp = 16
+base_texture_path = "res://assets/sprites/props/landmark_journal_camp.png"
+glow_texture_path = "res://assets/sprites/props/landmark_journal_camp_glow.png"
+halo_color = Color(1, 0.76, 0.36, 1)
+sprite_offset = Vector2(0, -16)
+interact_radius = 56.0

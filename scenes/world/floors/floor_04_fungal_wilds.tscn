@@ -1,0 +1,314 @@
+[gd_scene load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://src/sim/world/floor_04_fungal_wilds.gd" id="1_script"]
+[ext_resource type="TileSet" path="res://assets/sprites/world/floor_02_tileset.tres" id="2_tileset"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/climbable_ladder.tscn" id="3_ladder"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/zone_portal.tscn" id="4_portal"]
+[ext_resource type="Script" path="res://src/sim/enemies/mob_spawn_marker.gd" id="5_mob_spawn"]
+[ext_resource type="Resource" path="res://data/mobs/sporeback_beetle.tres" id="6_beetle"]
+[ext_resource type="Resource" path="res://data/mobs/fungal_golem.tres" id="7_golem"]
+[ext_resource type="Resource" path="res://data/mobs/obsidian_viper.tres" id="8_viper"]
+[ext_resource type="Resource" path="res://data/mobs/cavern_bat.tres" id="9_bat"]
+[ext_resource type="Resource" path="res://data/mobs/shale_scorpion.tres" id="10_scorpion"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/quest_npc.tscn" id="11_quest_npc"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/gathering_node.tscn" id="12_gather_node"]
+[ext_resource type="Resource" path="res://data/gathering/luminous_sporecap_node.tres" id="13_spore_cfg"]
+[ext_resource type="Resource" path="res://data/gathering/deep_cobalt_vein.tres" id="14_cobalt_cfg"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/explorer_cache.tscn" id="15_cache"]
+[ext_resource type="Resource" path="res://data/caches/f4_deep_cache.tres" id="16_f4_cache"]
+[ext_resource type="PackedScene" path="res://scenes/world/props/lore_landmark.tscn" id="17_landmark"]
+[ext_resource type="Resource" path="res://data/landmarks/f4_survey_marker.tres" id="18_lm_survey"]
+[ext_resource type="Resource" path="res://data/landmarks/f4_fungal_monolith.tres" id="19_lm_monolith"]
+[ext_resource type="Resource" path="res://data/landmarks/f4_sunlit_root_rift.tres" id="20_lm_rift"]
+[ext_resource type="Resource" path="res://data/landmarks/f4_sealed_floor5_gate.tres" id="21_lm_gate"]
+
+[node name="Floor04FungalWilds" type="Node2D"]
+script = ExtResource("1_script")
+min_bound_x = -5120.0
+max_bound_x = 5056.0
+has_central_hub = true
+hub_min_x = -448.0
+hub_max_x = 0.0
+
+[node name="VisualMarkers" type="Node2D" parent="."]
+z_index = -10
+
+[node name="Background" type="ColorRect" parent="VisualMarkers"]
+offset_left = -6400.0
+offset_top = -1200.0
+offset_right = 6400.0
+offset_bottom = 600.0
+mouse_filter = 2
+color = Color(0.05, 0.08, 0.11, 1)
+
+[node name="BackdropTilesLayer" type="TileMapLayer" parent="."]
+z_index = -6
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+collision_enabled = false
+
+[node name="SolidTerrainLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="OneWayPlatformsLayer" type="TileMapLayer" parent="."]
+z_index = -4
+texture_filter = 1
+tile_set = ExtResource("2_tileset")
+
+[node name="Props" type="Node2D" parent="."]
+z_index = -3
+
+[node name="LadderWestHollow" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-4544, 0)
+width_px = 32.0
+height_px = 192.0
+
+[node name="LadderGrotto" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(-1168, 0)
+width_px = 32.0
+height_px = 192.0
+
+[node name="LadderCanopy" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(160, 0)
+width_px = 32.0
+height_px = 192.0
+
+[node name="LadderCausewayWest" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(1568, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderCausewayEast" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(2208, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="LadderSunlitEast" parent="Props" instance=ExtResource("3_ladder")]
+position = Vector2(3648, 0)
+width_px = 32.0
+height_px = 224.0
+
+[node name="SpawnPoints" type="Node2D" parent="."]
+
+[node name="center" type="Marker2D" parent="SpawnPoints"]
+position = Vector2(-208, 0)
+
+[node name="Portals" type="Node2D" parent="."]
+z_index = -2
+
+[node name="DescendToFloor03" parent="Portals" instance=ExtResource("4_portal")]
+position = Vector2(-368, 0)
+portal_id = "descend_floor_03"
+target_floor_id = "floor_03"
+target_spawn_id = "center"
+prompt_text = "[E] Descend to Floor 3"
+world_label = "Floor 3"
+arch_color = Color(0.76, 0.38, 0.96, 0.92)
+
+[node name="MobSpawns" type="Node2D" parent="."]
+
+[node name="GolemCampW2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4768, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_golem")
+
+[node name="BatCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-4128, -160)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("9_bat")
+
+[node name="BeetleCampW2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-2624, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_beetle")
+
+[node name="ViperCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-1728, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("8_viper")
+
+[node name="BeetleCampW1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(-992, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_beetle")
+
+[node name="BeetleCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(576, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("6_beetle")
+
+[node name="GolemCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(1952, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_golem")
+
+[node name="ScorpionCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(2624, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("10_scorpion")
+
+[node name="ViperCampE1" type="Marker2D" parent="MobSpawns"]
+position = Vector2(3392, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("8_viper")
+
+[node name="GolemCampE2" type="Marker2D" parent="MobSpawns"]
+position = Vector2(4160, 0)
+script = ExtResource("5_mob_spawn")
+mob_config = ExtResource("7_golem")
+
+[node name="Npcs" type="Node2D" parent="."]
+z_index = -1
+
+[node name="FieldMycologist" parent="Npcs" instance=ExtResource("11_quest_npc")]
+position = Vector2(-112, 0)
+npc_id = "field_mycologist"
+display_name = "Field Mycologist Lyra"
+world_label = "Mycologist Lyra"
+prompt_text = "[E] Talk"
+interact_radius = 52.0
+sprite_sheet_path = "res://assets/sprites/npcs/mycologist_npc.png"
+chatter_lines = PackedStringArray("Luminous Sporecaps bloom across both the Ancient Hollow west and the Canopy east!", "Step clear when a Sporeback Beetle hunches and glows bright teal-orange!", "Root-Seer Senna is camped further west beyond the Glowing Monolith.")
+
+[node name="RootSeerSenna" parent="Npcs" instance=ExtResource("11_quest_npc")]
+position = Vector2(-3424, -96)
+npc_id = "root_seer_senna"
+display_name = "Root-Seer Senna"
+world_label = "Root-Seer Senna"
+prompt_text = "[E] Talk"
+interact_radius = 52.0
+sprite_sheet_path = "res://assets/sprites/npcs/root_seer_senna_npc.png"
+chatter_lines = PackedStringArray("Breathe deep — cool surface air is leaking down through the Floor 5 roots!", "Jump clean when a Fungal Golem slams both fists into the stone.", "Bring me Spore Sacs and Heartstones and I'll share my best tonics.")
+
+[node name="StrandedProspector" parent="Npcs" instance=ExtResource("11_quest_npc")]
+position = Vector2(1464, -96)
+npc_id = "stranded_prospector"
+display_name = "Stranded Prospector Bram"
+world_label = "Prospector Bram"
+prompt_text = "[E] Talk"
+interact_radius = 52.0
+sprite_sheet_path = "res://assets/sprites/npcs/prospector_npc.png"
+chatter_lines = PackedStringArray("Deep Cobalt Veins only grow in solid bedrock — check the outcrops and hollow ledges!", "Keep east past the Golems to reach the Sunlit Root Rift and Sealed Floor 5 Gate.", "There's a delver's stash perched right atop the crown arch.")
+
+[node name="GatheringNodes" type="Node2D" parent="."]
+z_index = -1
+
+[node name="CobaltVeinWest3" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-5072, -96)
+node_uid = "f4_cobalt_w3"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinWest2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-3520, -96)
+node_uid = "f4_cobalt_w2"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinWest1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-1344, -64)
+node_uid = "f4_cobalt_w1"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinEast1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(240, -64)
+node_uid = "f4_cobalt_e1"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinEast2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(1352, -96)
+node_uid = "f4_cobalt_e2"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinEast3" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(2784, -64)
+node_uid = "f4_cobalt_e3"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="CobaltVeinEast4" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(4480, -64)
+node_uid = "f4_cobalt_e4"
+config = ExtResource("14_cobalt_cfg")
+
+[node name="SporecapWest4" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-4448, 0)
+node_uid = "f4_spore_w4"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapWest3" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-2816, 0)
+node_uid = "f4_spore_w3"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapWest2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-1440, -192)
+node_uid = "f4_spore_w2"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapWest1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-720, -64)
+node_uid = "f4_spore_w1"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapEast1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(224, -192)
+node_uid = "f4_spore_e1"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapEast2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(832, -288)
+node_uid = "f4_spore_e2"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapEast3" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(2144, 0)
+node_uid = "f4_spore_e3"
+config = ExtResource("13_spore_cfg")
+
+[node name="SporecapEast4" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(3776, -224)
+node_uid = "f4_spore_e4"
+config = ExtResource("13_spore_cfg")
+
+[node name="Caches" type="Node2D" parent="."]
+z_index = -1
+
+[node name="MyceliumLoftCache" parent="Caches" instance=ExtResource("15_cache")]
+position = Vector2(-4992, -256)
+cache_uid = "f4_cache_mycelium_loft"
+config = ExtResource("16_f4_cache")
+
+[node name="CausewayCrownCache" parent="Caches" instance=ExtResource("15_cache")]
+position = Vector2(1824, -320)
+cache_uid = "f4_cache_causeway"
+config = ExtResource("16_f4_cache")
+
+[node name="SunlitCrownCache" parent="Caches" instance=ExtResource("15_cache")]
+position = Vector2(4048, -288)
+cache_uid = "f4_cache_sunlit_crown"
+config = ExtResource("16_f4_cache")
+
+[node name="Landmarks" type="Node2D" parent="."]
+z_index = -2
+
+[node name="SurveyMarker" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(-272, 0)
+landmark_id = "f4_survey_marker"
+config = ExtResource("18_lm_survey")
+
+[node name="FungalMonolith" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(-2016, -96)
+landmark_id = "f4_fungal_monolith"
+config = ExtResource("19_lm_monolith")
+
+[node name="SunlitRootRift" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(4576, -64)
+landmark_id = "f4_sunlit_root_rift"
+config = ExtResource("20_lm_rift")
+
+[node name="SealedFloor5Gate" parent="Landmarks" instance=ExtResource("17_landmark")]
+position = Vector2(4944, 0)
+landmark_id = "f4_sealed_floor5_gate"
+config = ExtResource("21_lm_gate")
+
+[node name="Entities" type="Node2D" parent="."]

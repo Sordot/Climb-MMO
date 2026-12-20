@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/tusk_trimmed_cap.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "tusk_trimmed_cap"
+display_name = "Tusk-Trimmed Cap"
+description = "Tough cured boarhide hunting cap reinforced along the brow with curved tusk splints."
+rarity = 1
+item_type = 1
+equip_slot = 3
+bind_type = 0
+weapon_type = 0
+armor_weight = 2
+is_two_handed = false
+bonus_hp = 10.0
+bonus_damage = 2.0
+bonus_defense = 2.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 110
+buy_price = 0
+sell_value = 3
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/helm_spider_silk_hood.png"
+equip_tint = Color(0.84, 0.62, 0.44, 1)
+visual_color = Color(0.68, 0.48, 0.34, 1)

@@ -17,4 +17,4 @@ ingredient_2_qty = 0
 output_item = ExtResource("2_tonic")
 output_qty = 1
 profession_xp_reward = 45
-first_craft_char_xp = 85
+first_craft_char_xp = 35

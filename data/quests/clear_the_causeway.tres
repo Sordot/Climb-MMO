@@ -7,9 +7,9 @@
 [sub_resource type="Resource" id="obj_boars"]
 script = ExtResource("2_obj")
 objective_type = 0
-target_id = "ironback_boar"
-description = "Ironback Boars cleared along the Wilds"
-required_count = 3
+target_id = "fungal_golem"
+description = "Fungal Golems shattered along the Wilds"
+required_count = 2
 consume_on_turn_in = false
 
 [sub_resource type="Resource" id="obj_cobalt"]
@@ -29,17 +29,17 @@ quantity = 2
 script = ExtResource("1_quest")
 quest_id = "clear_the_causeway"
 title = "Clear the Causeway"
-level = 5
-min_level = 4
+level = 8
+min_level = 5
 giver_npc_id = "stranded_prospector"
 turn_in_npc_id = "stranded_prospector"
 prerequisite_quest_ids = PackedStringArray()
-summary = "Slay 3 Ironback Boars and mine 3 Deep Cobalt Ore for Stranded Prospector Bram on the Ruin Causeway."
-offer_text = "Those Ironback Boars have been charging right across my haul route between the Fungal Canopy and the Deep Overlook. Knock down three of those armored brutes and chip 3 Deep Cobalt Ore from the causeway veins so I can pack my assay back to camp!"
-progress_text = "Look for Deep Cobalt Veins anchored in solid rock outcrops, beside my refuge, and out in the Weeping Root Grotto west of Arrival Camp."
-completion_text = "Now that's proper Delver work! Pure cobalt crystal and a quiet causeway at last. Take these Cobalt-Infused Salves and coin — you'll want them if you brave the Sunken Den eastward."
+summary = "Shatter 2 Fungal Golems and mine 3 Deep Cobalt Ore for Stranded Prospector Bram on the Ruin Causeway."
+offer_text = "Towering Fungal Golems have been pounding the stonework right along my haul route between the Ruin Causeway and the Sunlit Root Threshold. Topple two of those mossy juggernauts and chip 3 Deep Cobalt Ore from the bedrock veins so I can pack my assay back to camp!"
+progress_text = "When a Fungal Golem raises both fists overhead, jump over its twin floor shockwaves! Deep Cobalt Veins sit strictly on solid bedrock terraces across both wings."
+completion_text = "Now that's proper Delver work! Pure cobalt crystal and a quiet causeway at last. Take these Cobalt-Infused Salves and coin — you'll want them whenever the Floor 5 Gate finally opens."
 objectives = Array[ExtResource("2_obj")]([SubResource("obj_boars"), SubResource("obj_cobalt")])
-reward_xp = 285
-reward_gold = 95
+reward_xp = 3400
+reward_gold = 32
 guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_salves")])
 choice_items = Array[ExtResource("3_rew")]([])

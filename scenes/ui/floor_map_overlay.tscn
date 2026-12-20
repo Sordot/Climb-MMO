@@ -16,7 +16,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(880, 356)
+custom_minimum_size = Vector2(880, 362)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center/Panel"]
@@ -25,6 +25,7 @@ theme_override_constants/separation = 6
 
 [node name="Header" type="HBoxContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
+theme_override_constants/separation = 6
 
 [node name="TitleLabel" type="Label" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
@@ -32,13 +33,20 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "Floor Map [M]"
 
+[node name="CenterButton" type="Button" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "Center"
+
 [node name="CloseButton" type="Button" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
 focus_mode = 0
 text = "X"
 
 [node name="MapCanvas" type="Control" parent="Center/Panel/VBox"]
-custom_minimum_size = Vector2(856, 260)
+clip_contents = true
+custom_minimum_size = Vector2(856, 266)
 layout_mode = 2
 size_flags_vertical = 3
 texture_filter = 1
@@ -60,5 +68,5 @@ theme_override_constants/separation = 9
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
 modulate = Color(0.62, 0.69, 0.78, 1)
-text = "Party & Corpse pins always show through Fog of War  ·  Landmarks reveal as you explore"
+text = "Drag map or A/D / ←→ to pan  ·  Center [Home]  ·  Party & Corpse pins always show through Fog of War"
 horizontal_alignment = 1

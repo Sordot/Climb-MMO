@@ -23,11 +23,14 @@ extends Node2D
 	"carved_totem",
 	"starter_tunic",
 	"climbers_boots",
+	"spider_silk_hood",
+	"boarhide_jerkin",
+	"iron_cuirass",
 ]
 
 const SPRITE_SHEET_PATH: String = "res://assets/sprites/props/npc_quartermaster.png"
 const CHATTER_LINES: Array[String] = [
-	"Keep your steel mended — cracked armor won't hold on Floor 2.",
+	"Keep your steel mended — cracked armor won't hold in the Fungal Wilds.",
 	"Fresh red tonics and sturdy bucklers, right off the anvil.",
 	"Bring me spider fangs and boar spoils; I pay fair Sanctuary gold.",
 	"Mind the Matriarch's charge if you venture into the Sunken Den.",

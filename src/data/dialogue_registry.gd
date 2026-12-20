@@ -7,9 +7,17 @@ const DIALOGUE_PATHS: Array[String] = [
 	"res://data/dialogue/sanctuary_quartermaster.tres",
 	"res://data/dialogue/sanctuary_vault.tres",
 	"res://data/dialogue/lore_archivist.tres",
+	"res://data/dialogue/quarry_foreman.tres",
 	"res://data/dialogue/field_scout.tres",
 	"res://data/dialogue/relic_seeker.tres",
+	"res://data/dialogue/camp_chef_bramble.tres",
+	"res://data/dialogue/venom_scout_taren.tres",
+	"res://data/dialogue/echo_cartographer_orla.tres",
+	"res://data/dialogue/crystal_assayer_kael.tres",
+	"res://data/dialogue/vanguard_captain_rhen.tres",
+	"res://data/dialogue/trapped_miner_dobb.tres",
 	"res://data/dialogue/field_mycologist.tres",
+	"res://data/dialogue/root_seer_senna.tres",
 	"res://data/dialogue/stranded_prospector.tres",
 ]
 
