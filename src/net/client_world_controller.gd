@@ -557,10 +557,17 @@ func sample_and_predict(delta: float) -> Array:
 		var move_input: float = Input.get_axis(&"move_left", &"move_right")
 		var local_class_id: String = _last_local_snap.class_id if _last_local_snap != null else "knight"
 
-		# Forgiving facing/aim: snap cursor when >= 6px offset; fall back to held move direction or facing.
-		var is_ranged_aim_class: bool = (local_class_id == "wizard" or local_class_id == "trapper" or local_class_id == "mystic")
+		# Forgiving facing/aim: check equipped weapon ranged flag for crisp melee vs. ranged reticle behavior.
+		var is_ranged_weapon_equipped: bool = false
+		if _last_local_snap != null:
+			var wid_aim: String = str(_last_local_snap.equipped_item_ids.get("weapon", ""))
+			if not wid_aim.is_empty():
+				var wcfg_aim: ItemConfig = ItemRegistry.get_item(wid_aim)
+				if wcfg_aim != null:
+					is_ranged_weapon_equipped = bool(wcfg_aim.get_effective_attack_profile().get("is_ranged", false))
+		var is_ranged_aim_class: bool = is_ranged_weapon_equipped or (local_class_id == "wizard" or local_class_id == "trapper" or local_class_id == "mystic")
 		var aim_dir: Vector2 = Vector2(float(_local_player.facing), 0.0)
-		if is_ranged_aim_class:
+		if is_ranged_weapon_equipped or (local_class_id == "wizard" or local_class_id == "mystic"):
 			if aim_vec.length_squared() >= 36.0:
 				aim_dir = aim_vec.normalized()
 			elif absf(move_input) > 0.1:
@@ -571,7 +578,7 @@ func sample_and_predict(delta: float) -> Array:
 			elif absf(move_input) > 0.1:
 				aim_dir = Vector2(signf(move_input), 0.0)
 
-		# Subtle client-only mouse-aim reticle for ranged classes (disabled on headless or when UI panels open).
+		# Subtle client-only mouse-aim reticle for ranged weapons / casters (disabled on headless or when UI panels open).
 		if is_instance_valid(_vfx_layer):
 			var show_reticle: bool = is_ranged_aim_class and not _is_ghost and not _ui_panel_blocks_skills
 			_vfx_layer.set_aim_reticle(show_reticle, mouse_world)
@@ -603,8 +610,20 @@ func sample_and_predict(delta: float) -> Array:
 				_clear_skill_buffer()
 			elif _is_local_skill_ready(_buffered_skill_slot):
 				frame.skill_slot_pressed = _buffered_skill_slot
-				frame.aim_dir = _buffered_aim_dir
+				# Fix Bug #4: Refresh buffered skill aim to live turnaround/cursor direction when firing!
+				frame.aim_dir = aim_dir if aim_dir.length_squared() > 0.001 else _buffered_aim_dir
 				_clear_skill_buffer()
+
+	# Fix Bug #1 & #2: Predict immediate facing lock on local basic/offensive skill press so 1-frame turnarounds stay synced.
+	if frame.skill_slot_pressed >= 0 and not _is_ghost and not frame.dodge_just_pressed:
+		if absf(frame.aim_dir.x) > 0.05:
+			var pred_dir: int = 1 if frame.aim_dir.x > 0.0 else -1
+			var is_def_rmb: bool = frame.skill_slot_pressed == 1 and _last_local_snap != null and (_last_local_snap.class_id == "knight" or _last_local_snap.class_id == "wizard" or _last_local_snap.class_id == "bandit" or _last_local_snap.class_id == "trapper")
+			if is_def_rmb:
+				_local_player.clear_attack_facing_lock()
+				_local_player.set_facing_direct(pred_dir)
+			else:
+				_local_player.lock_attack_facing(pred_dir, PlayerController.ATTACK_FACING_LOCK_MIN_SEC)
 
 	var prev_state: PlayerController.MoveState = _local_player.current_state
 	var prev_vy: float = _local_player.velocity.y
@@ -870,12 +889,45 @@ func play_combat_events(events: Array) -> void:
 			var is_heavy: bool = ev.size() >= 8 and int(ev[7]) != 0
 			var actor_peer: int = int(ev[8]) if ev.size() >= 9 else 0
 			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else "sword_swing"
+			var wtype_ev: int = int(ev[10]) if ev.size() >= 11 else (int(ItemConfig.WeaponType.NUNCHUCKS) if sfx_id == "nunchuck_swing" else 0)
+			var cstep_ev: int = int(ev[11]) if ev.size() >= 12 else 0
+			var is_dw_ev: bool = ev.size() >= 13 and int(ev[12]) != 0
 			_trigger_player_melee_lunge(actor_peer, dir_x, is_heavy)
 			if is_instance_valid(_vfx_layer):
+				var actor_vis: PlayerVisuals = _resolve_actor_visuals(actor_peer)
 				var shoulder_pivot: Vector2 = _resolve_actor_shoulder_pivot(actor_peer, world_pos, box_w, dir_x)
-				_vfx_layer.spawn_melee_slash(shoulder_pivot, box_w, float(dir_x), Color.hex(int(ev[3])), is_heavy)
+				var feet_anchor: Vector2 = shoulder_pivot + Vector2(0.0, 24.0)
+				_vfx_layer.spawn_melee_slash(shoulder_pivot, box_w, float(dir_x), Color.hex(int(ev[3])), is_heavy, wtype_ev, cstep_ev, is_dw_ev, feet_anchor, actor_vis)
 			if _audio_manager != null and not sfx_id.is_empty():
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, actor_peer == _local_peer_id)
+
+		elif kind == "proj_launch":
+			var v_kind_l: int = int(ev[4])
+			var aim_l: Vector2 = Vector2(float(ev[5]), float(ev[6])) if ev.size() >= 7 else Vector2.RIGHT
+			var actor_peer_l: int = int(ev[7]) if ev.size() >= 8 else 0
+			var launch_sfx: String = str(ev[8]) if ev.size() >= 9 else ""
+			var is_heavy_l: bool = ev.size() >= 10 and int(ev[9]) != 0
+			var actor_vis_l: PlayerVisuals = _resolve_actor_visuals(actor_peer_l)
+			var fallback_face: int = _local_player.facing if (actor_peer_l == _local_peer_id and is_instance_valid(_local_player)) else (actor_vis_l._facing if is_instance_valid(actor_vis_l) else 1)
+			var dir_x_l: int = (1 if aim_l.x >= 0.0 else -1) if absf(aim_l.x) > 0.05 else fallback_face
+			_trigger_player_ranged_release(actor_peer_l, dir_x_l, is_heavy_l)
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_proj_muzzle_flash(world_pos, aim_l, v_kind_l, Color.hex(int(ev[3])), actor_vis_l)
+			if _audio_manager != null and not launch_sfx.is_empty():
+				_audio_manager.play_sfx(launch_sfx, world_pos, listener_pos, actor_peer_l == _local_peer_id)
+
+		elif kind == "proj_impact":
+			var v_kind_i: int = int(ev[4])
+			var vdir_i: Vector2 = Vector2(float(ev[5]), float(ev[6])) if ev.size() >= 7 else Vector2.RIGHT
+			var is_wall_i: bool = ev.size() >= 8 and int(ev[7]) != 0
+			var owner_peer_i: int = int(ev[8]) if ev.size() >= 9 else 0
+			var impact_sfx_i: String = str(ev[9]) if ev.size() >= 10 else ""
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_proj_impact_burst(world_pos, vdir_i, v_kind_i, Color.hex(int(ev[3])), is_wall_i)
+			if _audio_manager != null and not impact_sfx_i.is_empty():
+				_audio_manager.play_sfx(impact_sfx_i, world_pos, listener_pos, owner_peer_i == _local_peer_id)
+			if v_kind_i == ProjectileBody.VisualKind.PYROCLASM_FIREBALL and not _bot_enabled and is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 520.0:
+				_camera.add_trauma(0.24, Vector2(vdir_i.x, -0.35))
 
 		elif kind == "hit_impact":
 			var dir_x: float = float(ev[4])
@@ -884,6 +936,7 @@ func play_combat_events(events: Array) -> void:
 			var target_id: int = int(ev[7]) if ev.size() >= 8 else 0
 			var actor_peer: int = int(ev[8]) if ev.size() >= 9 else 0
 			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else ""
+			var wtype_hit: int = int(ev[10]) if ev.size() >= 11 else 0
 
 			if target_kind == 1 and _enemy_proxies.has(target_id):
 				var eproxy: EnemyProxy = _enemy_proxies[target_id] as EnemyProxy
@@ -893,9 +946,12 @@ func play_combat_events(events: Array) -> void:
 				_trigger_player_hit_flash(target_id, is_heavy, dir_x)
 
 			var involves_local: bool = (actor_peer == _local_peer_id) or (target_kind == 2 and target_id == _local_peer_id)
-			if involves_local and is_instance_valid(_camera):
+			if involves_local and not _bot_enabled and is_instance_valid(_camera):
 				var trauma: float = 0.36 if is_heavy else 0.14
 				_camera.add_trauma(trauma, Vector2(dir_x, -0.25))
+				# Guardrail: Subtle 1-2 px micro-camera nudge strictly on local player's landed heavy 2H hits.
+				if actor_peer == _local_peer_id and (wtype_hit == int(ItemConfig.WeaponType.STAFF_2H) or wtype_hit == int(ItemConfig.WeaponType.GREATSWORD_2H)):
+					_camera.add_hit_nudge(dir_x, 2.0 if wtype_hit == int(ItemConfig.WeaponType.GREATSWORD_2H) else 1.5)
 			if _audio_manager != null and not sfx_id.is_empty():
 				_audio_manager.play_sfx(sfx_id, world_pos, listener_pos, involves_local)
 
@@ -930,7 +986,7 @@ func play_combat_events(events: Array) -> void:
 		elif kind == "sfx":
 			var actor_peer: int = int(roundf(float(ev[4])))
 			var sfx_id: String = str(ev[6]) if ev.size() >= 7 else ""
-			if actor_peer > 0 and (sfx_id == "arcane_zap" or sfx_id == "hunting_shot" or sfx_id == "spirit_bolt" or sfx_id == "curse_cast" or sfx_id == "soul_siphon" or sfx_id == "pyro_boom"):
+			if actor_peer > 0 and (sfx_id == "arcane_zap" or sfx_id == "bow_shot" or sfx_id == "hunting_shot" or sfx_id == "spirit_bolt" or sfx_id == "spirit_cast" or sfx_id == "curse_cast" or sfx_id == "soul_siphon" or sfx_id == "pyro_cast" or sfx_id == "pyroclasm_boom"):
 				_trigger_player_attack_anim(actor_peer)
 			if _audio_manager != null and not sfx_id.is_empty():
 				var is_local: bool = (actor_peer == _local_peer_id or actor_peer == 0)
@@ -947,9 +1003,22 @@ func play_combat_events(events: Array) -> void:
 				_camera.add_trauma(trauma, Vector2(0.0, 1.0))
 
 
+func _resolve_actor_visuals(peer_id: int) -> PlayerVisuals:
+	if peer_id == _local_peer_id and is_instance_valid(_local_visuals):
+		return _local_visuals
+	if peer_id > 0 and _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			return rproxy.get_player_visuals()
+	return null
+
+
 func _resolve_actor_shoulder_pivot(peer_id: int, fallback_center: Vector2, box_w: float, dir_x: int) -> Vector2:
+	var vis: PlayerVisuals = _resolve_actor_visuals(peer_id)
+	if vis != null and is_instance_valid(vis):
+		return vis.get_rendered_shoulder_pivot()
 	if peer_id == _local_peer_id and is_instance_valid(_local_player):
-		return _local_player.global_position + Vector2(0.0, -24.0)
+		return _local_player.get_interpolated_global_position() + Vector2(0.0, -24.0)
 	if peer_id > 0 and _remote_proxies.has(peer_id):
 		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
 		if is_instance_valid(rproxy):
@@ -961,11 +1030,28 @@ func _trigger_player_melee_lunge(peer_id: int, dir_x: int, is_heavy: bool) -> vo
 	if peer_id == _local_peer_id and is_instance_valid(_local_player):
 		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
 		if visuals_node is PlayerVisuals:
-			(visuals_node as PlayerVisuals).trigger_melee_lunge(dir_x, is_heavy)
+			var pvis: PlayerVisuals = visuals_node as PlayerVisuals
+			var lock_dur: float = clampf(pvis.get_attack_anim_duration() * 0.65, PlayerController.ATTACK_FACING_LOCK_MIN_SEC, PlayerController.ATTACK_FACING_LOCK_MAX_SEC)
+			_local_player.lock_attack_facing(dir_x, lock_dur)
+			pvis.trigger_melee_lunge(dir_x, is_heavy)
 	elif _remote_proxies.has(peer_id):
 		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
 		if is_instance_valid(rproxy):
 			rproxy.trigger_melee_lunge(dir_x, is_heavy)
+
+
+func _trigger_player_ranged_release(peer_id: int, dir_x: int, is_heavy: bool) -> void:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		var visuals_node: Node = _local_player.get_node_or_null("Visuals")
+		if visuals_node is PlayerVisuals:
+			var pvis: PlayerVisuals = visuals_node as PlayerVisuals
+			var lock_dur: float = clampf(pvis.get_attack_anim_duration() * 0.62, PlayerController.ATTACK_FACING_LOCK_MIN_SEC, 0.20)
+			_local_player.lock_attack_facing(dir_x, lock_dur)
+			pvis.trigger_ranged_release(dir_x, is_heavy)
+	elif _remote_proxies.has(peer_id):
+		var rproxy: RemotePlayerProxy = _remote_proxies[peer_id] as RemotePlayerProxy
+		if is_instance_valid(rproxy):
+			rproxy.trigger_ranged_release(dir_x, is_heavy)
 
 
 func _trigger_player_attack_anim(peer_id: int) -> void:
@@ -1115,6 +1201,10 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 	var state_mismatch: bool = _pending_inputs.is_empty() and int(_local_player.current_state) != snap.state
 
 	if pos_error <= RECONCILE_POS_TOLERANCE and not state_mismatch:
+		# Fix Bug #3: Sync authoritative stationary facing snaps (e.g. standing turnaround attack) even with 0 pos error,
+		# without overriding a fresh local active facing lock from a newer unacknowledged swing!
+		if _pending_inputs.is_empty() and not _local_player.is_attack_facing_locked() and (snap.facing == 1 or snap.facing == -1) and snap.facing != _local_player.facing:
+			_local_player.set_facing_direct(snap.facing)
 		return
 
 	var pre_reconcile_pos: Vector2 = _local_player.global_position
@@ -1122,6 +1212,14 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 
 	_local_player.apply_authoritative_state(snap, pos_error > 64.0)
 	for frame: PlayerInputFrame in _pending_inputs:
+		if frame.skill_slot_pressed >= 0 and not _is_ghost and not frame.dodge_just_pressed and absf(frame.aim_dir.x) > 0.05:
+			var r_dir: int = 1 if frame.aim_dir.x > 0.0 else -1
+			var is_def_rmb_r: bool = frame.skill_slot_pressed == 1 and _last_local_snap != null and (_last_local_snap.class_id == "knight" or _last_local_snap.class_id == "wizard" or _last_local_snap.class_id == "bandit" or _last_local_snap.class_id == "trapper")
+			if is_def_rmb_r:
+				_local_player.clear_attack_facing_lock()
+				_local_player.set_facing_direct(r_dir)
+			else:
+				_local_player.lock_attack_facing(r_dir, PlayerController.ATTACK_FACING_LOCK_MIN_SEC)
 		_local_player.replay_input_frame(frame, fixed_delta)
 		_predicted_positions[frame.seq] = _local_player.global_position
 
@@ -1226,7 +1324,7 @@ func _sync_projectiles(proj_packets: Array) -> void:
 		var proxy: ProjectileProxy = ProjectileProxy.new()
 		proxy.name = "ProjProxy_%d" % snap.proj_uid
 		_current_floor.get_entities_container().add_child(proxy)
-		proxy.configure(snap)
+		proxy.configure(snap, _vfx_layer, _bot_enabled)
 		_projectile_proxies[snap.proj_uid] = proxy
 
 	var gone_projs: Array[int] = []

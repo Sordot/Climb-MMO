@@ -9,8 +9,10 @@ const POTION_COOLDOWN_SEC: float = 3.0
 const CHI_EMPOWER_DURATION_SEC: float = 8.0
 const CHI_EMPOWER_MULTIPLIER: float = 1.25
 const CAST_CANCEL_LOCKOUT_SEC: float = 0.50
+const MELEE_COMBO_RESET_SEC: float = 1.05
 
 var class_config: ClassConfig = null
+var race_id: String = "human"
 var level: int = 1
 var hp: float = 140.0
 var max_hp: float = 140.0
@@ -32,7 +34,12 @@ var equip_bonus_hp: float = 0.0
 var equip_bonus_damage: float = 0.0
 var equip_bonus_defense: float = 0.0
 var equipped_weapon: ItemConfig = null
+var equipped_offhand_weapon: ItemConfig = null
 var talent_ranks: Dictionary = {}
+
+# Deterministic 2-piece melee basic attack combo state (0 <-> 1, resets after 1.05s inactivity).
+var melee_combo_step: int = 0
+var melee_combo_reset_timer: float = 0.0
 
 var cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
 
@@ -81,8 +88,10 @@ func configure(
 		equip_bonus_damage = float(equip_bonuses.get("damage", 0.0))
 		equip_bonus_defense = float(equip_bonuses.get("defense", 0.0))
 		equipped_weapon = equip_bonuses.get("weapon_cfg", null) as ItemConfig
+		equipped_offhand_weapon = equip_bonuses.get("offhand_weapon_cfg", null) as ItemConfig
 	else:
 		equipped_weapon = null
+		equipped_offhand_weapon = null
 	talent_ranks = ranks.duplicate()
 	_recompute_max_vitals(refill_vitals)
 	if refill_vitals:
@@ -91,10 +100,15 @@ func configure(
 
 func apply_equipment_bonuses(bonuses: Dictionary) -> void:
 	var old_max_hp: float = max_hp
+	var prev_weapon: ItemConfig = equipped_weapon
 	equip_bonus_hp = float(bonuses.get("hp", 0.0))
 	equip_bonus_damage = float(bonuses.get("damage", 0.0))
 	equip_bonus_defense = float(bonuses.get("defense", 0.0))
 	equipped_weapon = bonuses.get("weapon_cfg", null) as ItemConfig
+	equipped_offhand_weapon = bonuses.get("offhand_weapon_cfg", null) as ItemConfig
+	if equipped_weapon != prev_weapon:
+		melee_combo_step = 0
+		melee_combo_reset_timer = 0.0
 	_recompute_max_vitals(false)
 	if max_hp > old_max_hp:
 		hp = minf(max_hp, hp + (max_hp - old_max_hp))
@@ -147,6 +161,8 @@ func clear_transient_combat() -> void:
 	block_timer = 0.0
 	bump_immunity_timer = 0.0
 	attack_recovery_timer = 0.0
+	melee_combo_step = 0
+	melee_combo_reset_timer = 0.0
 	shield_hp = 0.0
 	shield_timer = 0.0
 	chi_empowered_timer = 0.0
@@ -299,11 +315,25 @@ func enter_combat() -> void:
 	combat_timer = maxf(combat_timer, timeout)
 
 
+func consume_next_melee_combo_step() -> int:
+	var step: int = melee_combo_step
+	melee_combo_step = 1 - step
+	melee_combo_reset_timer = MELEE_COMBO_RESET_SEC
+	return step
+
+
 ## Single talent- & weapon-ready stat resolution point: applies weapon archetype,
-## equipment bonus damage, and active talent ranks identically on Server and Client HUD.
+## Dual-Wield Dagger haste, equipment bonus damage, and active talent ranks identically on Server and Client HUD.
 func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
 	var active_class_id: String = class_config.class_id if class_config != null else ""
-	return compute_resolved_skill_stats(skill, active_class_id, talent_ranks, equip_bonus_damage, equipped_weapon)
+	return compute_resolved_skill_stats(
+		skill,
+		active_class_id,
+		talent_ranks,
+		equip_bonus_damage,
+		equipped_weapon,
+		equipped_offhand_weapon
+	)
 
 
 static func compute_resolved_skill_stats(
@@ -311,7 +341,8 @@ static func compute_resolved_skill_stats(
 	active_class_id: String,
 	ranks: Dictionary,
 	bonus_damage: float,
-	weapon_cfg: ItemConfig = null
+	weapon_cfg: ItemConfig = null,
+	offhand_weapon_cfg: ItemConfig = null
 ) -> Dictionary:
 	var dmg_pct: float = 0.0
 	var cd_flat: float = 0.0
@@ -336,20 +367,28 @@ static func compute_resolved_skill_stats(
 		mana_refund_flat += tcfg.mana_refund_flat_per_rank * float(rank)
 
 	# Slot 0 (LMB Basic Attack) is deterministically driven by the equipped weapon archetype
-	# (or canonical Unarmed/Fist 0.38s / 0.72x when unarmed or weapon is broken).
+	# (or canonical Nunchucks/Unarmed 0.40s / 0.75x when unarmed or weapon is broken).
 	if skill.slot_index == 0:
 		var w_prof: Dictionary = (
 			weapon_cfg.get_effective_attack_profile()
 			if weapon_cfg != null
-			else ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.FIST)
+			else ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.NUNCHUCKS)
+		)
+		var is_dw_daggers: bool = (
+			weapon_cfg != null
+			and offhand_weapon_cfg != null
+			and weapon_cfg.weapon_type == ItemConfig.WeaponType.DAGGER
+			and offhand_weapon_cfg.weapon_type == ItemConfig.WeaponType.DAGGER
 		)
 		var w_mult: float = float(w_prof["damage_mult"])
-		var w_interval: float = float(w_prof["interval"])
+		var w_interval: float = float(w_prof["interval"]) * (ItemConfig.DUAL_WIELD_SPEED_MULT if is_dw_daggers else 1.0)
 		var w_recovery: float = float(w_prof["recovery"])
 		var w_ranged: bool = bool(w_prof["is_ranged"])
 		var w_range_px: float = float(w_prof["range_px"])
+		var w_hitbox_h: float = float(w_prof.get("hitbox_h", 28.0))
 		var w_heavy: bool = bool(w_prof["is_heavy"]) or skill.is_heavy_hit
 		var w_kb_mult: float = float(w_prof["knockback_mult"])
+		var w_anim_dur: float = float(w_prof["anim_duration"]) * (ItemConfig.DUAL_WIELD_SPEED_MULT if is_dw_daggers else 1.0)
 		var base_plus_gear: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
 		var final_dmg: float = maxf(1.0, roundf(base_plus_gear * w_mult * (1.0 + dmg_pct)))
 
@@ -378,13 +417,15 @@ static func compute_resolved_skill_stats(
 			"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
 			"is_ranged": w_ranged,
 			"range_px": w_range_px,
+			"hitbox_h": w_hitbox_h,
 			"is_heavy": w_heavy,
+			"is_dual_wield": is_dw_daggers,
 			"proj_speed": float(w_prof["proj_speed"]),
 			"proj_radius": float(w_prof["proj_radius"]),
 			"proj_tint": w_prof["proj_tint"] as Color,
 			"weapon_sfx": str(w_prof["sfx"]),
 			"weapon_type": int(w_prof["weapon_type"]),
-			"anim_duration": float(w_prof["anim_duration"]),
+			"anim_duration": w_anim_dur,
 		}
 
 	var base_plus_gear_s: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
@@ -445,6 +486,11 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if attack_recovery_timer > 0.0:
 		attack_recovery_timer = maxf(0.0, attack_recovery_timer - delta)
 
+	if melee_combo_reset_timer > 0.0:
+		melee_combo_reset_timer = maxf(0.0, melee_combo_reset_timer - delta)
+		if melee_combo_reset_timer <= 0.0:
+			melee_combo_step = 0
+
 	if shield_timer > 0.0:
 		shield_timer = maxf(0.0, shield_timer - delta)
 		if shield_timer <= 0.0:
@@ -458,6 +504,9 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 		player.in_combat = false
 		bump_immunity_timer = 0.0
 		attack_recovery_timer = 0.0
+		melee_combo_step = 0
+		melee_combo_reset_timer = 0.0
+		player.clear_attack_facing_lock()
 		status_effects.clear()
 		casting_skill = null
 		cast_slot_index = -1
@@ -524,6 +573,9 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 			cast_mana_spent = 0.0
 			cast_remaining = 0.0
 			cast_total = 0.0
+			if player != null:
+				var release_dir: int = (1 if aim.x > 0.0 else -1) if absf(aim.x) > 0.05 else player.facing
+				player.lock_attack_facing(release_dir, 0.18)
 			out["completed_cast"] = {
 				"skill": completed_skill,
 				"aim_dir": aim,
@@ -572,6 +624,8 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 		cancelled_cast = bool(cancel_res.get("cancelled", false))
 	if attack_recovery_timer > 0.0 and skill.can_cancel_recovery:
 		attack_recovery_timer = 0.0
+	if skill.can_cancel_recovery and player != null:
+		player.clear_attack_facing_lock()
 
 	# Using a skill cancels an active gathering channel cleanly.
 	cancel_gather_channel()
@@ -581,8 +635,18 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 	cooldowns[slot_index] = float(resolved["cooldown"])
 
 	var resolved_aim: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
-	if absf(resolved_aim.x) > 0.05:
-		player.set_facing_direct(1 if resolved_aim.x > 0.0 else -1)
+	var target_dir: int = (1 if resolved_aim.x > 0.0 else -1) if absf(resolved_aim.x) > 0.05 else player.facing
+	if skill.windup_duration > 0.0:
+		player.set_facing_direct(target_dir)
+	elif skill.can_cancel_recovery:
+		# Defensive skills (Shield Block / Blink / Vault / Vanish) snap facing immediately without locking movement turns.
+		player.set_facing_direct(target_dir)
+	else:
+		# Guardrail: Tight active-frame facing lock (0.14s-0.24s cap) so mid-swing taps never flip backward
+		# while heavy 2H weapons stay immediately turnable after impact.
+		var anim_dur_ref: float = float(resolved.get("anim_duration", 0.22))
+		var lock_sec: float = clampf(anim_dur_ref * 0.65, PlayerController.ATTACK_FACING_LOCK_MIN_SEC, PlayerController.ATTACK_FACING_LOCK_MAX_SEC)
+		player.lock_attack_facing(target_dir, lock_sec)
 
 	if skill.windup_duration > 0.0:
 		casting_skill = skill

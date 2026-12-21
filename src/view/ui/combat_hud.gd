@@ -125,6 +125,7 @@ var _local_peer_id: int = 0
 var _talent_ranks: Dictionary = {}
 var _equip_bonus_damage: float = 0.0
 var _equipped_weapon: ItemConfig = null
+var _equipped_offhand_weapon: ItemConfig = null
 var _hovered_slot_idx: int = -1
 var _hovered_potion_slot: bool = false
 var _last_player_status_sig: String = ""
@@ -372,9 +373,10 @@ func set_equip_bonus_damage(bonus_dmg: float) -> void:
 		_resolved_cache_dirty = true
 
 
-func set_equipped_weapon(weapon_cfg: ItemConfig) -> void:
-	if _equipped_weapon != weapon_cfg:
+func set_equipped_weapon(weapon_cfg: ItemConfig, offhand_weapon_cfg: ItemConfig = null) -> void:
+	if _equipped_weapon != weapon_cfg or _equipped_offhand_weapon != offhand_weapon_cfg:
 		_equipped_weapon = weapon_cfg
+		_equipped_offhand_weapon = offhand_weapon_cfg
 		_resolved_cache_dirty = true
 		if _hovered_slot_idx == 0:
 			_on_skill_slot_hovered(0)
@@ -396,7 +398,8 @@ func _rebuild_resolved_skill_cache() -> void:
 					_class_config.class_id,
 					_talent_ranks,
 					_equip_bonus_damage,
-					_equipped_weapon
+					_equipped_weapon,
+					_equipped_offhand_weapon
 				)
 				total = maxf(0.15, float(resolved.get("cooldown", skill.cooldown)))
 		_cached_slot_cooldowns[i] = total
@@ -509,7 +512,8 @@ func _on_skill_slot_hovered(slot_idx: int) -> void:
 		_class_config.class_id,
 		_talent_ranks,
 		_equip_bonus_damage,
-		_equipped_weapon
+		_equipped_weapon,
+		_equipped_offhand_weapon
 	)
 	TooltipOverlay.show_skill(skill, resolved, _class_config.uses_mana)
 

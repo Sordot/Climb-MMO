@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
 [ext_resource type="Resource" path="res://data/items/scorpion_venom_gland.tres" id="it_3_scorpion_venom_gland"]
 [ext_resource type="Resource" path="res://data/items/health_potion.tres" id="it_4_health_potion"]
-[ext_resource type="Resource" path="res://data/items/chitin_knuckles.tres" id="it_5_chitin_knuckles"]
+[ext_resource type="Resource" path="res://data/items/chitin_nunchucks.tres" id="it_5_chitin_nunchucks"]
 [ext_resource type="Resource" path="res://data/items/shale_forged_blade.tres" id="it_6_shale_forged_blade"]
 [ext_resource type="Resource" path="res://data/items/shale_ringmail_hauberk.tres" id="it_7_shale_ringmail_hauberk"]
 [ext_resource type="Resource" path="res://data/items/boar_tusk_cleaver.tres" id="it_8_boar_tusk_cleaver"]
@@ -24,9 +24,9 @@ drop_chance = 0.18
 min_quantity = 1
 max_quantity = 1
 
-[sub_resource type="Resource" id="Drop_5_chitin_knuckles"]
+[sub_resource type="Resource" id="Drop_5_chitin_nunchucks"]
 script = ExtResource("2_entry")
-item = ExtResource("it_5_chitin_knuckles")
+item = ExtResource("it_5_chitin_nunchucks")
 drop_chance = 20.0
 min_quantity = 1
 max_quantity = 1
@@ -101,7 +101,7 @@ attack_applies_status_id = "venom_shale_sting"
 xp_reward = 92
 gold_min = 2
 gold_max = 4
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_scorpion_venom_gland"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_chitin_knuckles"), SubResource("Drop_6_shale_forged_blade"), SubResource("Drop_7_shale_ringmail_hauberk"), SubResource("Drop_8_boar_tusk_cleaver"), SubResource("Drop_9_iron_greaves")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_scorpion_venom_gland"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_chitin_nunchucks"), SubResource("Drop_6_shale_forged_blade"), SubResource("Drop_7_shale_ringmail_hauberk"), SubResource("Drop_8_boar_tusk_cleaver"), SubResource("Drop_9_iron_greaves")])
 body_color = Color(0.48, 0.42, 0.36, 1)
 telegraph_color = Color(0.56, 0.98, 0.28, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/shale_scorpion.png"

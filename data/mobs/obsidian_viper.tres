@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=29 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -15,6 +15,7 @@
 [ext_resource type="Resource" path="res://data/items/basalt_scale_boots.tres" id="it_13_basalt_scale_boots"]
 [ext_resource type="Resource" path="res://data/items/chitin_stalker_leggings.tres" id="it_14_chitin_stalker_leggings"]
 [ext_resource type="Resource" path="res://data/items/stoneplate_sabatons.tres" id="it_15_stoneplate_sabatons"]
+[ext_resource type="Resource" path="res://data/items/obsidian_chain_nunchucks.tres" id="it_16_obsidian_chain_nunchucks"]
 
 [sub_resource type="Resource" id="Drop_3_obsidian_viper_fang"]
 script = ExtResource("2_entry")
@@ -54,56 +55,63 @@ max_quantity = 1
 [sub_resource type="Resource" id="Drop_8_quartz_tipped_wand"]
 script = ExtResource("2_entry")
 item = ExtResource("it_8_quartz_tipped_wand")
-drop_chance = 3.75
+drop_chance = 3.34
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_9_viper_scale_coif"]
 script = ExtResource("2_entry")
 item = ExtResource("it_9_viper_scale_coif")
-drop_chance = 3.75
+drop_chance = 3.34
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_10_obsidian_cleaver_greatsword"]
 script = ExtResource("2_entry")
 item = ExtResource("it_10_obsidian_cleaver_greatsword")
-drop_chance = 3.75
+drop_chance = 3.34
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_11_prism_stitched_leggings"]
 script = ExtResource("2_entry")
 item = ExtResource("it_11_prism_stitched_leggings")
-drop_chance = 3.75
+drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_12_viper_hide_treads"]
 script = ExtResource("2_entry")
 item = ExtResource("it_12_viper_hide_treads")
-drop_chance = 3.75
+drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_13_basalt_scale_boots"]
 script = ExtResource("2_entry")
 item = ExtResource("it_13_basalt_scale_boots")
-drop_chance = 3.75
+drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_14_chitin_stalker_leggings"]
 script = ExtResource("2_entry")
 item = ExtResource("it_14_chitin_stalker_leggings")
-drop_chance = 3.75
+drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_15_stoneplate_sabatons"]
 script = ExtResource("2_entry")
 item = ExtResource("it_15_stoneplate_sabatons")
-drop_chance = 3.75
+drop_chance = 3.33
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_16_obsidian_chain_nunchucks"]
+script = ExtResource("2_entry")
+item = ExtResource("it_16_obsidian_chain_nunchucks")
+drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
@@ -154,7 +162,7 @@ attack_applies_status_id = ""
 xp_reward = 106
 gold_min = 3
 gold_max = 5
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_obsidian_viper_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_shale_ringmail_hauberk"), SubResource("Drop_6_batwing_vest"), SubResource("Drop_7_echo_threaded_sandals"), SubResource("Drop_8_quartz_tipped_wand"), SubResource("Drop_9_viper_scale_coif"), SubResource("Drop_10_obsidian_cleaver_greatsword"), SubResource("Drop_11_prism_stitched_leggings"), SubResource("Drop_12_viper_hide_treads"), SubResource("Drop_13_basalt_scale_boots"), SubResource("Drop_14_chitin_stalker_leggings"), SubResource("Drop_15_stoneplate_sabatons")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_obsidian_viper_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_shale_ringmail_hauberk"), SubResource("Drop_6_batwing_vest"), SubResource("Drop_7_echo_threaded_sandals"), SubResource("Drop_8_quartz_tipped_wand"), SubResource("Drop_9_viper_scale_coif"), SubResource("Drop_10_obsidian_cleaver_greatsword"), SubResource("Drop_11_prism_stitched_leggings"), SubResource("Drop_12_viper_hide_treads"), SubResource("Drop_13_basalt_scale_boots"), SubResource("Drop_14_chitin_stalker_leggings"), SubResource("Drop_15_stoneplate_sabatons"), SubResource("Drop_16_obsidian_chain_nunchucks")])
 body_color = Color(0.28, 0.24, 0.42, 1)
 telegraph_color = Color(0.92, 0.32, 0.94, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/obsidian_viper.png"

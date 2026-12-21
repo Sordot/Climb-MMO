@@ -192,6 +192,8 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 			pills.append({"text": "Ranged (0 MP)", "color": Color(0.42, 0.90, 1.0, 1.0)})
 		if cfg.is_two_handed_weapon():
 			pills.append({"text": "2H", "color": Color(0.96, 0.62, 0.36, 1.0)})
+		elif cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+			pills.append({"text": "Dual-Wield", "color": Color(0.76, 0.62, 1.0, 1.0)})
 	if cfg.bonus_damage > 0.0:
 		pills.append({"text": "+%d DMG" % int(cfg.bonus_damage), "color": UiThemeFactory.COL_GOLD})
 	if cfg.bonus_hp > 0.0:
@@ -225,6 +227,8 @@ static func show_item(cfg: ItemConfig, inst: ItemInstance = null, action_hint: S
 				lines.append("[color=%s]Usable by: [b]%s[/b][/color]" % [HEX_MUTED, _escape_bb(allowed_str)])
 	if cfg.is_two_handed_weapon():
 		lines.append("[color=%s]Two-Handed:[/color] Locks Offhand slot while equipped." % HEX_AMBER)
+	elif cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+		lines.append("[color=%s]Dual-Wield (Bandit/Trapper):[/color] Offhand grants [b]+35%% DMG[/b], full secondary stats, and [b]+9%% Attack Speed[/b]." % HEX_VIOLET)
 	if cfg.heal_amount > 0.0:
 		var use_extra: String = ""
 		if cfg.restore_mana_amount > 0.0:
@@ -273,8 +277,9 @@ static func show_skill(skill: SkillConfig, resolved: Dictionary, uses_mana: bool
 	var delivery_label: String = _get_delivery_label(skill)
 	if skill.slot_index == 0:
 		var is_ranged_b: bool = bool(resolved.get("is_ranged", false))
+		var is_dw_b: bool = bool(resolved.get("is_dual_wield", false))
 		var wtype_val: int = int(resolved.get("weapon_type", 0))
-		var w_lbl_b: String = ItemConfig.get_weapon_type_label(wtype_val as ItemConfig.WeaponType)
+		var w_lbl_b: String = "Dual Daggers" if is_dw_b else ItemConfig.get_weapon_type_label(wtype_val as ItemConfig.WeaponType)
 		delivery_label = ("%s · Ranged" if is_ranged_b else "%s · Melee") % (w_lbl_b if not w_lbl_b.is_empty() else "Unarmed")
 	var sub: String = "Active Skill  ·  %s  ·  [%s]" % [delivery_label, skill.key_hint]
 

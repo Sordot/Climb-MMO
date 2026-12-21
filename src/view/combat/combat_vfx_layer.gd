@@ -23,7 +23,15 @@ class VfxItem extends RefCounted:
 	var layer_textures: Array[Texture2D] = []
 	var layer_offsets: Array[Vector2] = []
 	var flip_h: bool = false
+	var flip_v: bool = false
+	var weapon_type: int = 0
+	var combo_step: int = 0
+	var is_dual_wield: bool = false
 	var sprite_offset: Vector2 = Vector2(0.0, -24.0)
+	var follow_visuals: PlayerVisuals = null
+	var follow_offset: Vector2 = Vector2.ZERO
+	var style_tag: String = ""
+	var aim_vec: Vector2 = Vector2.RIGHT
 
 
 class SparkParticle extends RefCounted:
@@ -68,6 +76,11 @@ const OVERLAP_STEP_Y: float = 17.0
 const MAX_OVERLAP_PUSH_Y: float = 68.0
 
 const VFX_SLASH_PATH: String = "res://assets/sprites/vfx/vfx_melee_slash.png"
+const VFX_NUNCHUCK_SPIN_PATH: String = "res://assets/sprites/vfx/vfx_nunchuck_spin.png"
+const VFX_DAGGER_STAB_PATH: String = "res://assets/sprites/vfx/vfx_dagger_stab.png"
+const VFX_DAGGER_CROSS_PATH: String = "res://assets/sprites/vfx/vfx_dagger_cross.png"
+const VFX_HEAVY_CHOP_PATH: String = "res://assets/sprites/vfx/vfx_heavy_chop.png"
+const VFX_STAFF_THRUST_PATH: String = "res://assets/sprites/vfx/vfx_staff_thrust.png"
 const VFX_IMPACT_PATH: String = "res://assets/sprites/vfx/vfx_impact_burst.png"
 const VFX_SHIELD_PATH: String = "res://assets/sprites/vfx/vfx_shield_flare.png"
 const VFX_LEVELUP_PATH: String = "res://assets/sprites/vfx/vfx_levelup_pillar.png"
@@ -119,6 +132,9 @@ var _disabled: bool = false
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# Run strictly AFTER PlayerVisuals & RemotePlayerProxy (priority 0) so tracked swing VFX
+	# read the exact final rendered character position & lunge offset on every frame (zero lag).
+	process_priority = 50
 	if DisplayServer.get_name() == "headless":
 		_disabled = true
 		visible = false
@@ -171,7 +187,15 @@ func _alloc_vfx() -> VfxItem:
 		item.layer_textures.clear()
 		item.layer_offsets.clear()
 		item.flip_h = false
+		item.flip_v = false
+		item.weapon_type = 0
+		item.combo_step = 0
+		item.is_dual_wield = false
 		item.sprite_offset = Vector2(0.0, -24.0)
+		item.follow_visuals = null
+		item.follow_offset = Vector2.ZERO
+		item.style_tag = ""
+		item.aim_vec = Vector2.RIGHT
 		return item
 	return VfxItem.new()
 
@@ -383,8 +407,12 @@ func push_events(events: Array, skip_melee_arc: bool = false) -> void:
 			var box_w: float = float(ev[4])
 			var d_x: float = float(ev[6]) if ev.size() >= 7 else 1.0
 			var hvy: bool = ev.size() >= 8 and int(ev[7]) != 0
+			var sfx_id: String = str(ev[9]) if ev.size() >= 10 else ""
+			var wtype_ev: int = int(ev[10]) if ev.size() >= 11 else (int(ItemConfig.WeaponType.NUNCHUCKS) if sfx_id == "nunchuck_swing" else 0)
+			var cstep_ev: int = int(ev[11]) if ev.size() >= 12 else 0
+			var dw_ev: bool = ev.size() >= 13 and int(ev[12]) != 0
 			var approx_pivot: Vector2 = world_pos - Vector2(d_x * (box_w * 0.5 + 4.0), 2.0)
-			spawn_melee_slash(approx_pivot, box_w, d_x, color, hvy)
+			spawn_melee_slash(approx_pivot, box_w, d_x, color, hvy, wtype_ev, cstep_ev, dw_ev, approx_pivot + Vector2(0.0, 24.0))
 			drew_canvas_vfx = true
 			continue
 
@@ -403,14 +431,20 @@ func push_events(events: Array, skip_melee_arc: bool = false) -> void:
 		elif kind == "hit_impact":
 			var dir_x: float = float(ev[4])
 			var heavy: bool = int(ev[5]) != 0
-			_spawn_sparks(world_pos, color, dir_x, 12 if heavy else 6, heavy)
+			var wtype_hit: int = int(ev[10]) if ev.size() >= 11 else 0
+			var is_2h_heavy_hit: bool = heavy or wtype_hit == int(ItemConfig.WeaponType.GREATSWORD_2H) or wtype_hit == int(ItemConfig.WeaponType.STAFF_2H)
+			var is_dagger_hit: bool = wtype_hit == int(ItemConfig.WeaponType.DAGGER) and not heavy
+			if is_dagger_hit:
+				_spawn_needle_sparks(world_pos, Color(0.84, 0.94, 1.0, 1.0), dir_x, 5)
+			else:
+				_spawn_sparks(world_pos, color, dir_x, 14 if is_2h_heavy_hit else 6, is_2h_heavy_hit)
 			if _vfx_items.size() < MAX_VFX_ITEMS:
 				var burst: VfxItem = _alloc_vfx()
 				burst.kind = "impact_burst"
 				burst.pos = world_pos
 				burst.color = color
-				burst.is_heavy = heavy
-				burst.duration = 0.20 if heavy else 0.14
+				burst.is_heavy = is_2h_heavy_hit
+				burst.duration = 0.21 if is_2h_heavy_hit else 0.14
 				_vfx_items.append(burst)
 			drew_canvas_vfx = true
 		elif kind == "shield_block_hit":
@@ -465,7 +499,7 @@ func push_events(events: Array, skip_melee_arc: bool = false) -> void:
 					_sparks.append(sp)
 				if room > 0:
 					drew_canvas_vfx = true
-		elif kind == "sfx" or kind == "tremor_hit":
+		elif kind == "sfx" or kind == "tremor_hit" or kind == "proj_launch" or kind == "proj_impact":
 			continue
 		else:
 			if _vfx_items.size() < MAX_VFX_ITEMS:
@@ -476,78 +510,522 @@ func push_events(events: Array, skip_melee_arc: bool = false) -> void:
 				item.param_a = float(ev[4])
 				item.param_b = float(ev[5])
 				item.duration = maxf(0.18, item.param_b)
+				item.style_tag = str(ev[8]) if ev.size() >= 9 else ""
 				_vfx_items.append(item)
+				_spawn_signature_cast_particles(item.style_tag, world_pos, color, item.param_a)
 				drew_canvas_vfx = true
 	if drew_canvas_vfx:
 		queue_redraw()
 
 
-## Spawns a shoulder-pivot-anchored 5-frame pixel melee crescent scaled by weapon reach/weight,
-## plus 4-6 pooled directional blade-tip spark motes curved along the outer sweep path.
+## Spawns pooled extra motes/dust for signature non-projectile class casts (Frost Nova, Shout, Chi, Vanish, Traps).
+func _spawn_signature_cast_particles(style_tag: String, center: Vector2, tint: Color, radius: float) -> void:
+	if _disabled or _bot_lightweight or style_tag.is_empty():
+		return
+	if style_tag == "frost_nova":
+		var n_ice: int = mini(10, MAX_SPARKS - _sparks.size())
+		for i: int in range(n_ice):
+			var ang: float = (TAU * float(i) / maxf(1.0, float(n_ice))) + randf_range(-0.12, 0.12)
+			var sp: SparkParticle = _alloc_spark()
+			sp.pos = center + Vector2.RIGHT.rotated(ang) * randf_range(12.0, 26.0)
+			sp.vel = Vector2.RIGHT.rotated(ang) * randf_range(110.0, 210.0)
+			sp.color = Color(0.78, 0.96, 1.0, 1.0) if (i % 2 == 0) else Color(0.45, 0.88, 1.0, 1.0)
+			sp.size = randf_range(2.2, 3.4)
+			sp.duration = randf_range(0.18, 0.30)
+			_sparks.append(sp)
+	elif style_tag == "shout_wave":
+		spawn_dust_burst(center + Vector2(0.0, 22.0), 8, 130.0, 44.0, Color(0.95, 0.84, 0.52, 0.85))
+		var n_sh: int = mini(8, MAX_SPARKS - _sparks.size())
+		for i: int in range(n_sh):
+			var ang_s: float = TAU * float(i) / maxf(1.0, float(n_sh))
+			var sp_s: SparkParticle = _alloc_spark()
+			sp_s.pos = center + Vector2.RIGHT.rotated(ang_s) * 18.0
+			sp_s.vel = Vector2.RIGHT.rotated(ang_s) * randf_range(140.0, 230.0)
+			sp_s.color = Color(1.0, 0.86, 0.34, 1.0)
+			sp_s.size = 2.4
+			sp_s.duration = 0.22
+			_sparks.append(sp_s)
+	elif style_tag == "molten_splash":
+		spawn_dust_burst(center, 7, 85.0, 72.0, Color(0.32, 0.24, 0.24, 0.82))
+	elif style_tag == "chi_barrier" or style_tag == "chi_mend" or style_tag == "rejuv_burst":
+		var n_c: int = mini(7, MAX_SPARKS - _sparks.size())
+		for i: int in range(n_c):
+			var sp_c: SparkParticle = _alloc_spark()
+			sp_c.pos = center + Vector2(randf_range(-16.0, 16.0), randf_range(-10.0, 12.0))
+			sp_c.vel = Vector2(randf_range(-34.0, 34.0), randf_range(-115.0, -52.0))
+			sp_c.color = tint.lerp(Color.WHITE, 0.38)
+			sp_c.size = randf_range(1.8, 2.8)
+			sp_c.duration = randf_range(0.24, 0.38)
+			_sparks.append(sp_c)
+	elif style_tag == "vanish_smoke":
+		spawn_dust_burst(center + Vector2(0.0, 6.0), 9, 76.0, 68.0, Color(0.42, 0.30, 0.68, 0.88))
+	elif style_tag == "trap_glint":
+		var n_t: int = mini(4, MAX_SPARKS - _sparks.size())
+		for i: int in range(n_t):
+			var sp_t: SparkParticle = _alloc_spark()
+			sp_t.pos = center + Vector2(randf_range(-8.0, 8.0), randf_range(-4.0, 2.0))
+			sp_t.vel = Vector2(randf_range(-58.0, 58.0), randf_range(-80.0, -32.0))
+			sp_t.color = Color(1.0, 0.94, 0.72, 1.0)
+			sp_t.size = 2.0
+			sp_t.duration = 0.16
+			_sparks.append(sp_t)
+
+
+## Spawns crisp unshaded weapon-tip muzzle flash / bowstring release puff (pool-safe, skipped on --headless).
+func spawn_proj_muzzle_flash(
+	muzzle_pos: Vector2,
+	aim_dir: Vector2,
+	visual_kind: int,
+	tint: Color,
+	follow_visuals: PlayerVisuals = null
+) -> void:
+	if _disabled:
+		return
+	var norm_dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.001 else Vector2.RIGHT
+	var anchor_pos: Vector2 = muzzle_pos
+	var follow_off: Vector2 = Vector2.ZERO
+	if follow_visuals != null and is_instance_valid(follow_visuals):
+		var shoulder: Vector2 = follow_visuals.get_rendered_shoulder_pivot()
+		var live_muzzle: Vector2 = follow_visuals.get_rendered_muzzle_pivot(1 if norm_dir.x >= 0.0 else -1, norm_dir, visual_kind)
+		anchor_pos = live_muzzle
+		follow_off = live_muzzle - shoulder
+
+	if _vfx_items.size() < MAX_VFX_ITEMS:
+		var item: VfxItem = _alloc_vfx()
+		item.kind = "proj_muzzle"
+		item.pos = anchor_pos
+		item.follow_visuals = follow_visuals
+		item.follow_offset = follow_off
+		item.color = tint
+		item.aim_vec = norm_dir
+		item.weapon_type = visual_kind
+		item.dir_x = 1.0 if norm_dir.x >= 0.0 else -1.0
+		match visual_kind:
+			ProjectileBody.VisualKind.ARROW:
+				item.param_a = 10.0
+				item.duration = 0.11
+			ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+				item.param_a = 18.0
+				item.duration = 0.16
+			ProjectileBody.VisualKind.CURSE_HEX, ProjectileBody.VisualKind.SOUL_SIPHON:
+				item.param_a = 14.0
+				item.duration = 0.14
+			_:
+				item.param_a = 12.0
+				item.duration = 0.12
+		_vfx_items.append(item)
+
+	if not _bot_lightweight:
+		if visual_kind == ProjectileBody.VisualKind.ARROW:
+			# Crisp bowstring air-release puff.
+			var room_d: int = mini(3, MAX_DUSTS - _dusts.size())
+			for i: int in range(room_d):
+				var d: DustParticle = _alloc_dust()
+				d.pos = anchor_pos + Vector2(randf_range(-2.0, 2.0), randf_range(-3.0, 3.0))
+				var spread: float = randf_range(-0.55, 0.55)
+				d.vel = norm_dir.rotated(spread) * randf_range(42.0, 92.0)
+				d.color = Color(0.86, 0.90, 0.95, 0.80)
+				d.size = 2.0
+				d.duration = randf_range(0.11, 0.18)
+				_dusts.append(d)
+		else:
+			var spark_n: int = 6 if visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL else 3
+			var room_s: int = mini(spark_n, MAX_SPARKS - _sparks.size())
+			for i: int in range(room_s):
+				var sp: SparkParticle = _alloc_spark()
+				sp.pos = anchor_pos + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
+				var spread_s: float = randf_range(-0.75, 0.75)
+				sp.vel = norm_dir.rotated(spread_s) * randf_range(75.0, 165.0)
+				sp.color = tint.lerp(Color.WHITE, 0.45)
+				sp.size = 2.6 if visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL else 1.9
+				sp.duration = randf_range(0.10, 0.17)
+				_sparks.append(sp)
+	queue_redraw()
+
+
+## Spawns tailored directional impact bursts for every projectile type on enemy hit or solid-wall impact.
+func spawn_proj_impact_burst(
+	impact_pos: Vector2,
+	vel_dir: Vector2,
+	visual_kind: int,
+	tint: Color,
+	is_wall_hit: bool
+) -> void:
+	if _disabled:
+		return
+	var norm_dir: Vector2 = vel_dir.normalized() if vel_dir.length_squared() > 0.001 else Vector2.RIGHT
+	var bounce_dir: Vector2 = -norm_dir
+
+	if _vfx_items.size() < MAX_VFX_ITEMS:
+		var pop: VfxItem = _alloc_vfx()
+		pop.kind = "proj_pop"
+		pop.pos = impact_pos
+		pop.color = tint
+		pop.aim_vec = bounce_dir
+		pop.weapon_type = visual_kind
+		pop.is_heavy = (visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL or visual_kind == ProjectileBody.VisualKind.SOUL_SIPHON)
+		match visual_kind:
+			ProjectileBody.VisualKind.ARROW:
+				pop.param_a = 11.0
+				pop.duration = 0.13
+			ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+				pop.param_a = 28.0
+				pop.duration = 0.24
+			ProjectileBody.VisualKind.CURSE_HEX:
+				pop.param_a = 19.0
+				pop.duration = 0.19
+			ProjectileBody.VisualKind.SOUL_SIPHON:
+				pop.param_a = 21.0
+				pop.duration = 0.21
+			_:
+				pop.param_a = 15.0
+				pop.duration = 0.15
+		_vfx_items.append(pop)
+
+	if not _bot_lightweight:
+		if visual_kind == ProjectileBody.VisualKind.ARROW:
+			# Directional wood splinters + crisp steel ricochet sparks.
+			var n_wood: int = mini(5 if is_wall_hit else 4, MAX_DUSTS - _dusts.size())
+			for i: int in range(n_wood):
+				var d: DustParticle = _alloc_dust()
+				d.pos = impact_pos + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
+				d.vel = bounce_dir.rotated(randf_range(-0.95, 0.95)) * randf_range(55.0, 125.0) + Vector2(0.0, -28.0)
+				d.color = Color(0.86, 0.68, 0.42, 0.92) if (i % 2 == 0) else Color(0.62, 0.44, 0.25, 0.88)
+				d.size = 2.0
+				d.duration = randf_range(0.16, 0.26)
+				_dusts.append(d)
+			var n_sp: int = mini(5 if is_wall_hit else 3, MAX_SPARKS - _sparks.size())
+			for j: int in range(n_sp):
+				var sp: SparkParticle = _alloc_spark()
+				sp.pos = impact_pos
+				sp.vel = bounce_dir.rotated(randf_range(-0.85, 0.85)) * randf_range(95.0, 195.0) + Vector2(0.0, -22.0)
+				sp.color = Color(1.0, 0.95, 0.80, 1.0)
+				sp.size = 1.9
+				sp.duration = randf_range(0.10, 0.17)
+				_sparks.append(sp)
+		elif visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+			var n_emb: int = mini(14, MAX_SPARKS - _sparks.size())
+			for i: int in range(n_emb):
+				var ang: float = (TAU * float(i) / maxf(1.0, float(n_emb))) + randf_range(-0.22, 0.22)
+				var sp_e: SparkParticle = _alloc_spark()
+				sp_e.pos = impact_pos + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+				sp_e.vel = Vector2.RIGHT.rotated(ang) * randf_range(115.0, 265.0) + Vector2(0.0, randf_range(-85.0, -15.0))
+				sp_e.color = Color(1.0, 0.90, 0.42, 1.0) if (i % 3 == 0) else (Color(1.0, 0.46, 0.14, 1.0) if (i % 3 == 1) else Color(0.92, 0.22, 0.14, 1.0))
+				sp_e.size = randf_range(2.4, 4.0)
+				sp_e.duration = randf_range(0.20, 0.36)
+				_sparks.append(sp_e)
+		else:
+			var count_s: int = 8 if (visual_kind == ProjectileBody.VisualKind.CURSE_HEX or visual_kind == ProjectileBody.VisualKind.SOUL_SIPHON) else 6
+			var room_sp: int = mini(count_s, MAX_SPARKS - _sparks.size())
+			for i: int in range(room_sp):
+				var sp_m: SparkParticle = _alloc_spark()
+				sp_m.pos = impact_pos + Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+				var spread_m: float = randf_range(-1.35, 1.35) if is_wall_hit else randf_range(-PI, PI)
+				sp_m.vel = bounce_dir.rotated(spread_m) * randf_range(70.0, 175.0) + Vector2(0.0, randf_range(-42.0, 12.0))
+				sp_m.color = tint.lerp(Color.WHITE, randf_range(0.18, 0.55))
+				sp_m.size = randf_range(1.8, 2.9)
+				sp_m.duration = randf_range(0.12, 0.22)
+				_sparks.append(sp_m)
+	queue_redraw()
+
+
+## Pool-safe throttled flight trail mote (caps strictly below 85% pool fill so combat impacts never starve).
+func spawn_proj_trail_mote(world_pos: Vector2, vel_dir: Vector2, visual_kind: int, tint: Color) -> void:
+	if _disabled or _bot_lightweight:
+		return
+	if visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+		if _sparks.size() < int(float(MAX_SPARKS) * 0.85):
+			var sp: SparkParticle = _alloc_spark()
+			sp.pos = world_pos + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
+			sp.vel = -vel_dir * randf_range(18.0, 48.0) + Vector2(randf_range(-18.0, 18.0), randf_range(-58.0, -20.0))
+			sp.color = Color(1.0, 0.84, 0.36, 1.0) if (randf() < 0.5) else Color(1.0, 0.42, 0.14, 1.0)
+			sp.size = randf_range(1.8, 2.8)
+			sp.duration = randf_range(0.14, 0.22)
+			_sparks.append(sp)
+			queue_redraw()
+		if _dusts.size() < int(float(MAX_DUSTS) * 0.80) and randf() < 0.5:
+			var d: DustParticle = _alloc_dust()
+			d.pos = world_pos + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
+			d.vel = -vel_dir * 16.0 + Vector2(randf_range(-12.0, 12.0), randf_range(-34.0, -10.0))
+			d.color = Color(0.32, 0.24, 0.26, 0.62)
+			d.size = 2.0
+			d.duration = 0.20
+			_dusts.append(d)
+			queue_redraw()
+		return
+
+	if _sparks.size() >= int(float(MAX_SPARKS) * 0.85):
+		return
+	var mote: SparkParticle = _alloc_spark()
+	mote.pos = world_pos + Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+	var perp: Vector2 = Vector2(-vel_dir.y, vel_dir.x)
+	mote.vel = -vel_dir * randf_range(14.0, 34.0) + perp * randf_range(-24.0, 24.0)
+	if visual_kind == ProjectileBody.VisualKind.MYSTIC_SPIRIT_BOLT:
+		mote.color = Color(1.0, 0.92, 0.52, 0.92) if (randf() < 0.45) else Color(0.34, 0.96, 0.68, 0.90)
+	elif visual_kind == ProjectileBody.VisualKind.SOUL_SIPHON:
+		mote.color = Color(0.36, 0.98, 0.78, 0.92)
+	elif visual_kind == ProjectileBody.VisualKind.CURSE_HEX:
+		mote.color = Color(0.88, 0.34, 1.0, 0.92)
+	elif visual_kind == ProjectileBody.VisualKind.ENEMY_VENOM:
+		mote.color = Color(0.56, 0.98, 0.28, 0.86)
+	else:
+		mote.color = tint.lerp(Color.WHITE, 0.32)
+	mote.size = 1.9 if visual_kind == ProjectileBody.VisualKind.SOUL_SIPHON else 1.6
+	mote.duration = randf_range(0.11, 0.17)
+	_sparks.append(mote)
+	queue_redraw()
+
+
+## Spawns weapon-specific, pivot-anchored 5-frame pixel swing VFX with 2-piece combo alternation,
+## live actor shoulder-pivot tracking (zero run/jump detachment), Dual-Wield offhand cross flashes,
+## Greatsword Step 1 pooled ground-dust kicks, and directional sparks.
 func spawn_melee_slash(
 	shoulder_pivot: Vector2,
 	reach_px: float,
 	dir_x: float,
 	tint: Color,
-	is_heavy: bool
+	is_heavy: bool,
+	weapon_type: int = 0,
+	combo_step: int = 0,
+	is_dual_wield: bool = false,
+	feet_pos: Vector2 = Vector2.ZERO,
+	follow_visuals: PlayerVisuals = null
 ) -> void:
 	if _disabled:
 		return
 	var dir_sign: float = 1.0 if dir_x >= 0.0 else -1.0
-	var is_greatsword_heavy: bool = is_heavy or reach_px >= 70.0
-	var is_compact: bool = (not is_greatsword_heavy) and reach_px <= 50.0
+	var step: int = combo_step & 1
+	var anchor_pos: Vector2 = follow_visuals.get_rendered_shoulder_pivot() if (follow_visuals != null and is_instance_valid(follow_visuals)) else shoulder_pivot
 
+	# Route Nunchucks to figure-8 spin (Step 0 high whip, Step 1 vertically mirrored reverse low figure-8).
+	if weapon_type == int(ItemConfig.WeaponType.NUNCHUCKS):
+		spawn_nunchuck_spin(anchor_pos, reach_px, dir_sign, tint, step == 1, follow_visuals)
+		return
+
+	var vfx_kind: String = "melee_arc"
+	var flip_v_flag: bool = false
 	var sc: float = 1.0
 	var dur: float = 0.18
-	if is_greatsword_heavy:
-		sc = clampf(reach_px / 54.0, 1.24, 1.44)
-		dur = 0.24
-	elif is_compact:
-		sc = clampf(reach_px / 54.0, 0.80, 0.90)
-		dur = 0.14
-	else:
-		sc = clampf(reach_px / 54.0, 1.00, 1.16)
-		dur = 0.18
-
+	var is_greatsword_heavy: bool = is_heavy or weapon_type == int(ItemConfig.WeaponType.GREATSWORD_2H) or reach_px >= 72.0
 	var slash_tint: Color = tint
-	if is_greatsword_heavy and reach_px >= 72.0:
-		# Subtle crimson-gold heavy cleave edge warmth on oversized 2H swings while respecting vivid skill tints.
-		slash_tint = tint.lerp(Color(1.0, 0.62, 0.42, 1.0), 0.34)
+
+	match weapon_type:
+		int(ItemConfig.WeaponType.DAGGER):
+			if step == 0:
+				vfx_kind = "dagger_stab"
+				sc = clampf(reach_px / 44.0, 0.88, 1.04)
+				dur = 0.135
+				slash_tint = tint.lerp(Color(0.84, 0.94, 1.0, 1.0), 0.45)
+			else:
+				vfx_kind = "dagger_cross"
+				sc = clampf(reach_px / 44.0, 0.92, 1.08)
+				dur = 0.145
+				slash_tint = tint.lerp(Color(0.92, 0.78, 1.0, 1.0), 0.35)
+		int(ItemConfig.WeaponType.SWORD_1H):
+			vfx_kind = "melee_arc"
+			flip_v_flag = (step == 1)
+			sc = clampf(reach_px / 54.0, 1.04, 1.18)
+			dur = 0.18
+		int(ItemConfig.WeaponType.MACE_1H), int(ItemConfig.WeaponType.AXE_1H):
+			vfx_kind = "heavy_chop"
+			flip_v_flag = (step == 1)
+			sc = clampf(reach_px / 52.0, 1.04, 1.20)
+			dur = 0.21
+			slash_tint = tint.lerp(Color(1.0, 0.84, 0.56, 1.0), 0.28)
+		int(ItemConfig.WeaponType.STAFF_2H):
+			if step == 1:
+				vfx_kind = "staff_thrust"
+				sc = clampf(reach_px / 58.0, 1.34, 1.56)
+				dur = 0.22
+				slash_tint = tint.lerp(Color(1.0, 0.92, 0.68, 1.0), 0.32)
+			else:
+				vfx_kind = "melee_arc"
+				sc = clampf(reach_px / 54.0, 1.36, 1.56)
+				dur = 0.23
+				slash_tint = tint.lerp(Color(1.0, 0.90, 0.62, 1.0), 0.25)
+		int(ItemConfig.WeaponType.GREATSWORD_2H):
+			is_greatsword_heavy = true
+			if step == 0:
+				vfx_kind = "heavy_chop"
+				sc = clampf(reach_px / 54.0, 1.32, 1.50)
+				dur = 0.25
+				slash_tint = tint.lerp(Color(1.0, 0.64, 0.42, 1.0), 0.34)
+				# Pooled ground-dust kick on massive overhead cleave (skipped on --bot/--headless).
+				var dust_base: Vector2 = feet_pos if feet_pos != Vector2.ZERO else (anchor_pos + Vector2(0.0, 24.0))
+				spawn_dust_burst(dust_base + Vector2(dir_sign * 26.0, 0.0), 6, 78.0, 52.0, Color(0.78, 0.74, 0.68, 0.88))
+			else:
+				vfx_kind = "melee_arc"
+				flip_v_flag = true
+				sc = clampf(reach_px / 54.0, 1.30, 1.48)
+				dur = 0.24
+				slash_tint = tint.lerp(Color(1.0, 0.62, 0.42, 1.0), 0.34)
+		_:
+			var is_compact: bool = (not is_greatsword_heavy) and reach_px <= 50.0
+			if is_greatsword_heavy:
+				sc = clampf(reach_px / 54.0, 1.24, 1.44)
+				dur = 0.24
+				slash_tint = tint.lerp(Color(1.0, 0.62, 0.42, 1.0), 0.34)
+			elif is_compact:
+				sc = clampf(reach_px / 54.0, 0.80, 0.90)
+				dur = 0.14
+			else:
+				sc = clampf(reach_px / 54.0, 1.00, 1.16)
+				dur = 0.18
+
+	# Gentle vertical lift on top-heavy inverted Step 2 arcs & tall 2H swings so upward backswings
+	# sweep cleanly from waist/thigh across chest & overhead without dipping into the floor.
+	var v_lift: float = 0.0
+	if flip_v_flag:
+		if vfx_kind == "heavy_chop" or vfx_kind == "melee_arc":
+			v_lift = -4.5 * sc
+		else:
+			v_lift = -2.0 * sc
+	elif sc >= 1.25 and (vfx_kind == "heavy_chop" or vfx_kind == "melee_arc"):
+		v_lift = -3.0 * (sc - 1.0)
+	var base_follow_off: Vector2 = Vector2(0.0, v_lift)
 
 	if _vfx_items.size() < MAX_VFX_ITEMS:
 		var item: VfxItem = _alloc_vfx()
-		item.kind = "melee_arc"
-		item.pos = shoulder_pivot
+		item.kind = vfx_kind
+		item.pos = anchor_pos + base_follow_off
+		item.follow_visuals = follow_visuals
+		item.follow_offset = base_follow_off
 		item.color = slash_tint
 		item.param_a = sc
 		item.param_b = reach_px
 		item.dir_x = dir_sign
+		item.flip_v = flip_v_flag
 		item.is_heavy = is_greatsword_heavy
+		item.weapon_type = weapon_type
+		item.combo_step = step
+		item.is_dual_wield = is_dual_wield
 		item.duration = dur
 		_vfx_items.append(item)
 
-	# Pooled arc-following blade-tip spark / air-mote particles (zero allocations, skipped on --bot / --headless).
+	# Dual-Wield Dagger Step 2: Unmistakable twin offhand cross-slash flash aligned at chest height!
+	if weapon_type == int(ItemConfig.WeaponType.DAGGER) and step == 1 and is_dual_wield and _vfx_items.size() < MAX_VFX_ITEMS:
+		var oh_off: Vector2 = Vector2(dir_sign * 3.0, -2.0)
+		var oh_item: VfxItem = _alloc_vfx()
+		oh_item.kind = "dagger_cross"
+		oh_item.pos = anchor_pos + oh_off
+		oh_item.follow_visuals = follow_visuals
+		oh_item.follow_offset = oh_off
+		oh_item.color = Color(0.86, 0.94, 1.0, 1.0)
+		oh_item.param_a = sc * 0.96
+		oh_item.param_b = reach_px
+		oh_item.dir_x = dir_sign
+		oh_item.flip_v = true
+		oh_item.is_heavy = false
+		oh_item.weapon_type = weapon_type
+		oh_item.combo_step = step
+		oh_item.is_dual_wield = true
+		oh_item.duration = dur + 0.025
+		_vfx_items.append(oh_item)
+
+	# Pooled arc-following / thrust-following spark motes (zero allocations, skipped on --bot / --headless).
 	if not _bot_lightweight:
-		var spark_count: int = 6 if is_greatsword_heavy else (4 if is_compact else 5)
+		var spark_origin: Vector2 = anchor_pos + base_follow_off
+		if vfx_kind == "dagger_stab":
+			_spawn_needle_sparks(spark_origin + Vector2(dir_sign * 24.0 * sc, 0.0), slash_tint, dir_sign, 4)
+		elif vfx_kind == "staff_thrust":
+			_spawn_needle_sparks(spark_origin + Vector2(dir_sign * 42.0 * sc, 0.0), slash_tint, dir_sign, 7)
+		else:
+			var spark_count: int = 7 if is_greatsword_heavy else (6 if (is_dual_wield and step == 1) else 5)
+			var room: int = MAX_SPARKS - _sparks.size()
+			var spawn_n: int = mini(spark_count, room)
+			var rx: float = 41.0 * sc
+			var ry: float = 21.5 * sc
+			var v_sign: float = -1.0 if flip_v_flag else 1.0
+			var spark_tint: Color = Color(1.0, 0.72, 0.46, 1.0) if is_greatsword_heavy else slash_tint.lerp(Color.WHITE, 0.42)
+			for i: int in range(spawn_n):
+				var frac: float = float(i) / maxf(1.0, float(spawn_n - 1)) if spawn_n > 1 else 0.5
+				var ang: float = lerpf(-1.12, 0.82, frac) + randf_range(-0.10, 0.10)
+				var local_pt: Vector2 = Vector2(cos(ang) * rx * dir_sign, sin(ang) * ry * v_sign)
+				var tangent: Vector2 = Vector2(-sin(ang) * dir_sign, cos(ang) * v_sign).normalized()
+				var outward: Vector2 = Vector2(cos(ang) * dir_sign, sin(ang) * 0.55 * v_sign).normalized()
+				var spd: float = randf_range(95.0, 175.0) if is_greatsword_heavy else randf_range(68.0, 130.0)
+				var sp: SparkParticle = _alloc_spark()
+				sp.pos = spark_origin + local_pt + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
+				sp.vel = (tangent * 0.74 + outward * 0.26) * spd
+				sp.color = spark_tint.lerp(Color.WHITE, randf_range(0.15, 0.55))
+				sp.size = randf_range(2.0, 3.2) if is_greatsword_heavy else randf_range(1.5, 2.3)
+				sp.duration = randf_range(0.14, 0.24) if is_greatsword_heavy else randf_range(0.11, 0.18)
+				_sparks.append(sp)
+	queue_redraw()
+
+
+## Spawns tight horizontal needle sparks for Dagger stabs and Staff polearm thrusts (zero churn).
+func _spawn_needle_sparks(origin: Vector2, color: Color, dir_x: float, count: int) -> void:
+	if _bot_lightweight:
+		return
+	var room: int = MAX_SPARKS - _sparks.size()
+	if room <= 0:
+		return
+	var dir_sign: float = 1.0 if dir_x >= 0.0 else -1.0
+	var spawn_n: int = mini(count, room)
+	for i: int in range(spawn_n):
+		var sp: SparkParticle = _alloc_spark()
+		sp.pos = origin + Vector2(randf_range(-4.0, 8.0) * dir_sign, randf_range(-4.0, 4.0))
+		sp.vel = Vector2(dir_sign * randf_range(135.0, 240.0), randf_range(-26.0, 26.0))
+		sp.color = color.lerp(Color.WHITE, randf_range(0.25, 0.65))
+		sp.size = randf_range(1.6, 2.5)
+		sp.duration = randf_range(0.10, 0.16)
+		_sparks.append(sp)
+
+
+## Spawns a shoulder/hand-anchored 5-frame pixel figure-8 nunchuck whip-spin trail (flip_h & flip_v aware)
+## plus 4 pooled silver chain-glint / chi-gold whip sparks along the lemniscate curve.
+## Zero allocations / queue_free() churn; skipped on --headless and sparks skipped on --bot.
+func spawn_nunchuck_spin(
+	shoulder_pivot: Vector2,
+	reach_px: float,
+	dir_x: float,
+	tint: Color,
+	reverse_low: bool = false,
+	follow_visuals: PlayerVisuals = null
+) -> void:
+	if _disabled:
+		return
+	var dir_sign: float = 1.0 if dir_x >= 0.0 else -1.0
+	var v_sign: float = -1.0 if reverse_low else 1.0
+	var sc: float = clampf(reach_px / 48.0, 0.94, 1.12)
+	var dur: float = 0.165
+	var spin_tint: Color = tint.lerp(Color(1.0, 0.96, 0.84, 1.0), 0.35)
+	var anchor_pos: Vector2 = follow_visuals.get_rendered_shoulder_pivot() if (follow_visuals != null and is_instance_valid(follow_visuals)) else shoulder_pivot
+	var spin_off: Vector2 = Vector2(0.0, -3.0 if reverse_low else 0.0)
+
+	if _vfx_items.size() < MAX_VFX_ITEMS:
+		var item: VfxItem = _alloc_vfx()
+		item.kind = "nunchuck_spin"
+		item.pos = anchor_pos + spin_off
+		item.follow_visuals = follow_visuals
+		item.follow_offset = spin_off
+		item.color = spin_tint
+		item.param_a = sc
+		item.param_b = reach_px
+		item.dir_x = dir_sign
+		item.flip_v = reverse_low
+		item.is_heavy = false
+		item.duration = dur
+		_vfx_items.append(item)
+
+	if not _bot_lightweight:
 		var room: int = MAX_SPARKS - _sparks.size()
-		var spawn_n: int = mini(spark_count, room)
-		var rx: float = 41.0 * sc
-		var ry: float = 21.5 * sc
-		var spark_tint: Color = Color(1.0, 0.72, 0.46, 1.0) if (is_greatsword_heavy and reach_px >= 72.0) else slash_tint.lerp(Color.WHITE, 0.42)
+		var spawn_n: int = mini(4, room)
 		for i: int in range(spawn_n):
 			var frac: float = float(i) / maxf(1.0, float(spawn_n - 1)) if spawn_n > 1 else 0.5
-			var ang: float = lerpf(-1.12, 0.82, frac) + randf_range(-0.10, 0.10)
-			var local_pt: Vector2 = Vector2(cos(ang) * rx * dir_sign, sin(ang) * ry)
-			# Downward-sweep tangent velocity + slight outward peel off the outer cutting edge
-			var tangent: Vector2 = Vector2(-sin(ang) * dir_sign, cos(ang)).normalized()
-			var outward: Vector2 = Vector2(cos(ang) * dir_sign, sin(ang) * 0.55).normalized()
-			var spd: float = randf_range(95.0, 175.0) if is_greatsword_heavy else randf_range(68.0, 130.0)
+			var ang: float = lerpf(-0.95, 0.95, frac)
+			var local_pt: Vector2 = Vector2(
+				(22.0 + 18.0 * cos(ang)) * sc * dir_sign,
+				12.0 * sin(2.0 * ang) * sc * v_sign
+			)
+			var tangent: Vector2 = Vector2(-sin(ang) * dir_sign, cos(2.0 * ang) * v_sign).normalized()
 			var sp: SparkParticle = _alloc_spark()
-			sp.pos = shoulder_pivot + local_pt + Vector2(randf_range(-2.0, 2.0), randf_range(-2.0, 2.0))
-			sp.vel = (tangent * 0.74 + outward * 0.26) * spd
-			sp.color = spark_tint.lerp(Color.WHITE, randf_range(0.15, 0.55))
-			sp.size = randf_range(2.0, 3.2) if is_greatsword_heavy else randf_range(1.5, 2.3)
-			sp.duration = randf_range(0.14, 0.24) if is_greatsword_heavy else randf_range(0.11, 0.18)
+			sp.pos = anchor_pos + spin_off + local_pt + Vector2(randf_range(-1.5, 1.5), randf_range(-1.5, 1.5))
+			sp.vel = tangent * randf_range(74.0, 128.0) + Vector2(dir_sign * 24.0, -18.0 * v_sign)
+			sp.color = Color(0.88, 0.95, 1.0, 1.0) if (i % 2 == 0) else spin_tint.lerp(Color.WHITE, 0.30)
+			sp.size = 2.0 if (i % 2 == 0) else 1.7
+			sp.duration = randf_range(0.11, 0.17)
 			_sparks.append(sp)
 	queue_redraw()
 
@@ -764,8 +1242,12 @@ func _process(delta: float) -> void:
 			_vfx_items.pop_back()
 			if _vfx_pool.size() < MAX_VFX_ITEMS:
 				item.body_tex = null
+				item.follow_visuals = null
 				item.gear_textures.clear()
 				_vfx_pool.append(item)
+		elif item.follow_visuals != null and is_instance_valid(item.follow_visuals):
+			# Keep active swing arcs glued to the character's interpolated rendered shoulder/hand!
+			item.pos = item.follow_visuals.get_rendered_shoulder_pivot() + item.follow_offset
 		i -= 1
 
 	var si: int = _sparks.size() - 1
@@ -814,23 +1296,43 @@ func _draw() -> void:
 		var alpha: float = 1.0 - t
 		var col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * 0.8)
 
-		if item.kind == "melee_arc":
-			var slash_tex: Texture2D = _get_vfx_tex(VFX_SLASH_PATH)
+		if (
+			item.kind == "melee_arc"
+			or item.kind == "nunchuck_spin"
+			or item.kind == "dagger_stab"
+			or item.kind == "dagger_cross"
+			or item.kind == "heavy_chop"
+			or item.kind == "staff_thrust"
+		):
+			var tex_path: String = VFX_SLASH_PATH
+			if item.kind == "nunchuck_spin":
+				tex_path = VFX_NUNCHUCK_SPIN_PATH
+			elif item.kind == "dagger_stab":
+				tex_path = VFX_DAGGER_STAB_PATH
+			elif item.kind == "dagger_cross":
+				tex_path = VFX_DAGGER_CROSS_PATH
+			elif item.kind == "heavy_chop":
+				tex_path = VFX_HEAVY_CHOP_PATH
+			elif item.kind == "staff_thrust":
+				tex_path = VFX_STAFF_THRUST_PATH
+			var slash_tex: Texture2D = _get_vfx_tex(tex_path)
 			if slash_tex != null:
 				var f_idx: int = mini(SLASH_FRAME_COUNT - 1, int(t * float(SLASH_FRAME_COUNT)))
 				var src_r: Rect2 = Rect2(float(f_idx) * SLASH_FRAME_W, 0.0, SLASH_FRAME_W, SLASH_FRAME_H)
 				var sc: float = maxf(0.75, item.param_a)
 				var dw: float = SLASH_FRAME_W * sc
 				var dh: float = SLASH_FRAME_H * sc
-				var alpha_env: float = 1.0 if t < 0.55 else clampf((1.0 - t) / 0.45, 0.0, 1.0)
+				var alpha_env: float = 1.0 if t < 0.58 else clampf((1.0 - t) / 0.42, 0.0, 1.0)
 				var tint: Color = Color(item.color.r, item.color.g, item.color.b, alpha_env)
-				var dst_r: Rect2 = (
-					Rect2(item.pos + Vector2(-dw * SLASH_PIVOT_U, -dh * SLASH_PIVOT_V), Vector2(dw, dh))
-					if item.dir_x >= 0.0
-					else Rect2(item.pos + Vector2(dw * SLASH_PIVOT_U, -dh * SLASH_PIVOT_V), Vector2(-dw, dh))
-				)
+				# Use draw_set_transform around item.pos with 100% positive local Rect2 so horizontal (flip_h)
+				# and vertical (flip_v) mirrors always pivot identically around (SLASH_PIVOT_U, SLASH_PIVOT_V)
+				# with zero negative-Rect2 offset drift in Godot 4's canvas renderer!
+				var sx: float = 1.0 if item.dir_x >= 0.0 else -1.0
+				var sy: float = -1.0 if item.flip_v else 1.0
+				draw_set_transform(item.pos, 0.0, Vector2(sx, sy))
+				var local_dst: Rect2 = Rect2(Vector2(-dw * SLASH_PIVOT_U, -dh * SLASH_PIVOT_V), Vector2(dw, dh))
 				# Subtle lingering crimson-gold trail echo 1 frame behind on heavy / 2H cleaves
-				if item.is_heavy and f_idx >= 1 and f_idx <= 3:
+				if item.is_heavy and (item.kind == "melee_arc" or item.kind == "heavy_chop") and f_idx >= 1 and f_idx <= 3:
 					var echo_src: Rect2 = Rect2(float(f_idx - 1) * SLASH_FRAME_W, 0.0, SLASH_FRAME_W, SLASH_FRAME_H)
 					var echo_tint: Color = Color(
 						minf(1.0, item.color.r * 1.10),
@@ -838,9 +1340,10 @@ func _draw() -> void:
 						item.color.b * 0.52,
 						alpha_env * 0.38
 					)
-					var echo_dst: Rect2 = Rect2(dst_r.position + Vector2(item.dir_x * 2.0, 0.0), dst_r.size)
+					var echo_dst: Rect2 = Rect2(local_dst.position + Vector2(2.0, 0.0), local_dst.size)
 					draw_texture_rect_region(slash_tex, echo_dst, echo_src, echo_tint)
-				draw_texture_rect_region(slash_tex, dst_r, src_r, tint)
+				draw_texture_rect_region(slash_tex, local_dst, src_r, tint)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				var radius: float = maxf(item.param_b * 0.58, 26.0)
 				var base_ang: float = 0.0 if item.dir_x >= 0.0 else PI
@@ -862,10 +1365,9 @@ func _draw() -> void:
 				var sw: float = 28.0 * sc_s
 				var sh: float = 44.0 * sc_s
 				var tint_s: Color = Color(item.color.r, item.color.g, item.color.b, minf(1.0, alpha * 1.3))
-				if fdir >= 0.0:
-					draw_texture_rect_region(sh_tex, Rect2(item.pos + Vector2(-sw * 0.35, -sh * 0.5), Vector2(sw, sh)), Rect2(float(fs * 28), 0.0, 28.0, 44.0), tint_s)
-				else:
-					draw_texture_rect_region(sh_tex, Rect2(item.pos + Vector2(sw * 0.35, -sh * 0.5), Vector2(-sw, sh)), Rect2(float(fs * 28), 0.0, 28.0, 44.0), tint_s)
+				draw_set_transform(item.pos, 0.0, Vector2(1.0 if fdir >= 0.0 else -1.0, 1.0))
+				draw_texture_rect_region(sh_tex, Rect2(Vector2(-sw * 0.35, -sh * 0.5), Vector2(sw, sh)), Rect2(float(fs * 28), 0.0, 28.0, 44.0), tint_s)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				draw_arc(item.pos, 22.0 + 10.0 * t, -0.8 if fdir >= 0.0 else PI - 0.8, 0.8 if fdir >= 0.0 else PI + 0.8, 12, Color(0.75, 0.98, 1.0, alpha), 2.5)
 		elif item.kind == "levelup_pillar":
@@ -873,11 +1375,95 @@ func _draw() -> void:
 			if lv_tex != null:
 				var fl: int = mini(3, int(t * 4.0))
 				draw_texture_rect_region(lv_tex, Rect2(item.pos + Vector2(-20.0, -72.0), Vector2(40.0, 72.0)), Rect2(float(fl * 40), 0.0, 40.0, 72.0), Color(1.0, 1.0, 1.0, minf(1.0, alpha * 1.4)))
+		elif item.kind == "proj_muzzle":
+			var r_m: float = item.param_a * (0.45 + 0.55 * t)
+			var m_col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * 0.95)
+			var w_col: Color = Color(1.0, 1.0, 1.0, alpha)
+			if item.weapon_type == ProjectileBody.VisualKind.ARROW:
+				# Crisp bowstring air-snap chevron.
+				var perp_a: Vector2 = Vector2(-item.aim_vec.y, item.aim_vec.x)
+				var tip_a: Vector2 = item.pos + item.aim_vec * (r_m * 0.65)
+				draw_line(item.pos + perp_a * (r_m * 0.6), tip_a, Color(0.92, 0.96, 1.0, alpha * 0.88), 1.8)
+				draw_line(item.pos - perp_a * (r_m * 0.6), tip_a, Color(0.92, 0.96, 1.0, alpha * 0.88), 1.8)
+			elif item.weapon_type == ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+				draw_circle(item.pos, r_m * 0.72, Color(1.0, 0.56, 0.16, alpha * 0.48))
+				draw_arc(item.pos, r_m, 0.0, TAU, 18, Color(1.0, 0.72, 0.22, alpha * 0.92), 2.4)
+				draw_circle(item.pos, r_m * 0.35, w_col)
+			elif item.weapon_type == ProjectileBody.VisualKind.CURSE_HEX:
+				# Pulsing 4-point occult hex diamond flare.
+				var d_pts: PackedVector2Array = PackedVector2Array([
+					item.pos + Vector2(0.0, -r_m),
+					item.pos + Vector2(r_m * 0.85, 0.0),
+					item.pos + Vector2(0.0, r_m),
+					item.pos + Vector2(-r_m * 0.85, 0.0),
+					item.pos + Vector2(0.0, -r_m),
+				])
+				draw_polyline(d_pts, m_col, 2.0)
+				draw_circle(item.pos, r_m * 0.28, w_col)
+			else:
+				# Crisp 4-point unshaded caster wand-tip / spirit star flare!
+				var arm: float = r_m * (1.15 - 0.35 * t)
+				draw_line(item.pos + Vector2(-arm, 0.0), item.pos + Vector2(arm, 0.0), m_col, 2.2)
+				draw_line(item.pos + Vector2(0.0, -arm), item.pos + Vector2(0.0, arm), m_col, 2.2)
+				draw_line(item.pos + Vector2(-arm * 0.55, -arm * 0.55), item.pos + Vector2(arm * 0.55, arm * 0.55), w_col, 1.4)
+				draw_line(item.pos + Vector2(arm * 0.55, -arm * 0.55), item.pos + Vector2(-arm * 0.55, arm * 0.55), w_col, 1.4)
+				draw_circle(item.pos, maxf(2.0, r_m * 0.26), w_col)
+		elif item.kind == "proj_pop":
+			var r_p: float = item.param_a * (0.35 + 0.65 * t)
+			var p_col: Color = Color(item.color.r, item.color.g, item.color.b, alpha * 0.94)
+			var w_p: Color = Color(1.0, 1.0, 1.0, alpha)
+			if item.weapon_type == ProjectileBody.VisualKind.ARROW:
+				var perp_p: Vector2 = Vector2(-item.aim_vec.y, item.aim_vec.x)
+				draw_line(item.pos, item.pos + item.aim_vec * r_p + perp_p * (r_p * 0.45), w_p, 1.8)
+				draw_line(item.pos, item.pos + item.aim_vec * r_p - perp_p * (r_p * 0.45), w_p, 1.8)
+				draw_circle(item.pos, maxf(1.8, 4.5 * alpha), Color(1.0, 0.92, 0.72, alpha))
+			elif item.weapon_type == ProjectileBody.VisualKind.CURSE_HEX:
+				var hex_pts: PackedVector2Array = PackedVector2Array([
+					item.pos + Vector2(0.0, -r_p),
+					item.pos + Vector2(r_p * 0.86, -r_p * 0.5),
+					item.pos + Vector2(r_p * 0.86, r_p * 0.5),
+					item.pos + Vector2(0.0, r_p),
+					item.pos + Vector2(-r_p * 0.86, r_p * 0.5),
+					item.pos + Vector2(-r_p * 0.86, -r_p * 0.5),
+					item.pos + Vector2(0.0, -r_p),
+				])
+				draw_polyline(hex_pts, p_col, 2.4)
+				draw_circle(item.pos, r_p * 0.34, Color(0.95, 0.56, 1.0, alpha * 0.55))
+			elif item.weapon_type == ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+				draw_circle(item.pos, r_p * 0.85, Color(1.0, 0.52, 0.14, alpha * 0.52))
+				draw_circle(item.pos, r_p * 0.45, Color(1.0, 0.94, 0.65, alpha * 0.88))
+			else:
+				draw_circle(item.pos, r_p * 0.55, Color(item.color.r, item.color.g, item.color.b, alpha * 0.32))
+				draw_arc(item.pos, r_p, 0.0, TAU, 18, p_col, 2.2)
+				var st_arm: float = r_p * 0.88
+				draw_line(item.pos + Vector2(-st_arm, 0.0), item.pos + Vector2(st_arm, 0.0), w_p, 1.6)
+				draw_line(item.pos + Vector2(0.0, -st_arm), item.pos + Vector2(0.0, st_arm), w_p, 1.6)
 		elif item.kind == "aoe_ring":
 			var r: float = item.param_a * (0.38 + 0.62 * t)
-			draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.22))
-			draw_arc(item.pos, r, 0.0, TAU, 36, Color(item.color.r, item.color.g, item.color.b, alpha * 0.95), 3.4 * (1.0 - 0.3 * t))
-			draw_arc(item.pos, r * 0.85, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, alpha * 0.45), 1.5)
+			if item.style_tag == "frost_nova":
+				draw_circle(item.pos, r, Color(0.56, 0.92, 1.0, alpha * 0.24))
+				draw_arc(item.pos, r, 0.0, TAU, 24, Color(0.68, 0.96, 1.0, alpha * 0.98), 3.2 * (1.0 - 0.25 * t))
+				draw_arc(item.pos, r * 0.72, 0.0, TAU, 18, Color(1.0, 1.0, 1.0, alpha * 0.62), 1.8)
+				for s_i: int in range(8):
+					var sang: float = TAU * float(s_i) / 8.0 + 0.20
+					var dir_v: Vector2 = Vector2.RIGHT.rotated(sang)
+					draw_line(item.pos + dir_v * (r * 0.58), item.pos + dir_v * (r * 1.12), Color(0.92, 0.99, 1.0, alpha * 0.92), 2.2)
+			elif item.style_tag == "shout_wave":
+				draw_arc(item.pos, r, 0.0, TAU, 36, Color(1.0, 0.82, 0.26, alpha * 0.96), 3.8 * (1.0 - 0.3 * t))
+				draw_arc(item.pos, r * 0.74, 0.0, TAU, 28, Color(1.0, 0.94, 0.64, alpha * 0.72), 2.2)
+				for k_i: int in range(12):
+					var kang: float = TAU * float(k_i) / 12.0
+					var kdir: Vector2 = Vector2.RIGHT.rotated(kang)
+					draw_line(item.pos + kdir * (r * 0.82), item.pos + kdir * (r * 1.06), Color(1.0, 0.92, 0.58, alpha * 0.80), 2.0)
+			elif item.style_tag == "molten_splash":
+				draw_circle(item.pos, r * 0.92, Color(1.0, 0.38, 0.12, alpha * 0.34))
+				draw_circle(item.pos, r * 0.50, Color(1.0, 0.88, 0.42, alpha * 0.55))
+				draw_arc(item.pos, r, 0.0, TAU, 28, Color(1.0, 0.54, 0.16, alpha * 0.98), 4.2 * (1.0 - 0.3 * t))
+				draw_arc(item.pos, r * 0.76, 0.0, TAU, 24, Color(1.0, 0.92, 0.56, alpha * 0.82), 2.0)
+			else:
+				draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.22))
+				draw_arc(item.pos, r, 0.0, TAU, 36, Color(item.color.r, item.color.g, item.color.b, alpha * 0.95), 3.4 * (1.0 - 0.3 * t))
+				draw_arc(item.pos, r * 0.85, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, alpha * 0.45), 1.5)
 		elif item.kind == "blink_flash":
 			var r: float = item.param_a * (1.0 - 0.35 * t)
 			draw_circle(item.pos, r, Color(item.color.r, item.color.g, item.color.b, alpha * 0.55))
@@ -925,7 +1511,6 @@ func _draw() -> void:
 func _draw_silhouette_tex(tex: Texture2D, center: Vector2, flipped: bool, tint: Color) -> void:
 	var w: float = float(tex.get_width())
 	var h: float = float(tex.get_height())
-	if flipped:
-		draw_texture_rect(tex, Rect2(center + Vector2(w * 0.5, -h * 0.5), Vector2(-w, h)), false, tint)
-	else:
-		draw_texture_rect(tex, Rect2(center + Vector2(-w * 0.5, -h * 0.5), Vector2(w, h)), false, tint)
+	draw_set_transform(center, 0.0, Vector2(-1.0 if flipped else 1.0, 1.0))
+	draw_texture_rect(tex, Rect2(Vector2(-w * 0.5, -h * 0.5), Vector2(w, h)), false, tint)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

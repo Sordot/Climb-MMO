@@ -726,9 +726,9 @@ func _consume_recent_ui_action(max_age_msec: int = 1200) -> String:
 	return act
 
 
-func _on_ui_equip_requested(instance_uid: int) -> void:
+func _on_ui_equip_requested(instance_uid: int, preferred_slot: String = "") -> void:
 	_mark_ui_action("equip")
-	_session.request_equip_item(instance_uid)
+	_session.request_equip_item(instance_uid, preferred_slot)
 
 
 func _on_ui_unequip_requested(slot_key: String) -> void:
@@ -868,26 +868,14 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_bank_panel.update_inventory(payload)
 	_process_inventory_feedback(payload)
 	if is_instance_valid(_combat_hud):
-		var bonus_dmg: float = 0.0
-		var active_weapon: ItemConfig = null
 		var cur_cls: String = _combat_hud.get_active_class_id()
 		var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
-		for slot_key_val: Variant in eq_dict.keys():
-			var slot_key: String = str(slot_key_val)
-			var d: Dictionary = eq_dict[slot_key] as Dictionary
-			var inst: ItemInstance = ItemInstance.from_dict(d)
-			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-			if cfg == null:
-				continue
-			if cfg.max_durability > 0 and inst.durability <= 0:
-				continue
-			if not cur_cls.is_empty() and not bool(InventoryService.can_class_equip(cur_cls, cfg).get("ok", false)):
-				continue
-			bonus_dmg += cfg.bonus_damage
-			if slot_key == "weapon":
-				active_weapon = cfg
-		_combat_hud.set_equip_bonus_damage(bonus_dmg)
-		_combat_hud.set_equipped_weapon(active_weapon)
+		var bonuses: Dictionary = InventoryService.compute_equipped_payload_bonuses(eq_dict, cur_cls)
+		_combat_hud.set_equip_bonus_damage(float(bonuses.get("damage", 0.0)))
+		_combat_hud.set_equipped_weapon(
+			bonuses.get("weapon_cfg", null) as ItemConfig,
+			bonuses.get("offhand_weapon_cfg", null) as ItemConfig
+		)
 
 
 ## Guardrail: Diffs combined (bag + equipped) owned totals so unequipping/swapping gear never

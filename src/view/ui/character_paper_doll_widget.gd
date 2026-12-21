@@ -7,6 +7,7 @@ extends VBoxContainer
 ## and pauses automatically when hidden.
 
 signal unequip_requested(slot_key: String)
+signal equip_to_slot_requested(instance_uid: int, slot_key: String)
 
 var read_only: bool = false
 
@@ -200,6 +201,10 @@ func _make_equip_slot(slot_key: String) -> ItemSlotWidget:
 			if s.has_item() and not s.equip_slot_key.is_empty():
 				unequip_requested.emit(s.equip_slot_key)
 		)
+		slot.item_dropped_on_slot.connect(func(s: ItemSlotWidget, uid: int) -> void:
+			if not s.equip_slot_key.is_empty() and uid > 0:
+				equip_to_slot_requested.emit(uid, s.equip_slot_key)
+		)
 	_equip_slots[slot_key] = slot
 	return slot
 
@@ -263,7 +268,13 @@ func update_sheet(
 			var inst: ItemInstance = ItemInstance.from_dict(raw_val as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 			var hint: String = "" if read_only else "Right-click to unequip"
-			var is_rest: bool = (not class_id.is_empty() and cfg != null and not bool(InventoryService.can_class_equip(class_id, cfg).get("ok", false)))
+			var is_oh_dagger_ok: bool = (
+				slot_key == "offhand"
+				and cfg != null
+				and cfg.weapon_type == ItemConfig.WeaponType.DAGGER
+				and InventoryService.can_class_dual_wield_daggers(class_id)
+			)
+			var is_rest: bool = (not class_id.is_empty() and cfg != null and not is_oh_dagger_ok and not bool(InventoryService.can_class_equip(class_id, cfg).get("ok", false)))
 			widget.set_slot_data(cfg, inst, hint, false, "", Color.WHITE, false, class_id, is_rest, "")
 			if cfg != null:
 				visual_ids[slot_key] = cfg.item_id

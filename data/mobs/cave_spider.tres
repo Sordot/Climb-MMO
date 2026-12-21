@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=17 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -9,6 +9,7 @@
 [ext_resource type="Resource" path="res://data/items/fang_stiletto.tres" id="it_7_fang_stiletto"]
 [ext_resource type="Resource" path="res://data/items/woven_acolyte_trousers.tres" id="it_8_woven_acolyte_trousers"]
 [ext_resource type="Resource" path="res://data/items/silk_slippers.tres" id="it_9_silk_slippers"]
+[ext_resource type="Resource" path="res://data/items/ironbound_nunchucks.tres" id="it_10_ironbound_nunchucks"]
 
 [sub_resource type="Resource" id="Drop_3_spider_fang"]
 script = ExtResource("2_entry")
@@ -27,35 +28,42 @@ max_quantity = 1
 [sub_resource type="Resource" id="Drop_5_moss_woven_tunic"]
 script = ExtResource("2_entry")
 item = ExtResource("it_5_moss_woven_tunic")
-drop_chance = 20.0
+drop_chance = 16.67
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_6_spider_silk_hood"]
 script = ExtResource("2_entry")
 item = ExtResource("it_6_spider_silk_hood")
-drop_chance = 20.0
+drop_chance = 16.67
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_7_fang_stiletto"]
 script = ExtResource("2_entry")
 item = ExtResource("it_7_fang_stiletto")
-drop_chance = 20.0
+drop_chance = 16.67
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_8_woven_acolyte_trousers"]
 script = ExtResource("2_entry")
 item = ExtResource("it_8_woven_acolyte_trousers")
-drop_chance = 20.0
+drop_chance = 16.67
 min_quantity = 1
 max_quantity = 1
 
 [sub_resource type="Resource" id="Drop_9_silk_slippers"]
 script = ExtResource("2_entry")
 item = ExtResource("it_9_silk_slippers")
-drop_chance = 20.0
+drop_chance = 16.66
+min_quantity = 1
+max_quantity = 1
+
+[sub_resource type="Resource" id="Drop_10_ironbound_nunchucks"]
+script = ExtResource("2_entry")
+item = ExtResource("it_10_ironbound_nunchucks")
+drop_chance = 16.66
 min_quantity = 1
 max_quantity = 1
 
@@ -105,7 +113,7 @@ attack_range_travel = 270.0
 xp_reward = 32
 gold_min = 1
 gold_max = 2
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_spider_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_moss_woven_tunic"), SubResource("Drop_6_spider_silk_hood"), SubResource("Drop_7_fang_stiletto"), SubResource("Drop_8_woven_acolyte_trousers"), SubResource("Drop_9_silk_slippers")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_spider_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_moss_woven_tunic"), SubResource("Drop_6_spider_silk_hood"), SubResource("Drop_7_fang_stiletto"), SubResource("Drop_8_woven_acolyte_trousers"), SubResource("Drop_9_silk_slippers"), SubResource("Drop_10_ironbound_nunchucks")])
 body_color = Color(0.48, 0.28, 0.58, 1)
 telegraph_color = Color(0.98, 0.62, 0.16, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/cave_spider.png"

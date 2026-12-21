@@ -150,16 +150,23 @@ func execute_player_skill(
 		var is_ranged_basic: bool = bool(resolved.get("is_ranged", false))
 		if is_ranged_basic:
 			var shot_dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
-			var origin_r: Vector2 = player.global_position + Vector2(0.0, -26.0) + shot_dir * 14.0
+			var w_type_r: int = int(resolved.get("weapon_type", int(ItemConfig.WeaponType.WAND_1H)))
+			var cls_id_r: String = combat_state.class_config.class_id if combat_state.class_config != null else ""
+			var v_kind_r: int = resolve_player_projectile_visual_kind(cls_id_r, skill.skill_id, w_type_r)
 			var proj_dmg_r: float = roundf(damage * (1.0 + ambush_bonus))
 			var proj_spd_r: float = float(resolved.get("proj_speed", 540.0))
 			var proj_rng_r: float = float(resolved.get("range_px", 440.0))
 			var proj_rad_r: float = float(resolved.get("proj_radius", 7.0))
 			var proj_tint_r: Color = resolved.get("proj_tint", skill.tint_color) as Color
 			var shot_sfx_r: String = str(resolved.get("weapon_sfx", "arcane_zap"))
+			# Give Mystic Wand basics distinct luminous gold/emerald spirit identity & resonant bell cast SFX.
+			if v_kind_r == ProjectileBody.VisualKind.MYSTIC_SPIRIT_BOLT:
+				proj_tint_r = Color(0.54, 0.96, 0.72, 1.0).lerp(proj_tint_r, 0.22)
+				shot_sfx_r = "spirit_cast"
 			_spawn_player_projectile(
 				peer_id,
-				origin_r,
+				player,
+				combat_state,
 				shot_dir,
 				skill,
 				proj_dmg_r,
@@ -169,19 +176,53 @@ func execute_player_skill(
 				combat_state.get_threat_multiplier() * skill.threat_multiplier,
 				0.0,
 				0.0,
+				v_kind_r,
+				shot_sfx_r,
+				players_by_peer,
+				combat_states_by_peer,
+				party_service,
 				proj_spd_r,
 				proj_rng_r,
 				proj_rad_r,
 				proj_tint_r,
 				0.0
 			)
-			_queue_rich_event("sfx", origin_r, proj_tint_r, [float(peer_id), 0.0, shot_sfx_r])
 		else:
+			var combo_step: int = combat_state.consume_next_melee_combo_step()
+			var w_type: int = int(resolved.get("weapon_type", int(ItemConfig.WeaponType.NUNCHUCKS)))
+			var is_dw_b: bool = bool(resolved.get("is_dual_wield", false))
 			var w_reach: float = float(resolved.get("range_px", skill.hitbox_size.x))
+			var w_height: float = float(resolved.get("hitbox_h", skill.hitbox_size.y))
+			if w_type == int(ItemConfig.WeaponType.STAFF_2H) and combo_step == 1:
+				# 2H Staff Step 2: Extended long-reach forward polearm thrust!
+				w_reach += 4.0
+				w_height = 30.0
+			elif w_type == int(ItemConfig.WeaponType.DAGGER) and combo_step == 1:
+				# Dagger Step 2: Slightly taller upward/cross swipe.
+				w_height = maxf(w_height, 28.0)
 			var w_heavy: bool = bool(resolved.get("is_heavy", skill.is_heavy_hit))
 			var w_sfx: String = str(resolved.get("weapon_sfx", ""))
 			var w_hitstun: float = float(resolved.get("knockback_hitstun", skill.knockback_hitstun_sec))
-			var valid_hits_b: int = _execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, damage_mult, knockback, stagger, ambush_bonus, w_reach, w_heavy, w_sfx, w_hitstun)
+			var valid_hits_b: int = _execute_melee_box(
+				peer_id,
+				player,
+				combat_state,
+				skill,
+				dir_x,
+				damage,
+				damage_mult,
+				knockback,
+				stagger,
+				ambush_bonus,
+				w_reach,
+				w_heavy,
+				w_sfx,
+				w_hitstun,
+				w_height,
+				w_type,
+				combo_step,
+				is_dw_b
+			)
 			if valid_hits_b > 0:
 				if mana_refund > 0.0:
 					var refunded_b: float = combat_state.refund_mana(mana_refund)
@@ -217,18 +258,54 @@ func execute_player_skill(
 			_execute_melee_box(peer_id, player, combat_state, skill, dir_x, damage, damage_mult, knockback, stagger, ambush_bonus)
 
 		SkillConfig.DeliveryType.PROJECTILE:
-			var origin: Vector2 = player.global_position + Vector2(0.0, -26.0) + aim_dir.normalized() * 14.0
+			var proj_dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
 			var proj_dmg: float = roundf(damage * (1.0 + ambush_bonus))
-			_spawn_player_projectile(peer_id, origin, aim_dir.normalized(), skill, proj_dmg, damage_mult, knockback, stagger, combat_state.get_threat_multiplier() * skill.threat_multiplier, 0.0, 0.0)
-			var cast_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else ("pyroclasm_boom" if skill.skill_id == "wizard_pyroclasm" else "arcane_zap")
-			_queue_rich_event("sfx", origin, skill.tint_color, [float(peer_id), 0.0, cast_sfx])
+			var cls_id_p: String = combat_state.class_config.class_id if combat_state.class_config != null else ""
+			var v_kind_p: int = resolve_player_projectile_visual_kind(cls_id_p, skill.skill_id, int(ItemConfig.WeaponType.NONE))
+			var cast_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else ("pyro_cast" if skill.skill_id == "wizard_pyroclasm" else "arcane_zap")
+			_spawn_player_projectile(
+				peer_id,
+				player,
+				combat_state,
+				proj_dir,
+				skill,
+				proj_dmg,
+				damage_mult,
+				knockback,
+				stagger,
+				combat_state.get_threat_multiplier() * skill.threat_multiplier,
+				0.0,
+				0.0,
+				v_kind_p,
+				cast_sfx,
+				players_by_peer,
+				combat_states_by_peer,
+				party_service
+			)
 
 		SkillConfig.DeliveryType.SOUL_SIPHON:
-			var siphon_origin: Vector2 = player.global_position + Vector2(0.0, -26.0) + aim_dir.normalized() * 14.0
+			var siphon_dir: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
 			var siphon_dmg: float = roundf(damage * (1.0 + ambush_bonus))
-			_spawn_player_projectile(peer_id, siphon_origin, aim_dir.normalized(), skill, siphon_dmg, damage_mult, knockback, stagger, combat_state.get_threat_multiplier() * skill.threat_multiplier, heal_amt, skill.ally_range)
-			var siphon_sfx: String = skill.sfx_override if not skill.sfx_override.is_empty() else "curse_cast"
-			_queue_rich_event("sfx", siphon_origin, skill.tint_color, [float(peer_id), 0.0, siphon_sfx])
+			var siphon_sfx: String = "spirit_cast"
+			_spawn_player_projectile(
+				peer_id,
+				player,
+				combat_state,
+				siphon_dir,
+				skill,
+				siphon_dmg,
+				damage_mult,
+				knockback,
+				stagger,
+				combat_state.get_threat_multiplier() * skill.threat_multiplier,
+				heal_amt,
+				skill.ally_range,
+				ProjectileBody.VisualKind.SOUL_SIPHON,
+				siphon_sfx,
+				players_by_peer,
+				combat_states_by_peer,
+				party_service
+			)
 
 		SkillConfig.DeliveryType.TELEPORT_BLINK:
 			_execute_arcane_blink(peer_id, player, aim_dir, skill)
@@ -258,6 +335,26 @@ func execute_player_skill(
 			_execute_hot_ally(peer_id, player, combat_state, skill, heal_mult, players_by_peer, combat_states_by_peer, party_service)
 
 
+## Computes deterministic upward-biased melee hitbox Rect2 anchored cleanly above ground level (y <= -4).
+## Guardrail: Taller Mace/Axe (44 px) and Greatsword (54 px) hitboxes expand strictly UPWARD to catch
+## swooping Bats and leaping Vipers without dipping below y = 0.
+static func compute_melee_hit_rect(
+	feet_pos: Vector2,
+	dir_x: int,
+	box_w: float,
+	box_h: float,
+	explicit_offset_x: float = -1.0
+) -> Rect2:
+	var sign_x: float = 1.0 if dir_x >= 0 else -1.0
+	var offset_x: float = explicit_offset_x if explicit_offset_x > 0.0 else (box_w * 0.5 + 4.0)
+	var bottom_y: float = -4.0 if box_h > 34.0 else -8.0
+	var center_y: float = bottom_y - box_h * 0.5
+	var center: Vector2 = feet_pos + Vector2(sign_x * offset_x, center_y)
+	var expanded_size: Vector2 = Vector2(box_w + MELEE_BACK_OVERLAP_PX, box_h)
+	var shifted_center: Vector2 = center - Vector2(sign_x * (MELEE_BACK_OVERLAP_PX * 0.5), 0.0)
+	return Rect2(shifted_center - expanded_size * 0.5, expanded_size)
+
+
 func _execute_melee_box(
 	peer_id: int,
 	player: PlayerController,
@@ -272,23 +369,34 @@ func _execute_melee_box(
 	reach_override: float = -1.0,
 	heavy_override: bool = false,
 	sfx_override_str: String = "",
-	hitstun_override: float = -1.0
+	hitstun_override: float = -1.0,
+	height_override: float = -1.0,
+	weapon_type_int: int = 0,
+	combo_step: int = 0,
+	is_dual_wield: bool = false
 ) -> int:
 	# Forgiving melee origin: overlap back-edge by 10 px across player body center so hugging mobs never slip behind.
 	var box_w: float = reach_override if reach_override > 1.0 else skill.hitbox_size.x
-	var box_h: float = maxf(24.0, skill.hitbox_size.y)
-	var offset_x: float = (box_w * 0.5 + 4.0) if reach_override > 1.0 else skill.hitbox_offset.x
-	var offset_y: float = skill.hitbox_offset.y if skill.hitbox_offset.y < -4.0 else -22.0
-	var center: Vector2 = player.global_position + Vector2(float(dir_x) * offset_x, offset_y)
-	var expanded_size: Vector2 = Vector2(box_w + MELEE_BACK_OVERLAP_PX, box_h)
-	var shifted_center: Vector2 = center - Vector2(float(dir_x) * (MELEE_BACK_OVERLAP_PX * 0.5), 0.0)
-	var hit_rect: Rect2 = Rect2(shifted_center - expanded_size * 0.5, expanded_size)
+	var box_h: float = height_override if height_override > 1.0 else maxf(24.0, skill.hitbox_size.y)
+	var explicit_ox: float = -1.0 if reach_override > 1.0 else skill.hitbox_offset.x
+	var hit_rect: Rect2 = compute_melee_hit_rect(player.global_position, dir_x, box_w, box_h, explicit_ox)
+	var center: Vector2 = hit_rect.get_center()
 
 	var is_heavy_swing: bool = skill.is_heavy_hit or heavy_override
 	var swing_sfx: String = sfx_override_str if not sfx_override_str.is_empty() else (skill.sfx_override if not skill.sfx_override.is_empty() else ("monk_palm" if skill.skill_id.begins_with("monk_") else "sword_swing"))
-	var base_hit_sfx: String = "heavy_stagger" if is_heavy_swing else ("monk_palm" if swing_sfx == "monk_palm" else "sword_hit")
+	var base_hit_sfx: String = "heavy_stagger" if is_heavy_swing else ("monk_palm" if (swing_sfx == "monk_palm" or swing_sfx == "nunchuck_swing") else "sword_hit")
 	var eff_hitstun: float = hitstun_override if hitstun_override >= 0.0 else skill.knockback_hitstun_sec
-	_queue_rich_event("melee_arc", center, skill.tint_color, [box_w, box_h, dir_x, 1 if (is_heavy_swing or ambush_bonus > 0.0) else 0, peer_id, swing_sfx])
+	_queue_rich_event("melee_arc", center, skill.tint_color, [
+		box_w,
+		box_h,
+		dir_x,
+		1 if (is_heavy_swing or ambush_bonus > 0.0) else 0,
+		peer_id,
+		swing_sfx,
+		weapon_type_int,
+		combo_step,
+		1 if is_dual_wield else 0,
+	])
 
 	var threat_mult: float = combat_state.get_threat_multiplier() * skill.threat_multiplier
 	var valid_hits: int = 0
@@ -327,7 +435,8 @@ func _execute_melee_box(
 				eff_hitstun,
 				threat_mult,
 				skill.applies_status_ids,
-				damage_mult
+				damage_mult,
+				weapon_type_int
 			):
 				valid_hits += 1
 				var tag_pos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 28.0)
@@ -349,7 +458,7 @@ func _execute_challenging_shout(
 	skill: SkillConfig
 ) -> void:
 	var center: Vector2 = player.global_position + Vector2(0.0, -24.0)
-	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.36, peer_id, "taunt_shout"])
+	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.38, peer_id, "taunt_shout", "shout_wave"])
 	var taunted_any: bool = false
 	for enemy: EnemyController in enemies:
 		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
@@ -381,7 +490,7 @@ func _execute_self_status(
 		for enemy: EnemyController in enemies:
 			if is_instance_valid(enemy):
 				enemy.clear_peer_threat(peer_id)
-		_queue_rich_event("blink_flash", player.global_position + Vector2(0.0, -24.0), skill.tint_color, [26.0, 0.28, peer_id, "stealth_vanish"])
+		_queue_rich_event("blink_flash", player.global_position + Vector2(0.0, -24.0), skill.tint_color, [26.0, 0.28, peer_id, "stealth_vanish", "vanish_smoke"])
 		_queue_text("VANISH", player.global_position + Vector2(0.0, -58.0), Color(0.72, 0.62, 1.0, 1.0), TEXT_STYLE_INFO)
 
 
@@ -465,7 +574,7 @@ func _execute_place_trap(
 	trap.is_heavy = skill.is_heavy_hit
 	traps.append(trap)
 
-	_queue_rich_event("aoe_ring", ground_pos + Vector2(0.0, -4.0), skill.tint_color, [maxf(18.0, skill.trap_radius * 0.65), 0.20, peer_id, "trap_place"])
+	_queue_rich_event("aoe_ring", ground_pos + Vector2(0.0, -4.0), skill.tint_color, [maxf(18.0, skill.trap_radius * 0.65), 0.20, peer_id, "trap_place", "trap_glint"])
 
 
 func _execute_hot_ally(
@@ -513,7 +622,7 @@ func _execute_hot_ally(
 	var target_center: Vector2 = target_player.global_position + Vector2(0.0, -24.0)
 	if target_player != caster_player:
 		_queue_rich_event("tether", caster_center, skill.tint_color, [target_center.x, target_center.y, caster_peer_id, ""])
-	_queue_rich_event("aoe_ring", target_center, skill.tint_color, [32.0, 0.28, caster_peer_id, "heal_chime"])
+	_queue_rich_event("aoe_ring", target_center, skill.tint_color, [32.0, 0.28, caster_peer_id, "heal_chime", "rejuv_burst"])
 	_queue_text("REJUVENATION", target_player.global_position + Vector2(0.0, -64.0), Color(0.36, 0.98, 0.56, 1.0), TEXT_STYLE_HEAL)
 
 
@@ -563,7 +672,7 @@ func _execute_spirit_barrier(
 	var target_center: Vector2 = target_player.global_position + Vector2(0.0, -24.0)
 	if target_player != caster_player:
 		_queue_rich_event("tether", caster_center, Color(0.45, 0.94, 1.0, 1.0), [target_center.x, target_center.y, caster_peer_id, ""])
-	_queue_rich_event("aoe_ring", target_center, skill.tint_color, [36.0, 0.30, caster_peer_id, "barrier_chime"])
+	_queue_rich_event("aoe_ring", target_center, skill.tint_color, [36.0, 0.30, caster_peer_id, "barrier_chime", "chi_barrier"])
 	_queue_text(tag, target_player.global_position + Vector2(0.0, -64.0), Color(0.45, 0.94, 1.0, 1.0), TEXT_STYLE_BLOCK)
 
 
@@ -580,7 +689,7 @@ func _execute_mending_pulse(
 	var empower_mult: float = caster_cstate.consume_chi_empowerment()
 	var final_heal: float = roundf(base_heal * empower_mult)
 	var center: Vector2 = caster_player.global_position + Vector2(0.0, -24.0)
-	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.ally_range * 0.55, 0.32, caster_peer_id, "heal_chime"])
+	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.ally_range * 0.55, 0.32, caster_peer_id, "heal_chime", "chi_mend"])
 
 	var party_members: Array[int] = party_service.get_party_members(caster_peer_id) if party_service != null else []
 	var targets: Array[int] = [caster_peer_id]
@@ -623,7 +732,7 @@ func _execute_ground_aoe(
 	stagger: float
 ) -> void:
 	var center: Vector2 = player.global_position + Vector2(0.0, -24.0)
-	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.30, peer_id, "frost_crackle"])
+	_queue_rich_event("aoe_ring", center, skill.tint_color, [skill.aoe_radius, 0.34, peer_id, "frost_crackle", "frost_nova"])
 	var threat_mult: float = combat_state.get_threat_multiplier() * skill.threat_multiplier
 
 	for enemy: EnemyController in enemies:
@@ -671,9 +780,67 @@ func _execute_arcane_blink(peer_id: int, player: PlayerController, aim_dir: Vect
 	_queue_rich_event("blink_flash", best_pos + Vector2(0.0, -24.0), skill.tint_color, [24.0, 0.26, peer_id, ""])
 
 
+## Resolves deterministic ProjectileBody.VisualKind from class, skill, and equipped weapon (zero RGB heuristics).
+static func resolve_player_projectile_visual_kind(class_id: String, skill_id: String, weapon_type: int) -> int:
+	if skill_id == "wizard_pyroclasm":
+		return ProjectileBody.VisualKind.PYROCLASM_FIREBALL
+	if skill_id == "mystic_curse_frailty":
+		return ProjectileBody.VisualKind.CURSE_HEX
+	if skill_id == "mystic_soul_siphon":
+		return ProjectileBody.VisualKind.SOUL_SIPHON
+	if weapon_type == int(ItemConfig.WeaponType.BOW_2H) or skill_id == "trapper_hunting_shot":
+		return ProjectileBody.VisualKind.ARROW
+	if class_id == "mystic" or skill_id == "mystic_spirit_bolt":
+		return ProjectileBody.VisualKind.MYSTIC_SPIRIT_BOLT
+	return ProjectileBody.VisualKind.WIZARD_ARCANE_BOLT
+
+
+## Computes exact pixel-aligned, left/right mirror-symmetric projectile muzzle origin anchored at the
+## weapon's hand/tip height (incorporating per-race integer weapon_offset cleanly).
+static func compute_projectile_muzzle_origin(
+	feet_pos: Vector2,
+	facing_dir: int,
+	aim_dir: Vector2,
+	visual_kind: int,
+	race_weapon_offset: Vector2i = Vector2i.ZERO
+) -> Vector2:
+	var dir_x: float = 1.0 if facing_dir >= 0 else -1.0
+	var norm_aim: Vector2 = aim_dir.normalized() if aim_dir.length_squared() > 0.0001 else Vector2(dir_x, 0.0)
+	var base_x: float = 16.0
+	var base_y: float = -24.0
+	match visual_kind:
+		ProjectileBody.VisualKind.ARROW:
+			base_x = 16.0
+			base_y = -22.0
+		ProjectileBody.VisualKind.WIZARD_ARCANE_BOLT, ProjectileBody.VisualKind.MYSTIC_SPIRIT_BOLT:
+			base_x = 18.0
+			base_y = -23.0
+		_:
+			base_x = 16.0
+			base_y = -24.0
+	var local_x: float = (base_x + float(race_weapon_offset.x)) * dir_x
+	var local_y: float = base_y + float(race_weapon_offset.y)
+	return feet_pos + Vector2(local_x, local_y) + norm_aim * 4.0
+
+
+static func resolve_projectile_impact_sfx(visual_kind: int, is_wall_hit: bool) -> String:
+	match visual_kind:
+		ProjectileBody.VisualKind.ARROW:
+			return "arrow_hit"
+		ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
+			return "pyroclasm_boom"
+		ProjectileBody.VisualKind.CURSE_HEX:
+			return "arcane_impact" if is_wall_hit else "curse_cast"
+		ProjectileBody.VisualKind.SOUL_SIPHON:
+			return "arcane_impact" if is_wall_hit else "spirit_cast"
+		_:
+			return "arcane_impact"
+
+
 func _spawn_player_projectile(
 	peer_id: int,
-	origin: Vector2,
+	player: PlayerController,
+	combat_state: PlayerCombatState,
 	dir: Vector2,
 	skill: SkillConfig,
 	damage: float,
@@ -683,23 +850,50 @@ func _spawn_player_projectile(
 	threat_mult: float,
 	siphon_heal: float,
 	siphon_range: float,
+	visual_kind: int,
+	launch_sfx: String,
+	players_by_peer: Dictionary = {},
+	combat_states_by_peer: Dictionary = {},
+	party_service: PartyService = null,
 	speed_override: float = -1.0,
 	range_override: float = -1.0,
 	radius_override: float = -1.0,
 	tint_override: Color = Color(0.0, 0.0, 0.0, 0.0),
 	hitstun_override: float = -1.0
 ) -> void:
+	var norm_dir: Vector2 = dir.normalized() if dir.length_squared() > 0.0001 else Vector2(float(player.facing), 0.0)
+	var face_dir: int = (1 if norm_dir.x >= 0.0 else -1) if absf(norm_dir.x) > 0.05 else player.facing
+	var race_cfg: RaceConfig = RaceRegistry.get_race(combat_state.race_id) if combat_state != null else null
+	var race_wep_off: Vector2i = race_cfg.get_slot_offset("weapon") if race_cfg != null else Vector2i.ZERO
+	var shoulder_pos: Vector2 = player.global_position + Vector2(0.0, -23.0 + float(race_wep_off.y))
+	var muzzle_pos: Vector2 = compute_projectile_muzzle_origin(player.global_position, face_dir, norm_dir, visual_kind, race_wep_off)
+	var final_tint: Color = tint_override if tint_override.a > 0.01 else skill.tint_color
+	var is_heavy_launch: bool = skill.is_heavy_hit or visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL
+
+	# Emit synchronized ranged launch event (drives recoil, facing-locked release anim, muzzle flare, and launch SFX).
+	_queue_rich_event("proj_launch", muzzle_pos, final_tint, [
+		visual_kind,
+		norm_dir.x,
+		norm_dir.y,
+		peer_id,
+		launch_sfx,
+		1 if is_heavy_launch else 0,
+	])
+
 	var proj: ProjectileBody = ProjectileBody.new()
 	proj.proj_uid = _next_proj_uid
 	_next_proj_uid += 1
 	proj.owner_peer_id = peer_id
 	proj.is_enemy = false
 	proj.is_ground_wave = false
-	proj.position = origin
+	proj.visual_kind = visual_kind
+	proj.spawn_origin = shoulder_pos
+	proj.first_tick = true
+	proj.position = muzzle_pos
 	var p_speed: float = speed_override if speed_override > 1.0 else skill.projectile_speed
 	var p_range: float = range_override if range_override > 1.0 else skill.projectile_range
 	var p_radius: float = radius_override if radius_override > 0.5 else skill.projectile_radius
-	proj.velocity = dir * p_speed
+	proj.velocity = norm_dir * p_speed
 	proj.radius = p_radius
 	proj.hitbox_half_size = Vector2(p_radius, p_radius)
 	proj.max_travel = p_range
@@ -708,14 +902,39 @@ func _spawn_player_projectile(
 	proj.knockback_hitstun_sec = hitstun_override if hitstun_override >= 0.0 else skill.knockback_hitstun_sec
 	proj.stagger_duration = stagger
 	proj.splash_radius = skill.splash_radius
-	proj.is_heavy = skill.is_heavy_hit
+	proj.is_heavy = is_heavy_launch
 	proj.skill_id = skill.skill_id
 	proj.threat_multiplier = threat_mult
 	proj.applies_status_ids = skill.applies_status_ids.duplicate()
 	proj.status_power_mult = power_mult
 	proj.siphon_heal_amount = siphon_heal
 	proj.siphon_ally_range = siphon_range
-	proj.tint_color = tint_override if tint_override.a > 0.01 else skill.tint_color
+	proj.tint_color = final_tint
+
+	# Guardrail: Shoulder-to-muzzle ray prevents spawning inside or tunneling through thin 32px solid walls.
+	if is_instance_valid(floor_node):
+		var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+		var muzzle_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(shoulder_pos, muzzle_pos, LAYER_WORLD_SOLID_MASK)
+		muzzle_ray.hit_from_inside = true
+		var wall_hit: Dictionary = space_state.intersect_ray(muzzle_ray)
+		if not wall_hit.is_empty():
+			var hit_pt: Vector2 = wall_hit["position"] as Vector2
+			# Check if a point-blank enemy stands in the short shoulder..wall gap first!
+			var pb_rect: Rect2 = _build_swept_proj_rect(shoulder_pos, hit_pt, proj.hitbox_half_size)
+			for enemy: EnemyController in enemies:
+				if not is_instance_valid(enemy) or not enemy.is_alive():
+					continue
+				if pb_rect.intersects(enemy.get_world_aabb()):
+					proj.position = hit_pt
+					_resolve_player_projectile_enemy_hit(proj, enemy, player, combat_state, players_by_peer, combat_states_by_peer, party_service)
+					return
+			proj.position = hit_pt
+			if proj.splash_radius > 0.0:
+				_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+			else:
+				_queue_projectile_impact(proj, true)
+			return
+
 	projectiles.append(proj)
 
 
@@ -742,6 +961,7 @@ func _spawn_enemy_ground_wave(
 	proj.owner_mob_uid = enemy.mob_uid
 	proj.is_enemy = true
 	proj.is_ground_wave = true
+	proj.visual_kind = ProjectileBody.VisualKind.GROUND_WAVE
 	proj.position = origin
 	var spd: float = enemy.config.shockwave_speed if enemy.config.is_boss else enemy.config.attack_speed
 	var dmg: float = enemy.config.shockwave_damage if enemy.config.is_boss else enemy.config.attack_damage
@@ -1253,6 +1473,7 @@ func _spawn_enemy_venom_spit(enemy: EnemyController, origin: Vector2, target_pos
 	proj.owner_mob_uid = enemy.mob_uid
 	proj.is_enemy = true
 	proj.is_ground_wave = false
+	proj.visual_kind = ProjectileBody.VisualKind.ENEMY_VENOM
 	proj.position = origin
 	var aim: Vector2 = target_pos - origin
 	if aim.length_squared() < 4.0:
@@ -1284,20 +1505,43 @@ func _step_projectiles(
 		if not proj.alive:
 			continue
 
+		var prev_pos: Vector2 = proj.position
 		var step_vec: Vector2 = proj.velocity * delta
-		var next_pos: Vector2 = proj.position + step_vec
+		var next_pos: Vector2 = prev_pos + step_vec
 
 		# Solid terrain wall collision ray (hit_from_inside = true + leading edge check for ground waves).
 		var probe_end: Vector2 = next_pos
 		if proj.is_ground_wave and absf(proj.velocity.x) > 1.0:
 			probe_end.x += signf(proj.velocity.x) * proj.hitbox_half_size.x
-		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(proj.position, probe_end, LAYER_WORLD_SOLID_MASK)
+		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(prev_pos, probe_end, LAYER_WORLD_SOLID_MASK)
 		ray.hit_from_inside = true
 		var wall_hit: Dictionary = space_state.intersect_ray(ray)
 		if not wall_hit.is_empty():
-			proj.position = wall_hit["position"] as Vector2
-			if not proj.is_enemy and proj.splash_radius > 0.0:
-				_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+			var hit_wall_pos: Vector2 = wall_hit["position"] as Vector2
+			if not proj.is_enemy:
+				var owner_player_w: PlayerController = players_by_peer.get(proj.owner_peer_id, null) as PlayerController
+				var owner_cstate_w: PlayerCombatState = combat_states_by_peer.get(proj.owner_peer_id, null) as PlayerCombatState
+				var sweep_start_w: Vector2 = proj.spawn_origin if (proj.first_tick and proj.spawn_origin != Vector2.ZERO) else prev_pos
+				var hit_rect_w: Rect2 = _build_swept_proj_rect(sweep_start_w, hit_wall_pos, proj.hitbox_half_size)
+				var hit_enemy_before_wall: bool = false
+				for enemy_w: EnemyController in enemies:
+					if not is_instance_valid(enemy_w) or not enemy_w.is_alive():
+						continue
+					if hit_rect_w.intersects(enemy_w.get_world_aabb()):
+						proj.position = hit_wall_pos
+						_resolve_player_projectile_enemy_hit(proj, enemy_w, owner_player_w, owner_cstate_w, players_by_peer, combat_states_by_peer, party_service)
+						hit_enemy_before_wall = true
+						break
+				if not hit_enemy_before_wall:
+					proj.position = hit_wall_pos
+					if proj.splash_radius > 0.0:
+						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+					else:
+						_queue_projectile_impact(proj, true)
+			else:
+				proj.position = hit_wall_pos
+				if not proj.is_ground_wave:
+					_queue_projectile_impact(proj, true)
 			proj.alive = false
 			continue
 
@@ -1307,7 +1551,9 @@ func _step_projectiles(
 			proj.alive = false
 			continue
 
-		var proj_rect: Rect2 = Rect2(proj.position - proj.hitbox_half_size, proj.hitbox_half_size * 2.0)
+		var sweep_from: Vector2 = proj.spawn_origin if (not proj.is_enemy and proj.first_tick and proj.spawn_origin != Vector2.ZERO) else prev_pos
+		var proj_rect: Rect2 = _build_swept_proj_rect(sweep_from, proj.position, proj.hitbox_half_size) if not proj.is_enemy else Rect2(proj.position - proj.hitbox_half_size, proj.hitbox_half_size * 2.0)
+		proj.first_tick = false
 
 		if proj.is_enemy:
 			for peer_val: Variant in players_by_peer.keys():
@@ -1322,6 +1568,7 @@ func _step_projectiles(
 					proj.hit_targets[peer_id] = true
 					_apply_enemy_hit_to_player(peer_id, player, cstate, proj.damage, proj.position, proj.knockback, defeated_peers, null, proj.is_ground_wave, false)
 					if not proj.is_ground_wave:
+						_queue_projectile_impact(proj, false)
 						proj.alive = false
 						break
 		else:
@@ -1331,14 +1578,7 @@ func _step_projectiles(
 				if not is_instance_valid(enemy) or not enemy.is_alive():
 					continue
 				if proj_rect.intersects(enemy.get_world_aabb()):
-					if proj.splash_radius > 0.0:
-						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
-					elif owner_player != null and owner_cstate != null:
-						_queue_rich_event("aoe_ring", proj.position, proj.tint_color, [18.0, 0.16, proj.owner_peer_id, ""])
-						var impact_sfx: String = "curse_cast" if not proj.applies_status_ids.is_empty() else ("sword_hit" if proj.radius <= 6.2 else "arcane_zap")
-						var hit_ok: bool = _apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, proj.is_heavy, impact_sfx, proj.knockback_hitstun_sec, proj.threat_multiplier, proj.applies_status_ids, proj.status_power_mult)
-						if hit_ok and proj.siphon_heal_amount > 0.0:
-							_trigger_soul_siphon_heal(proj.owner_peer_id, owner_player, owner_cstate, enemy.get_world_aabb().get_center(), proj.siphon_heal_amount, proj.siphon_ally_range, players_by_peer, combat_states_by_peer, party_service)
+					_resolve_player_projectile_enemy_hit(proj, enemy, owner_player, owner_cstate, players_by_peer, combat_states_by_peer, party_service)
 					proj.alive = false
 					break
 
@@ -1386,13 +1626,56 @@ func _trigger_soul_siphon_heal(
 		_queue_text(label, ally.global_position + Vector2(0.0, -60.0), Color(0.36, 0.98, 0.54, 1.0), TEXT_STYLE_HEAL)
 
 
+static func _build_swept_proj_rect(from_pos: Vector2, to_pos: Vector2, half_size: Vector2) -> Rect2:
+	var min_x: float = minf(from_pos.x, to_pos.x) - half_size.x
+	var min_y: float = minf(from_pos.y, to_pos.y) - half_size.y
+	var max_x: float = maxf(from_pos.x, to_pos.x) + half_size.x
+	var max_y: float = maxf(from_pos.y, to_pos.y) + half_size.y
+	return Rect2(Vector2(min_x, min_y), Vector2(max_x - min_x, max_y - min_y))
+
+
+func _queue_projectile_impact(proj: ProjectileBody, is_wall_hit: bool) -> void:
+	var vdir: Vector2 = proj.velocity.normalized() if proj.velocity.length_squared() > 0.001 else Vector2.RIGHT
+	var sfx_id: String = resolve_projectile_impact_sfx(proj.visual_kind, is_wall_hit) if (not proj.is_enemy and is_wall_hit) else ""
+	_queue_rich_event("proj_impact", proj.position, proj.tint_color, [
+		proj.visual_kind,
+		vdir.x,
+		vdir.y,
+		1 if is_wall_hit else 0,
+		proj.owner_peer_id,
+		sfx_id,
+		proj.splash_radius,
+	])
+
+
+func _resolve_player_projectile_enemy_hit(
+	proj: ProjectileBody,
+	enemy: EnemyController,
+	owner_player: PlayerController,
+	owner_cstate: PlayerCombatState,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary,
+	party_service: PartyService
+) -> void:
+	if proj.splash_radius > 0.0:
+		_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
+	elif owner_player != null and owner_cstate != null:
+		_queue_projectile_impact(proj, false)
+		var impact_sfx: String = resolve_projectile_impact_sfx(proj.visual_kind, false)
+		var hit_ok: bool = _apply_player_hit_to_enemy(proj.owner_peer_id, owner_player, owner_cstate, enemy, proj.damage, proj.knockback, proj.stagger_duration, 1.0, 0.0, proj.is_heavy, impact_sfx, proj.knockback_hitstun_sec, proj.threat_multiplier, proj.applies_status_ids, proj.status_power_mult)
+		if hit_ok and proj.siphon_heal_amount > 0.0:
+			_trigger_soul_siphon_heal(proj.owner_peer_id, owner_player, owner_cstate, enemy.get_world_aabb().get_center(), proj.siphon_heal_amount, proj.siphon_ally_range, players_by_peer, combat_states_by_peer, party_service)
+
+
 func _trigger_projectile_splash(
 	proj: ProjectileBody,
 	players_by_peer: Dictionary,
 	combat_states_by_peer: Dictionary
 ) -> void:
 	var splash_sfx: String = "pyroclasm_boom" if proj.skill_id == "wizard_pyroclasm" else "heavy_stagger"
-	_queue_rich_event("aoe_ring", proj.position, proj.tint_color, [proj.splash_radius, 0.28, proj.owner_peer_id, splash_sfx])
+	var splash_tag: String = "molten_splash" if proj.visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL else ""
+	_queue_rich_event("aoe_ring", proj.position, proj.tint_color, [proj.splash_radius, 0.34, proj.owner_peer_id, splash_sfx, splash_tag])
+	_queue_projectile_impact(proj, false)
 	var owner_player: PlayerController = players_by_peer.get(proj.owner_peer_id, null) as PlayerController
 	var owner_cstate: PlayerCombatState = combat_states_by_peer.get(proj.owner_peer_id, null) as PlayerCombatState
 	if owner_player == null or owner_cstate == null:
@@ -1463,7 +1746,8 @@ func _apply_player_hit_to_enemy(
 	hitstun_sec: float = 0.22,
 	threat_mult: float = 1.0,
 	applies_status_ids: Array[String] = [],
-	status_power_mult: float = 1.0
+	status_power_mult: float = 1.0,
+	weapon_type_int: int = 0
 ) -> bool:
 	combat_state.enter_combat()
 	var res: Dictionary = enemy.apply_hit(damage, knockback, stagger, slow_mult, slow_sec, peer_id, player.global_position, hitstun_sec, threat_mult)
@@ -1490,7 +1774,7 @@ func _apply_player_hit_to_enemy(
 		var impact_pos: Vector2 = enemy.get_world_aabb().get_center()
 		var impact_color: Color = Color(1.0, 0.72, 0.24, 1.0) if heavy_impact else Color(1.0, 0.94, 0.65, 1.0)
 		var final_sfx: String = "heavy_stagger" if (did_stagger and hit_sfx == "sword_hit") else hit_sfx
-		_queue_rich_event("hit_impact", impact_pos, impact_color, [dir_x, 1 if heavy_impact else 0, 1, enemy.mob_uid, peer_id, final_sfx])
+		_queue_rich_event("hit_impact", impact_pos, impact_color, [dir_x, 1 if heavy_impact else 0, 1, enemy.mob_uid, peer_id, final_sfx, weapon_type_int])
 
 		var num_color: Color = Color(1.0, 0.82, 0.26, 1.0) if heavy_impact else Color(1.0, 0.94, 0.62, 1.0)
 		_queue_text("%d" % int(roundf(float(res["damage"]))), text_pos, num_color, TEXT_STYLE_HEAVY if heavy_impact else TEXT_STYLE_BASIC)

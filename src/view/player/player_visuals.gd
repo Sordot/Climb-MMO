@@ -98,6 +98,7 @@ var _lunge_timer: float = 0.0
 var _lunge_duration: float = 0.14
 var _lunge_dir: int = 1
 var _lunge_strength: float = 1.0
+var _lunge_is_recoil: bool = false
 var _block_flash_timer: float = 0.0
 var _squash_timer: float = 0.0
 var _squash_total: float = 0.08
@@ -284,33 +285,68 @@ func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
 	_hit_dir_x = 1.0 if dir_x >= 0.0 else -1.0
 	if is_heavy:
 		_hitstop_timer = 0.045
+		if _rig != null:
+			_rig.clear_attack_facing_lock()
 	if _rig != null:
 		_rig.set_hit_flash(true)
 
 
-func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
+func _resolve_weapon_attack_anim_duration() -> float:
+	var anim_dur: float = LayeredCharacterRig.ATTACK_ANIM_DURATION_SEC
+	var wid: String = str(_equipped_ids.get("weapon", ""))
+	if not wid.is_empty():
+		var wcfg: ItemConfig = ItemRegistry.get_item(wid)
+		if wcfg != null:
+			anim_dur = float(wcfg.get_effective_attack_profile().get("anim_duration", anim_dur))
+			var oh_id: String = str(_equipped_ids.get("offhand", ""))
+			if not oh_id.is_empty() and wcfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+				var oh_cfg: ItemConfig = ItemRegistry.get_item(oh_id)
+				if oh_cfg != null and oh_cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+					anim_dur *= ItemConfig.DUAL_WIELD_SPEED_MULT
+	else:
+		anim_dur = float(ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.NUNCHUCKS).get("anim_duration", 0.22))
+	return anim_dur
+
+
+func trigger_melee_lunge(dir_x: int, is_heavy: bool, anim_dur_override: float = -1.0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_lunge_dir = 1 if dir_x >= 0 else -1
 	_lunge_duration = 0.16 if is_heavy else 0.12
 	_lunge_timer = _lunge_duration
 	_lunge_strength = 1.45 if is_heavy else 1.0
+	_lunge_is_recoil = false
 	if _rig != null:
-		_rig.trigger_attack_anim()
+		var anim_dur: float = anim_dur_override if anim_dur_override > 0.05 else _resolve_weapon_attack_anim_duration()
+		var lock_dur: float = clampf(anim_dur * 0.65, PlayerController.ATTACK_FACING_LOCK_MIN_SEC, PlayerController.ATTACK_FACING_LOCK_MAX_SEC)
+		_rig.lock_attack_facing(_lunge_dir, lock_dur)
+		_rig.trigger_attack_anim(anim_dur)
 
 
-func trigger_attack_anim() -> void:
+## Snappy ranged draw/release & wand-flick recoil beat with tight facing lock (0.14s-0.20s) on local & remote peers.
+func trigger_ranged_release(dir_x: int, is_heavy: bool = false, anim_dur_override: float = -1.0) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var shot_dir: int = 1 if dir_x >= 0 else -1
+	_lunge_dir = shot_dir
+	_lunge_duration = 0.15 if is_heavy else 0.10
+	_lunge_timer = _lunge_duration
+	_lunge_strength = 0.72 if is_heavy else 0.42
+	_lunge_is_recoil = true
+	if _rig != null:
+		var anim_dur: float = anim_dur_override if anim_dur_override > 0.05 else _resolve_weapon_attack_anim_duration()
+		var lock_dur: float = clampf(anim_dur * 0.62, PlayerController.ATTACK_FACING_LOCK_MIN_SEC, 0.20)
+		_rig.lock_attack_facing(shot_dir, lock_dur)
+		_rig.trigger_attack_anim(anim_dur)
+
+
+func trigger_attack_anim(dir_x: int = 0) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if _rig != null:
-		var anim_dur: float = LayeredCharacterRig.ATTACK_ANIM_DURATION_SEC
-		var wid: String = str(_equipped_ids.get("weapon", ""))
-		if not wid.is_empty():
-			var wcfg: ItemConfig = ItemRegistry.get_item(wid)
-			if wcfg != null:
-				anim_dur = float(wcfg.get_effective_attack_profile().get("anim_duration", anim_dur))
-		else:
-			anim_dur = float(ItemConfig.get_archetype_defaults(ItemConfig.WeaponType.FIST).get("anim_duration", 0.20))
+		var anim_dur: float = _resolve_weapon_attack_anim_duration()
+		if dir_x != 0:
+			_rig.lock_attack_facing(1 if dir_x > 0 else -1, PlayerController.ATTACK_FACING_LOCK_MIN_SEC)
 		_rig.trigger_attack_anim(anim_dur)
 
 
@@ -318,6 +354,42 @@ func get_silhouette_snapshot() -> Dictionary:
 	if _rig != null:
 		return _rig.get_silhouette_snapshot()
 	return {}
+
+
+## Returns the exact interpolated world-space shoulder/hand pivot currently rendered on screen
+## (incorporating physics interpolation, reconciliation smoothing, and VisualPivot lunge offset).
+func get_rendered_shoulder_pivot() -> Vector2:
+	var base_feet: Vector2 = global_position
+	if _controller != null and is_instance_valid(_controller):
+		base_feet = _controller.get_interpolated_global_position() + position
+	else:
+		var parent_n: Node2D = get_parent() as Node2D
+		if parent_n != null and is_instance_valid(parent_n):
+			base_feet = parent_n.global_position + position
+	var pivot_off: Vector2 = _visual_pivot.position if _visual_pivot != null else Vector2.ZERO
+	var pivot_sy: float = _visual_pivot.scale.y if _visual_pivot != null else 1.0
+	return base_feet + pivot_off + Vector2(0.0, -24.0 * pivot_sy)
+
+
+func get_rendered_feet_position() -> Vector2:
+	return get_rendered_shoulder_pivot() + Vector2(0.0, 24.0)
+
+
+## Returns the exact interpolated world-space weapon tip/muzzle pivot matching server CombatZoneRuntime math.
+func get_rendered_muzzle_pivot(dir_x: int, aim_dir: Vector2, visual_kind: int) -> Vector2:
+	var race_cfg: RaceConfig = RaceRegistry.get_race(_race_id)
+	var race_off: Vector2i = race_cfg.get_slot_offset("weapon") if race_cfg != null else Vector2i.ZERO
+	return CombatZoneRuntime.compute_projectile_muzzle_origin(
+		get_rendered_feet_position(),
+		dir_x,
+		aim_dir,
+		visual_kind,
+		race_off
+	)
+
+
+func get_attack_anim_duration() -> float:
+	return _resolve_weapon_attack_anim_duration()
 
 
 func trigger_block_flash(is_heavy: bool) -> void:
@@ -418,8 +490,9 @@ func _process(delta: float) -> void:
 			_lunge_timer = maxf(0.0, _lunge_timer - delta)
 			var u: float = clampf(_lunge_timer / maxf(0.01, _lunge_duration), 0.0, 1.0)
 			var punch: float = sin(u * PI)
-			pivot_offset.x += float(_lunge_dir) * 5.0 * _lunge_strength * punch
-			desired_rot += deg_to_rad(float(_lunge_dir) * 6.0 * _lunge_strength * punch)
+			var recoil_sign: float = -1.0 if _lunge_is_recoil else 1.0
+			pivot_offset.x += float(_lunge_dir) * recoil_sign * 5.0 * _lunge_strength * punch
+			desired_rot += deg_to_rad(float(_lunge_dir) * recoil_sign * 5.5 * _lunge_strength * punch)
 
 		if _visual_pivot.position != pivot_offset:
 			_visual_pivot.position = pivot_offset
@@ -452,6 +525,8 @@ func set_ghost_visual(ghost: bool) -> void:
 	if _is_ghost == ghost:
 		return
 	_is_ghost = ghost
+	if _is_ghost and _rig != null:
+		_rig.clear_attack_facing_lock()
 	if _shield_bar != null and _is_ghost:
 		_shield_bar.visible = false
 	if _cue_overlay != null:

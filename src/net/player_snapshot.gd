@@ -17,6 +17,7 @@ var dodge_timer: float = 0.0
 var dodge_cooldown: float = 0.0
 var dodge_direction: int = 1
 var dodge_buffer_timer: float = 0.0
+var attack_facing_lock_timer: float = 0.0
 var drop_through_timer: float = 0.0
 var mantle_elapsed: float = 0.0
 var mantle_start_pos: Vector2 = Vector2.ZERO
@@ -108,6 +109,7 @@ func to_packet() -> Array:
 		dodge_buffer_timer,
 		statuses,
 		race_id,
+		attack_facing_lock_timer,
 	]
 
 
@@ -163,4 +165,6 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	if data.size() >= 39:
 		var parsed_race: String = str(data[38])
 		snap.race_id = parsed_race if not parsed_race.is_empty() else "human"
+	if data.size() >= 40:
+		snap.attack_facing_lock_timer = float(data[39])
 	return snap

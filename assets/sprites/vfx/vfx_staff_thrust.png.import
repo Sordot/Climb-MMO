@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cvfpte6v5it8"
-path="res://.godot/imported/weapon_fist.png-2707026d768067e06dceb4a5bccb5e10.ctex"
+uid="uid://d28t5onxe84w3"
+path="res://.godot/imported/vfx_staff_thrust.png-27be9149f33aca40e3136497092b5d1e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/characters/sheets/weapon_fist.png"
-dest_files=["res://.godot/imported/weapon_fist.png-2707026d768067e06dceb4a5bccb5e10.ctex"]
+source_file="res://assets/sprites/vfx/vfx_staff_thrust.png"
+dest_files=["res://.godot/imported/vfx_staff_thrust.png-27be9149f33aca40e3136497092b5d1e.ctex"]
 
 [params]
 

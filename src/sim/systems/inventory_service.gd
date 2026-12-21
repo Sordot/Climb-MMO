@@ -20,7 +20,7 @@ const CLASS_WEAPON_PROF: Dictionary = {
 		ItemConfig.WeaponType.AXE_1H,
 	],
 	"monk": [
-		ItemConfig.WeaponType.FIST,
+		ItemConfig.WeaponType.NUNCHUCKS,
 		ItemConfig.WeaponType.STAFF_2H,
 	],
 	"trapper": [
@@ -49,6 +49,13 @@ const CLASS_OFFHAND_PROF: Dictionary = {
 	"mystic": [ItemConfig.WeaponType.FOCUS],
 }
 
+## Agile martial classes permitted to Dual-Wield a second Dagger in Offhand when Mainhand holds a Dagger.
+const DUAL_WIELD_DAGGER_CLASSES: Array[String] = ["bandit", "trapper"]
+
+
+static func can_class_dual_wield_daggers(class_id: String) -> bool:
+	return DUAL_WIELD_DAGGER_CLASSES.has(class_id.to_lower())
+
 const CLASS_ARMOR_PROF: Dictionary = {
 	"knight": [ItemConfig.ArmorWeight.PLATE, ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
 	"bandit": [ItemConfig.ArmorWeight.LEATHER, ItemConfig.ArmorWeight.CLOTH],
@@ -61,7 +68,7 @@ const CLASS_ARMOR_PROF: Dictionary = {
 const CLASS_STARTER_LOADOUTS: Dictionary = {
 	"knight": {"weapon": "starter_blade", "offhand": "wooden_buckler", "chest": "starter_tunic"},
 	"bandit": {"weapon": "worn_dagger", "offhand": "", "chest": "starter_tunic"},
-	"monk": {"weapon": "wrapped_handwraps", "offhand": "", "chest": "starter_tunic"},
+	"monk": {"weapon": "training_nunchucks", "offhand": "", "chest": "starter_tunic"},
 	"trapper": {"weapon": "hunting_bow", "offhand": "", "chest": "starter_tunic"},
 	"wizard": {"weapon": "apprentice_wand", "offhand": "apprentice_tome", "chest": "starter_tunic"},
 	"mystic": {"weapon": "spirit_scepter", "offhand": "carved_totem", "chest": "starter_tunic"},
@@ -72,7 +79,7 @@ const STARTER_ITEM_IDS: Array[String] = [
 	"wooden_buckler",
 	"starter_tunic",
 	"worn_dagger",
-	"wrapped_handwraps",
+	"training_nunchucks",
 	"hunting_bow",
 	"apprentice_wand",
 	"apprentice_tome",
@@ -190,12 +197,23 @@ static func reconcile_class_equipment(record: CharacterRecord, grant_missing_sta
 			else:
 				notices.append("Bag & Bank full — %s kept equipped (inactive until unequipped)." % cfg.display_name)
 
-	# 2. If wielding a 2H weapon and an offhand somehow remains, stow the offhand safely.
+	# 2. If wielding a 2H weapon or non-Dagger mainhand while an Offhand Dagger / incompatible offhand remains, stow safely.
 	var eq_w: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
-	if eq_w != null and record.equipped.has("offhand"):
-		var eq_w_cfg: ItemConfig = ItemRegistry.get_item(eq_w.item_id)
-		if eq_w_cfg != null and eq_w_cfg.is_two_handed_weapon():
-			var oh_inst: ItemInstance = record.equipped["offhand"] as ItemInstance
+	var eq_w_cfg: ItemConfig = ItemRegistry.get_item(eq_w.item_id) if eq_w != null else null
+	if record.equipped.has("offhand"):
+		var oh_inst: ItemInstance = record.equipped["offhand"] as ItemInstance
+		var oh_cfg: ItemConfig = ItemRegistry.get_item(oh_inst.item_id) if oh_inst != null else null
+		var invalid_oh_dagger: bool = (
+			oh_cfg != null
+			and oh_cfg.weapon_type == ItemConfig.WeaponType.DAGGER
+			and (
+				not can_class_dual_wield_daggers(record.class_id)
+				or eq_w_cfg == null
+				or eq_w_cfg.weapon_type != ItemConfig.WeaponType.DAGGER
+			)
+		)
+		var blocked_by_2h: bool = eq_w_cfg != null and eq_w_cfg.is_two_handed_weapon()
+		if blocked_by_2h or invalid_oh_dagger:
 			if oh_inst != null and STARTER_ITEM_IDS.has(oh_inst.item_id):
 				record.equipped.erase("offhand")
 			elif oh_inst != null and record.bag.size() < record.bag_capacity:
@@ -264,7 +282,7 @@ static func add_item(record: CharacterRecord, item_id: String, quantity: int = 1
 	return added
 
 
-static func equip_from_bag(record: CharacterRecord, instance_uid: int) -> Dictionary:
+static func equip_from_bag(record: CharacterRecord, instance_uid: int, preferred_slot: String = "") -> Dictionary:
 	var bag_idx: int = _find_bag_index(record, instance_uid)
 	if bag_idx < 0:
 		return {"ok": false, "reason": "Item not found in bag"}
@@ -279,27 +297,53 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int) -> Dictio
 		return {"ok": false, "reason": str(prof.get("reason", "Class cannot equip this item"))}
 
 	var slot_key: String = cfg.get_slot_key()
+	var pref: String = preferred_slot.to_lower()
+	var eq_w_now: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
+	var eq_w_cfg_now: ItemConfig = ItemRegistry.get_item(eq_w_now.item_id) if eq_w_now != null else null
+	var eq_oh_now: ItemInstance = record.equipped.get("offhand", null) as ItemInstance
+	var eq_oh_cfg_now: ItemConfig = ItemRegistry.get_item(eq_oh_now.item_id) if eq_oh_now != null else null
+
+	# Dual-Wield Dagger slot routing (Bandit & Trapper):
+	# - If Mainhand is empty, ALWAYS route to Mainhand (never allow an Offhand-only Dagger!).
+	# - If Mainhand already holds a Dagger: honor explicit "offhand"/"weapon" target, or auto-fill empty Offhand.
+	if cfg.weapon_type == ItemConfig.WeaponType.DAGGER and can_class_dual_wield_daggers(record.class_id):
+		if eq_w_now == null:
+			slot_key = "weapon"
+		elif eq_w_cfg_now != null and eq_w_cfg_now.weapon_type == ItemConfig.WeaponType.DAGGER:
+			if pref == "offhand":
+				slot_key = "offhand"
+			elif pref == "weapon":
+				slot_key = "weapon"
+			elif eq_oh_now == null:
+				slot_key = "offhand"
+			else:
+				slot_key = "weapon"
+		else:
+			slot_key = "weapon"
+	elif pref == "offhand" and slot_key == "weapon":
+		# Non-dagger weapon dragged to offhand: reject cleanly if class cannot offhand it.
+		if not (cfg.weapon_type == ItemConfig.WeaponType.DAGGER and can_class_dual_wield_daggers(record.class_id)):
+			return {"ok": false, "reason": "%s cannot equip %s in Offhand" % [record.class_id.capitalize(), cfg.display_name]}
+
 	var prev_equipped: ItemInstance = record.equipped.get(slot_key, null) as ItemInstance
 	var extra_unequipped: ItemInstance = null
 	var extra_slot_key: String = ""
 
-	# Two-Handed Weapon vs. Offhand mutual exclusion with atomic bag-space check.
-	if slot_key == "weapon" and cfg.is_two_handed_weapon():
-		var eq_oh: ItemInstance = record.equipped.get("offhand", null) as ItemInstance
-		if eq_oh != null:
-			extra_unequipped = eq_oh
-			extra_slot_key = "offhand"
+	# Two-Handed Weapon vs. Offhand & Mainhand-non-Dagger vs. Offhand-Dagger mutual exclusion (atomic bag check).
+	if slot_key == "weapon":
+		if eq_oh_now != null:
+			var oh_is_dagger: bool = eq_oh_cfg_now != null and eq_oh_cfg_now.weapon_type == ItemConfig.WeaponType.DAGGER
+			if cfg.is_two_handed_weapon() or (oh_is_dagger and cfg.weapon_type != ItemConfig.WeaponType.DAGGER):
+				extra_unequipped = eq_oh_now
+				extra_slot_key = "offhand"
 	elif slot_key == "offhand":
-		var eq_w: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
-		if eq_w != null:
-			var eq_w_cfg: ItemConfig = ItemRegistry.get_item(eq_w.item_id)
-			if eq_w_cfg != null and eq_w_cfg.is_two_handed_weapon():
-				extra_unequipped = eq_w
-				extra_slot_key = "weapon"
+		if eq_w_now != null and eq_w_cfg_now != null and eq_w_cfg_now.is_two_handed_weapon():
+			extra_unequipped = eq_w_now
+			extra_slot_key = "weapon"
 
-	# Removing 1 item from bag frees 1 slot; if we return 2 items, we need 1 additional free bag slot.
+	# Removing 1 item from bag frees 1 slot; validate exact net bag capacity BEFORE mutating any slot.
 	var items_returning: int = (1 if prev_equipped != null else 0) + (1 if extra_unequipped != null else 0)
-	if items_returning >= 2 and record.bag.size() >= record.bag_capacity:
+	if (record.bag.size() - 1 + items_returning) > record.bag_capacity:
 		var blk_lbl: String = "offhand" if extra_slot_key == "offhand" else "two-handed weapon"
 		return {"ok": false, "reason": "Bag is full — free 1 slot to unequip %s" % blk_lbl}
 
@@ -322,12 +366,27 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int) -> Dictio
 static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionary:
 	if not record.equipped.has(slot_key):
 		return {"ok": false, "reason": "Slot is empty"}
-	if record.bag.size() >= record.bag_capacity:
-		return {"ok": false, "reason": "Bag is full"}
+
+	# Guardrail: Unequipping Mainhand while an Offhand Dagger is equipped atomically unequips both
+	# so a player can never be left holding an Offhand-only Dagger.
+	var extra_oh_dagger: ItemInstance = null
+	if slot_key == "weapon" and record.equipped.has("offhand"):
+		var oh_inst: ItemInstance = record.equipped["offhand"] as ItemInstance
+		var oh_cfg: ItemConfig = ItemRegistry.get_item(oh_inst.item_id) if oh_inst != null else null
+		if oh_cfg != null and oh_cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+			extra_oh_dagger = oh_inst
+
+	var needed_slots: int = 2 if extra_oh_dagger != null else 1
+	if (record.bag.size() + needed_slots) > record.bag_capacity:
+		var msg: String = "Bag needs 2 free slots to unequip Dual Daggers" if extra_oh_dagger != null else "Bag is full"
+		return {"ok": false, "reason": msg}
 
 	var inst: ItemInstance = record.equipped[slot_key] as ItemInstance
 	record.equipped.erase(slot_key)
 	record.bag.append(inst)
+	if extra_oh_dagger != null:
+		record.equipped.erase("offhand")
+		record.bag.append(extra_oh_dagger)
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 	return {"ok": true, "item_name": cfg.display_name if cfg != null else inst.item_id}
 
@@ -454,12 +513,22 @@ static func sell_bag_item(record: CharacterRecord, instance_uid: int) -> Diction
 
 ## Sums equipment stat bonuses from all equipped proficient items that have > 0 durability.
 ## Broken items (durability == 0) or non-proficient items grant zero bonuses until repaired/swapped.
-## Also resolves active `weapon_cfg` (null if unarmed, broken, or disallowed).
+## Dual-Wield Offhand Daggers (Bandit/Trapper) contribute +35% offhand bonus_damage + full HP/DEF
+## and unlock +9% attack speed ONLY while both mainhand and offhand daggers have > 0 durability.
 static func compute_equipment_bonuses(record: CharacterRecord) -> Dictionary:
 	var bonus_hp: float = 0.0
 	var bonus_damage: float = 0.0
 	var bonus_defense: float = 0.0
 	var weapon_cfg: ItemConfig = null
+	var offhand_weapon_cfg: ItemConfig = null
+
+	# Resolve valid mainhand first so Offhand Dagger legality & durability are checked accurately.
+	var mh_inst: ItemInstance = record.equipped.get("weapon", null) as ItemInstance
+	if mh_inst != null:
+		var mh_cfg: ItemConfig = ItemRegistry.get_item(mh_inst.item_id)
+		if mh_cfg != null and (mh_cfg.max_durability <= 0 or mh_inst.durability > 0):
+			if bool(can_class_equip(record.class_id, mh_cfg).get("ok", false)):
+				weapon_cfg = mh_cfg
 
 	for slot_key_val: Variant in record.equipped.keys():
 		var slot_key: String = str(slot_key_val)
@@ -471,19 +540,85 @@ static func compute_equipment_bonuses(record: CharacterRecord) -> Dictionary:
 			continue
 		if cfg.max_durability > 0 and inst.durability <= 0:
 			continue
+
+		if slot_key == "offhand" and cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+			# Guardrail: Offhand Dagger only activates for Bandit/Trapper when Mainhand is a valid non-broken Dagger.
+			if (
+				can_class_dual_wield_daggers(record.class_id)
+				and weapon_cfg != null
+				and weapon_cfg.weapon_type == ItemConfig.WeaponType.DAGGER
+			):
+				offhand_weapon_cfg = cfg
+				bonus_hp += cfg.bonus_hp
+				bonus_damage += cfg.bonus_damage * ItemConfig.DUAL_WIELD_OFFHAND_DMG_RATIO
+				bonus_defense += cfg.bonus_defense
+			continue
+
 		if not bool(can_class_equip(record.class_id, cfg).get("ok", false)):
 			continue
 		bonus_hp += cfg.bonus_hp
 		bonus_damage += cfg.bonus_damage
 		bonus_defense += cfg.bonus_defense
-		if slot_key == "weapon":
-			weapon_cfg = cfg
 
 	return {
 		"hp": bonus_hp,
 		"damage": bonus_damage,
 		"defense": bonus_defense,
 		"weapon_cfg": weapon_cfg,
+		"offhand_weapon_cfg": offhand_weapon_cfg,
+		"is_dual_wield": offhand_weapon_cfg != null,
+	}
+
+
+## Shared client/UI helper mirroring compute_equipment_bonuses() from serialized equipped payload dicts.
+static func compute_equipped_payload_bonuses(equipped_dict: Dictionary, class_id: String) -> Dictionary:
+	var bonus_hp: float = 0.0
+	var bonus_damage: float = 0.0
+	var bonus_defense: float = 0.0
+	var weapon_cfg: ItemConfig = null
+	var offhand_weapon_cfg: ItemConfig = null
+
+	var raw_mh: Variant = equipped_dict.get("weapon", null)
+	if raw_mh is Dictionary:
+		var mh_inst: ItemInstance = ItemInstance.from_dict(raw_mh as Dictionary)
+		var mh_cfg: ItemConfig = ItemRegistry.get_item(mh_inst.item_id)
+		if mh_cfg != null and (mh_cfg.max_durability <= 0 or mh_inst.durability > 0):
+			if class_id.is_empty() or bool(can_class_equip(class_id, mh_cfg).get("ok", false)):
+				weapon_cfg = mh_cfg
+
+	for slot_key_val: Variant in equipped_dict.keys():
+		var slot_key: String = str(slot_key_val)
+		var slot_val: Variant = equipped_dict[slot_key_val]
+		if not (slot_val is Dictionary):
+			continue
+		var inst: ItemInstance = ItemInstance.from_dict(slot_val as Dictionary)
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null or (cfg.max_durability > 0 and inst.durability <= 0):
+			continue
+		if slot_key == "offhand" and cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+			if (
+				can_class_dual_wield_daggers(class_id)
+				and weapon_cfg != null
+				and weapon_cfg.weapon_type == ItemConfig.WeaponType.DAGGER
+			):
+				offhand_weapon_cfg = cfg
+				bonus_hp += cfg.bonus_hp
+				bonus_damage += cfg.bonus_damage * ItemConfig.DUAL_WIELD_OFFHAND_DMG_RATIO
+				bonus_defense += cfg.bonus_defense
+			continue
+		if not class_id.is_empty() and not bool(can_class_equip(class_id, cfg).get("ok", false)):
+			continue
+		bonus_hp += cfg.bonus_hp
+		bonus_damage += cfg.bonus_damage
+		bonus_defense += cfg.bonus_defense
+
+	return {
+		"hp": bonus_hp,
+		"damage": bonus_damage,
+		"defense": bonus_defense,
+		"weapon_cfg": weapon_cfg,
+		"offhand_weapon_cfg": offhand_weapon_cfg,
+		"is_dual_wield": offhand_weapon_cfg != null,
 	}
 
 

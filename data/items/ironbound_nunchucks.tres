@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/ironbound_nunchucks.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "ironbound_nunchucks"
+display_name = "Ironbound Nunchucks"
+description = "Hardwood batons banded in forged steel rings that snap with extra momentum."
+rarity = 1
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 1
+armor_weight = 0
+is_two_handed = false
+attack_interval_sec = 0.4
+attack_damage_mult = 0.75
+attack_range_px = 48.0
+attack_recovery_sec = 0.14
+bonus_hp = 0.0
+bonus_damage = 6.0
+bonus_defense = 0.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 110
+buy_price = 0
+sell_value = 2
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_nunchucks.png"
+equip_tint = Color(0.84, 0.78, 0.72, 1)
+visual_color = Color(0.68, 0.58, 0.48, 1)

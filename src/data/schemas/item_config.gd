@@ -36,7 +36,7 @@ enum BindType {
 
 enum WeaponType {
 	NONE,
-	FIST,
+	NUNCHUCKS,
 	DAGGER,
 	SWORD_1H,
 	MACE_1H,
@@ -55,6 +55,10 @@ enum ArmorWeight {
 	LEATHER,
 	PLATE,
 }
+
+const DUAL_WIELD_OFFHAND_DMG_RATIO: float = 0.35
+const DUAL_WIELD_SPEED_MULT: float = 0.91
+const OFFHAND_DAGGER_SHEET_PATH: String = "res://assets/sprites/characters/sheets/offhand_dagger.png"
 
 @export var item_id: String = ""
 @export var display_name: String = ""
@@ -75,6 +79,8 @@ enum ArmorWeight {
 @export var attack_damage_mult: float = 0.0
 ## Melee reach width (px) or ranged travel distance (px); 0.0 uses archetype default.
 @export var attack_range_px: float = 0.0
+## Vertical melee hitbox height (px), expanding upward above ground; 0.0 uses archetype default.
+@export var attack_hitbox_height_px: float = 0.0
 ## Short cancellable movement/dodge recovery lock; 0.0 uses archetype default.
 @export var attack_recovery_sec: float = 0.0
 @export var basic_attack_is_ranged: bool = false
@@ -127,6 +133,7 @@ func get_effective_attack_profile() -> Dictionary:
 	var interval: float = attack_interval_sec if attack_interval_sec > 0.01 else float(base_prof["interval"])
 	var dmg_mult: float = attack_damage_mult if attack_damage_mult > 0.01 else float(base_prof["damage_mult"])
 	var range_px: float = attack_range_px if attack_range_px > 1.0 else float(base_prof["range_px"])
+	var hitbox_h: float = attack_hitbox_height_px if attack_hitbox_height_px > 1.0 else float(base_prof["hitbox_h"])
 	var recov: float = attack_recovery_sec if attack_recovery_sec > 0.01 else float(base_prof["recovery"])
 	var ranged: bool = basic_attack_is_ranged or bool(base_prof["is_ranged"])
 	var proj_spd: float = projectile_speed if (ranged and projectile_speed > 1.0) else float(base_prof["proj_speed"])
@@ -138,6 +145,7 @@ func get_effective_attack_profile() -> Dictionary:
 		"interval": interval,
 		"damage_mult": dmg_mult,
 		"range_px": range_px,
+		"hitbox_h": hitbox_h,
 		"recovery": recov,
 		"is_ranged": ranged,
 		"proj_speed": proj_spd,
@@ -155,21 +163,21 @@ static func get_archetype_defaults(wtype: WeaponType) -> Dictionary:
 		WeaponType.DAGGER:
 			return {
 				"weapon_type": WeaponType.DAGGER,
-				"interval": 0.42, "damage_mult": 0.78, "range_px": 46.0, "recovery": 0.14,
+				"interval": 0.42, "damage_mult": 0.78, "range_px": 44.0, "hitbox_h": 26.0, "recovery": 0.14,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
 				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 0.72, "anim_duration": 0.21,
 			}
 		WeaponType.SWORD_1H:
 			return {
 				"weapon_type": WeaponType.SWORD_1H,
-				"interval": 0.55, "damage_mult": 1.00, "range_px": 58.0, "recovery": 0.16,
+				"interval": 0.55, "damage_mult": 1.00, "range_px": 60.0, "hitbox_h": 34.0, "recovery": 0.16,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
 				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.0, "anim_duration": 0.27,
 			}
 		WeaponType.WAND_1H:
 			return {
 				"weapon_type": WeaponType.WAND_1H,
-				"interval": 0.60, "damage_mult": 0.85, "range_px": 440.0, "recovery": 0.15,
+				"interval": 0.60, "damage_mult": 0.85, "range_px": 440.0, "hitbox_h": 28.0, "recovery": 0.15,
 				"is_ranged": true, "proj_speed": 540.0, "proj_radius": 7.0,
 				"proj_tint": Color(0.54, 0.72, 1.0, 1.0),
 				"sfx": "arcane_zap", "is_heavy": false, "knockback_mult": 0.0, "anim_duration": 0.24,
@@ -177,21 +185,21 @@ static func get_archetype_defaults(wtype: WeaponType) -> Dictionary:
 		WeaponType.MACE_1H:
 			return {
 				"weapon_type": WeaponType.MACE_1H,
-				"interval": 0.62, "damage_mult": 1.12, "range_px": 56.0, "recovery": 0.18,
+				"interval": 0.62, "damage_mult": 1.13, "range_px": 54.0, "hitbox_h": 44.0, "recovery": 0.18,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
 				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.12, "anim_duration": 0.29,
 			}
 		WeaponType.AXE_1H:
 			return {
 				"weapon_type": WeaponType.AXE_1H,
-				"interval": 0.68, "damage_mult": 1.25, "range_px": 60.0, "recovery": 0.18,
+				"interval": 0.66, "damage_mult": 1.22, "range_px": 56.0, "hitbox_h": 44.0, "recovery": 0.18,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
 				"sfx": "sword_swing", "is_heavy": false, "knockback_mult": 1.20, "anim_duration": 0.31,
 			}
 		WeaponType.BOW_2H:
 			return {
 				"weapon_type": WeaponType.BOW_2H,
-				"interval": 0.80, "damage_mult": 1.35, "range_px": 520.0, "recovery": 0.18,
+				"interval": 0.80, "damage_mult": 1.35, "range_px": 520.0, "hitbox_h": 28.0, "recovery": 0.18,
 				"is_ranged": true, "proj_speed": 620.0, "proj_radius": 6.0,
 				"proj_tint": Color(0.86, 0.94, 0.56, 1.0),
 				"sfx": "bow_shot", "is_heavy": false, "knockback_mult": 0.0, "anim_duration": 0.30,
@@ -199,31 +207,31 @@ static func get_archetype_defaults(wtype: WeaponType) -> Dictionary:
 		WeaponType.STAFF_2H:
 			return {
 				"weapon_type": WeaponType.STAFF_2H,
-				"interval": 0.85, "damage_mult": 1.55, "range_px": 74.0, "recovery": 0.22,
+				"interval": 0.86, "damage_mult": 1.58, "range_px": 82.0, "hitbox_h": 36.0, "recovery": 0.22,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
-				"sfx": "monk_palm", "is_heavy": false, "knockback_mult": 1.25, "anim_duration": 0.35,
+				"sfx": "monk_palm", "is_heavy": false, "knockback_mult": 1.28, "anim_duration": 0.35,
 			}
 		WeaponType.GREATSWORD_2H:
 			return {
 				"weapon_type": WeaponType.GREATSWORD_2H,
-				"interval": 1.05, "damage_mult": 2.15, "range_px": 78.0, "recovery": 0.30,
+				"interval": 1.05, "damage_mult": 2.15, "range_px": 76.0, "hitbox_h": 54.0, "recovery": 0.30,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
 				"sfx": "sword_swing", "is_heavy": true, "knockback_mult": 1.45, "anim_duration": 0.42,
 			}
 		_:
-			# Canonical FIST / Unarmed baseline
+			# Canonical NUNCHUCKS / Unarmed fast-flurry baseline
 			return {
-				"weapon_type": WeaponType.FIST,
-				"interval": 0.38, "damage_mult": 0.72, "range_px": 44.0, "recovery": 0.14,
+				"weapon_type": WeaponType.NUNCHUCKS,
+				"interval": 0.40, "damage_mult": 0.75, "range_px": 48.0, "hitbox_h": 30.0, "recovery": 0.14,
 				"is_ranged": false, "proj_speed": 0.0, "proj_radius": 6.0, "proj_tint": Color.WHITE,
-				"sfx": "monk_palm", "is_heavy": false, "knockback_mult": 0.65, "anim_duration": 0.20,
+				"sfx": "nunchuck_swing", "is_heavy": false, "knockback_mult": 0.70, "anim_duration": 0.22,
 			}
 
 
 static func get_weapon_type_label(wtype: WeaponType) -> String:
 	match wtype:
-		WeaponType.FIST:
-			return "Fist Weapon"
+		WeaponType.NUNCHUCKS:
+			return "Nunchucks"
 		WeaponType.DAGGER:
 			return "One-Handed Dagger"
 		WeaponType.SWORD_1H:

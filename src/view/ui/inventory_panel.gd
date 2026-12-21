@@ -4,7 +4,7 @@ extends CanvasLayer
 ## Supports compact Backpack-Only mode when auto-docked beside VendorPanel for right-click selling.
 ## All slots are pre-pooled and dirty-checked in place (zero per-update node churn).
 
-signal equip_requested(instance_uid: int)
+signal equip_requested(instance_uid: int, preferred_slot: String)
 signal unequip_requested(slot_key: String)
 signal use_potion_requested(instance_uid: int)
 signal sell_item_requested(instance_uid: int)
@@ -61,6 +61,9 @@ func _ready() -> void:
 	_paper_doll = CharacterPaperDollWidget.new(false)
 	_paper_doll.unequip_requested.connect(func(slot_key: String) -> void:
 		unequip_requested.emit(slot_key)
+	)
+	_paper_doll.equip_to_slot_requested.connect(func(uid: int, slot_key: String) -> void:
+		equip_requested.emit(uid, slot_key)
 	)
 	_left_wing.add_child(_paper_doll)
 
@@ -212,18 +215,10 @@ func _refresh_paper_doll() -> void:
 	if _paper_doll == null:
 		return
 	var eq_dict: Dictionary = _last_payload.get("equipped", {}) as Dictionary
-	var bonus_dmg: float = 0.0
-	var bonus_def: float = 0.0
-	var bonus_hp: float = 0.0
-	for slot_val: Variant in eq_dict.values():
-		if not (slot_val is Dictionary):
-			continue
-		var inst: ItemInstance = ItemInstance.from_dict(slot_val as Dictionary)
-		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-		if cfg != null and (cfg.max_durability <= 0 or inst.durability > 0):
-			bonus_dmg += cfg.bonus_damage
-			bonus_def += cfg.bonus_defense
-			bonus_hp += cfg.bonus_hp
+	var bonuses: Dictionary = InventoryService.compute_equipped_payload_bonuses(eq_dict, _cls_id)
+	var bonus_dmg: float = float(bonuses.get("damage", 0.0))
+	var bonus_def: float = float(bonuses.get("defense", 0.0))
+	var bonus_hp: float = float(bonuses.get("hp", 0.0))
 
 	var ghost_tag: String = "  [GHOST]" if _char_is_ghost else ""
 	var xp_str: String = "  ·  XP %d/%d" % [_char_xp, _char_xp_to_next] if _char_xp_to_next > 0 else "  ·  MAX"
@@ -271,6 +266,8 @@ func _get_bag_action_hint(cfg: ItemConfig, is_restricted: bool = false) -> Strin
 	if cfg.is_equippable():
 		if is_restricted:
 			return "Not usable by %s" % _cls_display_name
+		if cfg.weapon_type == ItemConfig.WeaponType.DAGGER and InventoryService.can_class_dual_wield_daggers(_cls_id):
+			return "R-Click: Equip (Auto Offhand) · Drag/Alt+R-Click: Offhand"
 		return "Right-click to equip"
 	if cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
 		return "Right-click to use"
@@ -289,7 +286,8 @@ func _on_bag_slot_right_clicked(slot: ItemSlotWidget) -> void:
 		return
 	# Guardrail: Right-clicking non-usable materials in standalone mode is a clean no-op (zero invalid RPCs).
 	if cfg.is_equippable():
-		equip_requested.emit(inst.instance_uid)
+		var pref_slot: String = "offhand" if (cfg.weapon_type == ItemConfig.WeaponType.DAGGER and Input.is_key_pressed(KEY_ALT)) else ""
+		equip_requested.emit(inst.instance_uid, pref_slot)
 	elif cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
 		use_potion_requested.emit(inst.instance_uid)
 

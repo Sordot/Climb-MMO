@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1_skill")
 skill_id = "monk_palm_strike"
-display_name = "Palm Strike"
+display_name = "Disciplined Strike"
 key_hint = "LMB"
 slot_index = 0
 delivery_type = 0

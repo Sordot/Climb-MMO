@@ -8,6 +8,7 @@ extends Panel
 
 signal right_clicked(slot: ItemSlotWidget)
 signal left_clicked(slot: ItemSlotWidget)
+signal item_dropped_on_slot(target_slot: ItemSlotWidget, instance_uid: int)
 
 const SLOT_SIZE: Vector2 = Vector2(48.0, 48.0)
 const SLOT_WATERMARK_PATHS: Dictionary = {
@@ -473,3 +474,29 @@ func _gui_input(event: InputEvent) -> void:
 				return
 			if _cfg != null:
 				left_clicked.emit(self)
+
+
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	if slot_index < 0 or _cfg == null or _inst == null or not _cfg.is_equippable():
+		return null
+	if _cfg.icon != null:
+		var preview: TextureRect = TextureRect.new()
+		preview.texture = _cfg.icon
+		preview.custom_minimum_size = Vector2(32.0, 32.0)
+		preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		set_drag_preview(preview)
+	return {"type": "bag_item", "instance_uid": _inst.instance_uid, "item_id": _cfg.item_id}
+
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	if equip_slot_key.is_empty() or not (data is Dictionary):
+		return false
+	return str((data as Dictionary).get("type", "")) == "bag_item"
+
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if equip_slot_key.is_empty() or not (data is Dictionary):
+		return
+	var uid: int = int((data as Dictionary).get("instance_uid", 0))
+	if uid > 0:
+		item_dropped_on_slot.emit(self, uid)

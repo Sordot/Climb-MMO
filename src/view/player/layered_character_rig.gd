@@ -41,6 +41,8 @@ var _has_pending_race: bool = true
 
 var _desired_anim: StringName = &"idle"
 var _facing: int = 1
+var _attack_facing_lock_timer: float = 0.0
+var _attack_locked_facing: int = 1
 var _climb_moving: bool = false
 var _attack_timer: float = 0.0
 var _hit_flash_active: bool = false
@@ -226,7 +228,8 @@ func _rebuild_active_sync_sprites() -> void:
 
 ## Applies per-race integer pixel offsets to each gear layer, mirroring X cleanly when facing left.
 func _apply_slot_offsets() -> void:
-	var dir_x: float = 1.0 if _facing >= 0 else -1.0
+	var eff_facing: int = _attack_locked_facing if _attack_facing_lock_timer > 0.0 else _facing
+	var dir_x: float = 1.0 if eff_facing >= 0 else -1.0
 	for slot_key: String in GEAR_SLOTS:
 		var spr: AnimatedSprite2D = _slot_sprites.get(slot_key, null) as AnimatedSprite2D
 		if spr == null:
@@ -296,9 +299,13 @@ func apply_equipped_items(equipped_ids: Dictionary) -> void:
 		var target_tint: Color = Color.WHITE
 		if not item_id.is_empty():
 			var cfg: ItemConfig = ItemRegistry.get_item(item_id)
-			if cfg != null and not cfg.equip_sheet_path.is_empty():
-				target_path = cfg.equip_sheet_path
-				target_tint = cfg.equip_tint
+			if cfg != null:
+				if slot_key == "offhand" and cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+					target_path = ItemConfig.OFFHAND_DAGGER_SHEET_PATH
+					target_tint = cfg.equip_tint
+				elif not cfg.equip_sheet_path.is_empty():
+					target_path = cfg.equip_sheet_path
+					target_tint = cfg.equip_tint
 
 		var current_path: String = str(_slot_loaded_paths.get(slot_key, ""))
 		var current_tint: Color = _slot_loaded_tints.get(slot_key, Color.WHITE) as Color
@@ -340,9 +347,29 @@ func set_motion_state(anim_name: StringName, facing: int, climb_moving: bool) ->
 	_climb_moving = climb_moving
 	if interrupted_attack:
 		_attack_timer = 0.0
+		_attack_facing_lock_timer = 0.0
 	_desired_anim = anim_name
-	if facing_changed:
+	if facing_changed or interrupted_attack:
 		_apply_slot_offsets()
+	_apply_current_animation()
+
+
+## Pins visual sprite facing & mirrored per-race gear offsets to authoritative swing direction
+## for the brief active swing frames (0.14s-0.24s) so mid-swing taps never flip the sprite backward.
+func lock_attack_facing(dir_x: int, duration_sec: float = 0.16) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_attack_locked_facing = 1 if dir_x >= 0 else -1
+	_attack_facing_lock_timer = clampf(duration_sec, 0.14, 0.24)
+	_apply_slot_offsets()
+	_apply_current_animation()
+
+
+func clear_attack_facing_lock() -> void:
+	if _attack_facing_lock_timer <= 0.0:
+		return
+	_attack_facing_lock_timer = 0.0
+	_apply_slot_offsets()
 	_apply_current_animation()
 
 
@@ -374,10 +401,18 @@ func set_hit_flash(active: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	var needs_refresh: bool = false
+	if _attack_facing_lock_timer > 0.0:
+		_attack_facing_lock_timer = maxf(0.0, _attack_facing_lock_timer - delta)
+		if _attack_facing_lock_timer <= 0.0:
+			_apply_slot_offsets()
+			needs_refresh = true
 	if _attack_timer > 0.0:
 		_attack_timer = maxf(0.0, _attack_timer - delta)
 		if _attack_timer <= 0.0:
-			_apply_current_animation()
+			needs_refresh = true
+	if needs_refresh:
+		_apply_current_animation()
 
 
 func _on_body_frame_changed() -> void:
@@ -394,7 +429,8 @@ func _apply_current_animation() -> void:
 	if not _body_sprite.sprite_frames.has_animation(active_anim):
 		active_anim = &"idle"
 
-	var want_flip: bool = (_facing < 0)
+	var eff_facing: int = _attack_locked_facing if _attack_facing_lock_timer > 0.0 else _facing
+	var want_flip: bool = (eff_facing < 0)
 	var flip_changed: bool = _body_sprite.flip_h != want_flip
 	if flip_changed:
 		_body_sprite.flip_h = want_flip

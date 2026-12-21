@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bunlq1fe0oq4c"
-path="res://.godot/imported/wrapped_handwraps.png-c87d8cfb826bf2e94894186563d052cb.ctex"
+uid="uid://b43b8uugi50l"
+path="res://.godot/imported/obsidian_chain_nunchucks.png-f0645f48a3318e952afb43c4a26ede10.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/items/wrapped_handwraps.png"
-dest_files=["res://.godot/imported/wrapped_handwraps.png-c87d8cfb826bf2e94894186563d052cb.ctex"]
+source_file="res://assets/icons/items/obsidian_chain_nunchucks.png"
+dest_files=["res://.godot/imported/obsidian_chain_nunchucks.png-f0645f48a3318e952afb43c4a26ede10.ctex"]
 
 [params]
 

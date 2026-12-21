@@ -1,0 +1,35 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/training_nunchucks.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "training_nunchucks"
+display_name = "Training Nunchucks"
+description = "Balanced oak batons linked by a light iron chain for swift monastery flurries."
+rarity = 0
+item_type = 0
+equip_slot = 1
+bind_type = 0
+weapon_type = 1
+armor_weight = 0
+is_two_handed = false
+attack_interval_sec = 0.4
+attack_damage_mult = 0.75
+attack_range_px = 48.0
+attack_recovery_sec = 0.14
+bonus_hp = 0.0
+bonus_damage = 2.0
+bonus_defense = 0.0
+heal_amount = 0.0
+restore_mana_amount = 0.0
+cleanses_hostile_dots = false
+max_durability = 100
+buy_price = 4
+sell_value = 1
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_nunchucks.png"
+equip_tint = Color(1, 1, 1, 1)
+visual_color = Color(0.84, 0.7, 0.48, 1)

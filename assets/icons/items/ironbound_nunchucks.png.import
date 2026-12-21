@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dskhcejyleix7"
-path="res://.godot/imported/chitin_knuckles.png-ff495bbc4b5ce8726685f1f46dd59bc2.ctex"
+uid="uid://dm7n7rbfkovs4"
+path="res://.godot/imported/ironbound_nunchucks.png-4e442a1a8e64c46393b050398e3a25b3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/icons/items/chitin_knuckles.png"
-dest_files=["res://.godot/imported/chitin_knuckles.png-ff495bbc4b5ce8726685f1f46dd59bc2.ctex"]
+source_file="res://assets/icons/items/ironbound_nunchucks.png"
+dest_files=["res://.godot/imported/ironbound_nunchucks.png-4e442a1a8e64c46393b050398e3a25b3.ctex"]
 
 [params]
 

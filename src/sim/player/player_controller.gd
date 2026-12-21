@@ -23,6 +23,8 @@ const LAYER_PLAYER: int = 4
 
 const STANDING_CLEARANCE_SIZE: Vector2 = Vector2(20.0, 44.0)
 const DODGE_BUFFER_WINDOW: float = 0.14
+const ATTACK_FACING_LOCK_MIN_SEC: float = 0.14
+const ATTACK_FACING_LOCK_MAX_SEC: float = 0.24
 
 signal state_changed(previous_state: MoveState, new_state: MoveState)
 signal facing_changed(new_facing: int)
@@ -59,6 +61,7 @@ var _dodge_timer: float = 0.0
 var _dodge_cooldown_remaining: float = 0.0
 var _dodge_direction: int = 1
 var _dodge_buffer_timer: float = 0.0
+var _attack_facing_lock_timer: float = 0.0
 
 var _mantle_elapsed: float = 0.0
 var _mantle_start_pos: Vector2 = Vector2.ZERO
@@ -147,6 +150,9 @@ func step_simulation(frame: PlayerInputFrame, delta: float) -> void:
 			return
 		_:
 			pass
+
+	if is_ghost and _attack_facing_lock_timer > 0.0:
+		_attack_facing_lock_timer = 0.0
 
 	_update_facing(frame.move_axis)
 
@@ -279,6 +285,7 @@ func export_snapshot(
 	snap.dodge_cooldown = _dodge_cooldown_remaining
 	snap.dodge_direction = _dodge_direction
 	snap.dodge_buffer_timer = _dodge_buffer_timer
+	snap.attack_facing_lock_timer = _attack_facing_lock_timer
 	snap.drop_through_timer = _drop_through_timer
 	snap.mantle_elapsed = _mantle_elapsed
 	snap.mantle_start_pos = _mantle_start_pos
@@ -338,6 +345,7 @@ func apply_authoritative_state(snap: PlayerSnapshot, reset_interp: bool = false)
 	_dodge_cooldown_remaining = snap.dodge_cooldown
 	_dodge_direction = snap.dodge_direction
 	_dodge_buffer_timer = snap.dodge_buffer_timer
+	_attack_facing_lock_timer = 0.0 if is_ghost else maxf(0.0, snap.attack_facing_lock_timer)
 	is_dodge_invulnerable = (
 		snap.state == int(MoveState.DODGE_ROLL)
 		and (config.dodge_duration - _dodge_timer) < config.dodge_iframe_duration
@@ -367,6 +375,7 @@ func apply_authoritative_state(snap: PlayerSnapshot, reset_interp: bool = false)
 
 
 func apply_combat_impulse(impulse: Vector2, bump_epoch: bool = true) -> void:
+	clear_attack_facing_lock()
 	if current_state == MoveState.CLIMB:
 		_exit_ladder()
 	elif current_state == MoveState.MANTLE:
@@ -379,6 +388,7 @@ func apply_combat_impulse(impulse: Vector2, bump_epoch: bool = true) -> void:
 
 
 func apply_combat_teleport(new_feet_pos: Vector2) -> void:
+	clear_attack_facing_lock()
 	if current_state == MoveState.CLIMB:
 		_exit_ladder()
 	elif current_state == MoveState.MANTLE or current_state == MoveState.DODGE_ROLL:
@@ -403,6 +413,24 @@ func set_facing_direct(new_facing: int) -> void:
 		facing_changed.emit(facing)
 
 
+## Locks authoritative facing cleanly during active swing frames (capped 0.14s-0.24s).
+func lock_attack_facing(new_facing: int, duration_sec: float = 0.16) -> void:
+	set_facing_direct(new_facing)
+	_attack_facing_lock_timer = clampf(duration_sec, ATTACK_FACING_LOCK_MIN_SEC, ATTACK_FACING_LOCK_MAX_SEC)
+
+
+func clear_attack_facing_lock() -> void:
+	_attack_facing_lock_timer = 0.0
+
+
+func is_attack_facing_locked() -> bool:
+	return _attack_facing_lock_timer > 0.0
+
+
+func get_attack_facing_lock_remaining() -> float:
+	return _attack_facing_lock_timer
+
+
 ## Resets transient traversal state cleanly when transferring between discrete floors.
 func reset_for_zone_transfer(new_pos: Vector2) -> void:
 	global_position = new_pos
@@ -417,6 +445,7 @@ func reset_for_zone_transfer(new_pos: Vector2) -> void:
 	_ladder_regrab_timer = 0.0
 	_dodge_timer = 0.0
 	_dodge_buffer_timer = 0.0
+	_attack_facing_lock_timer = 0.0
 	is_dodge_invulnerable = false
 	_active_ladder = null
 	_overlapping_ladders.clear()
@@ -461,9 +490,13 @@ func _tick_timers(delta: float) -> void:
 	if _dodge_buffer_timer > 0.0:
 		_dodge_buffer_timer = maxf(0.0, _dodge_buffer_timer - delta)
 		dodge_cooldown_changed.emit(_dodge_cooldown_remaining, config.dodge_cooldown)
+	if _attack_facing_lock_timer > 0.0:
+		_attack_facing_lock_timer = maxf(0.0, _attack_facing_lock_timer - delta)
 
 
 func _update_facing(move_axis: float) -> void:
+	if _attack_facing_lock_timer > 0.0:
+		return
 	var next_facing: int = facing
 	if move_axis > 0.1:
 		next_facing = 1
@@ -583,6 +616,7 @@ func _can_start_dodge() -> bool:
 
 
 func _start_dodge_roll(move_axis: float) -> void:
+	clear_attack_facing_lock()
 	if absf(move_axis) > 0.1:
 		_dodge_direction = 1 if move_axis > 0.0 else -1
 		_update_facing(move_axis)
@@ -640,6 +674,7 @@ func _try_enter_ladder(frame: PlayerInputFrame) -> bool:
 		return false
 
 	_active_ladder = ladder
+	clear_attack_facing_lock()
 	_reset_auto_run()
 	_set_crouch_collider(false)
 	_set_ledge_opportunity(false)

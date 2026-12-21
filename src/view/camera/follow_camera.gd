@@ -132,6 +132,15 @@ func add_trauma(amount: float, push_dir: Vector2 = Vector2.ZERO) -> void:
 		_directional_punch = (_directional_punch + push_dir.normalized() * punch_mag).limit_length(8.5)
 
 
+## Subtle 1-2 px client-only directional micro-camera nudge on local heavy 2H (Staff/Greatsword) hits.
+func add_hit_nudge(dir_x: float, strength_px: float = 1.8) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var sign_x: float = 1.0 if dir_x >= 0.0 else -1.0
+	var mag: float = clampf(strength_px, 1.0, 2.2)
+	_directional_punch = (_directional_punch + Vector2(sign_x * mag, 0.35 * mag)).limit_length(3.5)
+
+
 func _process(delta: float) -> void:
 	var zoom_t: float = 1.0 - exp(-zoom_smoothing * delta)
 	var next_zoom: float = lerpf(zoom.x, _target_zoom, zoom_t)
@@ -165,7 +174,12 @@ func _process(delta: float) -> void:
 			sin(_shake_phase * 1.13) + cos(_shake_phase * 2.31) * 0.5,
 			cos(_shake_phase * 1.47) + sin(_shake_phase * 2.77) * 0.5
 		) * (shake_amt * 0.65)
-		offset = jitter + _directional_punch
+		var raw_off: Vector2 = jitter + _directional_punch
+		if _has_bounds:
+			var clamped_world: Vector2 = _clamp_to_floor_bounds(global_position + raw_off)
+			offset = clamped_world - global_position
+		else:
+			offset = raw_off
 		_trauma = maxf(0.0, _trauma - trauma_decay_per_sec * delta)
 		var recoil_t: float = 1.0 - exp(-directional_recoil_decay * delta)
 		_directional_punch = _directional_punch.lerp(Vector2.ZERO, recoil_t)

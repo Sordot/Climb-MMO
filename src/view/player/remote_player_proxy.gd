@@ -188,9 +188,9 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		_visuals.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
 
 
-func trigger_attack_anim() -> void:
+func trigger_attack_anim(dir_x: int = 0) -> void:
 	if _visuals != null:
-		_visuals.trigger_attack_anim()
+		_visuals.trigger_attack_anim(dir_x)
 
 
 func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
@@ -198,9 +198,18 @@ func trigger_hit_flash(is_heavy: bool, dir_x: float) -> void:
 		_visuals.trigger_hit_flash(is_heavy, dir_x)
 
 
-func trigger_melee_lunge(dir_x: int, is_heavy: bool) -> void:
+func trigger_melee_lunge(dir_x: int, is_heavy: bool, anim_dur_override: float = -1.0) -> void:
 	if _visuals != null:
-		_visuals.trigger_melee_lunge(dir_x, is_heavy)
+		_visuals.trigger_melee_lunge(dir_x, is_heavy, anim_dur_override)
+
+
+func trigger_ranged_release(dir_x: int, is_heavy: bool = false, anim_dur_override: float = -1.0) -> void:
+	if _visuals != null:
+		_visuals.trigger_ranged_release(dir_x, is_heavy, anim_dur_override)
+
+
+func get_player_visuals() -> PlayerVisuals:
+	return _visuals
 
 
 func trigger_block_flash(is_heavy: bool) -> void:

@@ -359,7 +359,9 @@ class TelegraphHudOverlay extends Node2D:
 			var icon_pos: Vector2 = Vector2(start_x, row_center_y - 8.0)
 			var icon_tint: Color = Color(1.35, 1.35, 1.35, 1.0) if flash_hot else (Color(0.65, 1.0, 0.38, 1.0) if kind == 5 else Color.WHITE)
 			if is_charge and proxy_ref.get_facing() < 0:
-				draw_texture_rect(icon_tex, Rect2(icon_pos + Vector2(16.0, 0.0), Vector2(-16.0, 16.0)), false, icon_tint)
+				draw_set_transform(icon_pos + Vector2(8.0, 8.0), 0.0, Vector2(-1.0, 1.0))
+				draw_texture_rect(icon_tex, Rect2(Vector2(-8.0, -8.0), Vector2(16.0, 16.0)), false, icon_tint)
+				draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			else:
 				draw_texture_rect(icon_tex, Rect2(icon_pos, Vector2(16.0, 16.0)), false, icon_tint)
 

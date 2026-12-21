@@ -311,6 +311,9 @@ func _server_physics_tick(delta: float) -> void:
 							inst.combat_runtime.queue_floating_text("CANCELLED", player.global_position + Vector2(0.0, -64.0), Color(0.65, 0.88, 1.0, 1.0), CombatZoneRuntime.TEXT_STYLE_INFO)
 				_peer_last_processed_seq[peer_id] = frame.seq
 				_peer_last_frame[peer_id] = frame.duplicate_held_only()
+				# Live cursor aim tracking during mobile cast windups (e.g. Pyroclasm 0.40s) using existing InputFrame.aim_dir.
+				if cstate.casting_skill != null and frame.aim_dir.length_squared() > 0.0001:
+					cstate.cast_aim_dir = frame.aim_dir.normalized()
 
 				if frame.skill_slot_pressed >= 0:
 					_handle_server_skill_trigger(peer_id, player, cstate, inst, frame)
@@ -961,9 +964,9 @@ func request_class_switch() -> void:
 		_rpc_request_class_switch.rpc_id(1)
 
 
-func request_equip_item(instance_uid: int) -> void:
+func request_equip_item(instance_uid: int, preferred_slot: String = "") -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_equip_item.rpc_id(1, instance_uid)
+		_rpc_request_equip_item.rpc_id(1, instance_uid, preferred_slot)
 
 
 func request_unequip_slot(slot_key: String) -> void:
@@ -1164,6 +1167,7 @@ func _on_peer_connected(peer_id: int) -> void:
 	var class_cfg: ClassConfig = get_class_config(record.class_id)
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
 	var cstate: PlayerCombatState = PlayerCombatState.new()
+	cstate.race_id = record.race_id if not record.race_id.is_empty() else "human"
 	cstate.configure(class_cfg, record.level, true, bonuses, record.talent_ranks)
 	_peer_combat_states[peer_id] = cstate
 
@@ -1425,7 +1429,7 @@ func _rpc_request_interact() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_equip_item(instance_uid: int) -> void:
+func _rpc_request_equip_item(instance_uid: int, preferred_slot: String = "") -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1438,7 +1442,7 @@ func _rpc_request_equip_item(instance_uid: int) -> void:
 		_rpc_server_notice.rpc_id(sender_id, "Cannot swap equipment while a Ghost.", true)
 		return
 
-	var res: Dictionary = InventoryService.equip_from_bag(rec, instance_uid)
+	var res: Dictionary = InventoryService.equip_from_bag(rec, instance_uid, preferred_slot)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Equip failed")), true)
 		return
@@ -1785,6 +1789,7 @@ func _sync_peer_after_class_change(sender_id: int, record: CharacterRecord, csta
 	var new_cfg: ClassConfig = get_class_config(record.class_id)
 	var bonuses: Dictionary = InventoryService.compute_equipment_bonuses(record)
 	if cstate != null:
+		cstate.race_id = record.race_id if not record.race_id.is_empty() else "human"
 		cstate.configure(new_cfg, record.level, not record.is_ghost, bonuses, record.talent_ranks)
 	if player != null and new_cfg != null and new_cfg.movement_config != null:
 		player.config = new_cfg.movement_config
@@ -1873,6 +1878,8 @@ func _handle_server_race_change(sender_id: int, target_race_id: String, announce
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Race change rejected")), true)
 		return
 	_repository.save(record)
+	if cstate != null:
+		cstate.race_id = record.race_id if not record.race_id.is_empty() else "human"
 	_rpc_sync_player_race.rpc_id(sender_id, record.race_id)
 
 	var race_name: String = RaceRegistry.get_display_name(record.race_id)

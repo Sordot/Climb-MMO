@@ -13,7 +13,7 @@ extends Node2D
 	"health_potion",
 	"starter_blade",
 	"worn_dagger",
-	"wrapped_handwraps",
+	"training_nunchucks",
 	"hunting_bow",
 	"apprentice_wand",
 	"spirit_scepter",
