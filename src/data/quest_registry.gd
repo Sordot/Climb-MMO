@@ -4,6 +4,10 @@ extends RefCounted
 
 const QUEST_PATHS: Array[String] = [
 	"res://data/quests/clearing_the_threshold.tres",
+	"res://data/quests/tut_forge_and_timber.tres",
+	"res://data/quests/tut_hide_and_thread.tres",
+	"res://data/quests/tut_moss_and_mending.tres",
+	"res://data/quests/tut_line_and_hearth.tres",
 	"res://data/quests/expedition_supplies.tres",
 	"res://data/quests/tusk_and_hide.tres",
 	"res://data/quests/lair_of_the_matriarch.tres",

@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_moss"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cave_moss"
+description = "Harvest Glowing Cave Moss"
+required_count = 3
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_pot"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "brew_health_potion"
+description = "Brew Health Potion (Alchemy Table)"
+required_count = 1
+consume_on_turn_in = false
+sticky_progress = false
+
+[sub_resource type="Resource" id="obj_band"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "craft_reinforced_bandage"
+description = "Craft Reinforced Bandage (First Aid)"
+required_count = 1
+consume_on_turn_in = false
+sticky_progress = false
+
+[sub_resource type="Resource" id="rew_pot"]
+script = ExtResource("3_rew")
+item_id = "health_potion"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "tut_moss_and_mending"
+title = "Moss & Mending"
+level = 1
+min_level = 1
+giver_npc_id = "trainer_maren"
+turn_in_npc_id = "trainer_maren"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Use Apothecary Maren's Worn Sickle and starter thread to harvest Glowing Cave Moss, brew a Health Potion at the Alchemy Table, and craft a Reinforced Bandage via First Aid."
+offer_text = "Take this Worn Sickle and two spools of starter dressing thread. Harvest 3 Glowing Cave Moss from the damp ledges outside Sanctuary, brew 1 Health Potion at the Alchemy Table below me, and wrap 1 Reinforced Bandage in First Aid (no station needed!)."
+progress_text = "Glowing Cave Moss thrives just past either archway. Use 2 moss at the Alchemy Table for a Health Potion, and combine the remaining moss with my starter Spider Silk Thread in First Aid [C] to craft a Reinforced Bandage."
+completion_text = "Well brewed and cleanly wrapped! Remember: [Q] drinks your combat potions instantly, while First Aid bandages run on their own 6-second cooldown and pin straight onto your [G] Utility Slot."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_moss"), SubResource("obj_pot"), SubResource("obj_band")])
+accept_grant_items = PackedStringArray("tool_worn_sickle", "spider_silk_thread", "spider_silk_thread")
+reward_xp = 15
+reward_gold = 2
+reward_prof_xp = {
+"alchemy": 30,
+"botany": 30,
+"first_aid": 30
+}
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_pot")])
+choice_items = Array[ExtResource("3_rew")]([])

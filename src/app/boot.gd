@@ -25,7 +25,7 @@ const CLIENT_MAX_RETRIES: int = 10
 @onready var _inventory_panel: InventoryPanel = $InventoryPanel
 @onready var _vendor_panel: VendorPanel = $VendorPanel
 @onready var _map_overlay: FloorMapOverlay = $FloorMapOverlay
-@onready var _crafting_panel: CraftingPanel = $CraftingPanel
+@onready var _character_sheet_panel: CharacterSheetPanel = $CharacterSheetPanel
 @onready var _talent_panel: TalentPanel = $TalentPanel
 @onready var _system_menu: SystemMenu = $SystemMenu
 @onready var _tooltip_overlay: TooltipOverlay = $TooltipOverlay
@@ -116,7 +116,7 @@ func _ready() -> void:
 	if _is_headless:
 		for node: Node in [
 			_ui_layer, _debug_overlay, _combat_hud, _inventory_panel, _vendor_panel,
-			_map_overlay, _crafting_panel, _talent_panel, _system_menu,
+			_map_overlay, _character_sheet_panel, _talent_panel, _system_menu,
 			_tooltip_overlay, _peer_context_menu, _inspect_panel, _chat_box,
 			_party_frames, _trade_panel, _bank_panel, _loot_toast, _zone_banner,
 			_npc_dialogue_panel, _quest_log_panel, _quest_tracker_hud
@@ -146,7 +146,7 @@ func _ready() -> void:
 		_system_menu.bind_audio_manager(_audio_manager)
 		_combat_hud.toggle_inventory_requested.connect(_toggle_inventory_panel)
 		_combat_hud.toggle_map_requested.connect(_toggle_map_overlay)
-		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
+		_combat_hud.toggle_crafting_requested.connect(_toggle_character_sheet_panel)
 		_combat_hud.toggle_talents_requested.connect(_toggle_talent_panel)
 		_combat_hud.toggle_quests_requested.connect(_toggle_quest_log_panel)
 		_combat_hud.utility_slot_activated.connect(_on_utility_slot_clicked)
@@ -171,8 +171,8 @@ func _ready() -> void:
 		_vendor_panel.buy_item_requested.connect(_on_ui_vendor_buy_requested)
 		_vendor_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
 		_vendor_panel.closed.connect(_on_vendor_panel_ui_closed)
-		_crafting_panel.craft_requested.connect(_on_ui_craft_requested)
-		_crafting_panel.cancel_craft_requested.connect(_session.request_cancel_craft)
+		_character_sheet_panel.craft_requested.connect(_on_ui_craft_requested)
+		_character_sheet_panel.cancel_craft_requested.connect(_session.request_cancel_craft)
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
 		_map_overlay.bind_session(_session)
@@ -198,7 +198,7 @@ func _ready() -> void:
 		_bank_panel.deposit_gold_requested.connect(_session.request_bank_deposit_gold)
 		_bank_panel.withdraw_gold_requested.connect(_session.request_bank_withdraw_gold)
 		for panel_layer: CanvasLayer in [
-			_inventory_panel, _vendor_panel, _map_overlay, _crafting_panel, _talent_panel,
+			_inventory_panel, _vendor_panel, _map_overlay, _character_sheet_panel, _talent_panel,
 			_system_menu, _peer_context_menu, _inspect_panel, _trade_panel, _bank_panel,
 			_npc_dialogue_panel, _quest_log_panel
 		]:
@@ -267,7 +267,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_map"):
 		_toggle_map_overlay()
 	elif event.is_action_pressed(&"toggle_crafting"):
-		_toggle_crafting_panel()
+		_toggle_character_sheet_panel()
 	elif event.is_action_pressed(&"toggle_talents"):
 		_toggle_talent_panel()
 	elif event.is_action_pressed(&"toggle_quests"):
@@ -296,7 +296,7 @@ func _is_trade_active() -> bool:
 
 func _close_competing_center_panels(keep_panel: CanvasLayer = null, keep_inventory: bool = false) -> void:
 	TooltipOverlay.hide_now()
-	for p: CanvasLayer in [_vendor_panel, _bank_panel, _npc_dialogue_panel, _quest_log_panel, _map_overlay, _crafting_panel, _talent_panel, _inspect_panel, _peer_context_menu, _system_menu]:
+	for p: CanvasLayer in [_vendor_panel, _bank_panel, _npc_dialogue_panel, _quest_log_panel, _map_overlay, _character_sheet_panel, _talent_panel, _inspect_panel, _peer_context_menu, _system_menu]:
 		if is_instance_valid(p) and p != keep_panel and p.visible:
 			if p == _vendor_panel:
 				_vendor_panel.close_panel()
@@ -353,7 +353,7 @@ func _any_gameplay_panel_open() -> bool:
 		or (is_instance_valid(_peer_context_menu) and _peer_context_menu.visible)
 		or (is_instance_valid(_inventory_panel) and _inventory_panel.visible)
 		or (is_instance_valid(_map_overlay) and _map_overlay.visible)
-		or (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
+		or (is_instance_valid(_character_sheet_panel) and _character_sheet_panel.visible)
 		or (is_instance_valid(_talent_panel) and _talent_panel.visible)
 		or (is_instance_valid(_npc_dialogue_panel) and _npc_dialogue_panel.visible)
 		or (is_instance_valid(_quest_log_panel) and _quest_log_panel.visible)
@@ -378,8 +378,8 @@ func _close_gameplay_panels() -> void:
 		_inventory_panel.visible = false
 	if is_instance_valid(_map_overlay):
 		_map_overlay.visible = false
-	if is_instance_valid(_crafting_panel):
-		_crafting_panel.visible = false
+	if is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.visible = false
 	if is_instance_valid(_talent_panel):
 		_talent_panel.visible = false
 	if is_instance_valid(_npc_dialogue_panel):
@@ -435,17 +435,18 @@ func _toggle_map_overlay() -> void:
 		_map_overlay.visible = next_open
 
 
-func _toggle_crafting_panel() -> void:
+func _toggle_character_sheet_panel() -> void:
 	if _is_trade_active():
 		if is_instance_valid(_debug_overlay):
 			_debug_overlay.show_notice("Finish or cancel your active trade first.", true)
 		return
-	if is_instance_valid(_crafting_panel):
-		var next_open: bool = not _crafting_panel.visible
+	if is_instance_valid(_character_sheet_panel):
+		var next_open: bool = not _character_sheet_panel.visible
 		if next_open:
-			_close_competing_center_panels(_crafting_panel, false)
-			_crafting_panel.set_nearby_stations(_session.get_local_nearby_stations())
-		_crafting_panel.visible = next_open
+			# Coexist side-by-side with standalone InventoryPanel [I] (568px left + 546px right <= 1152px).
+			_close_competing_center_panels(_character_sheet_panel, true)
+			_character_sheet_panel.set_nearby_stations(_session.get_local_nearby_stations())
+		_character_sheet_panel.visible = next_open
 
 
 func _toggle_talent_panel() -> void:
@@ -876,7 +877,7 @@ func _on_use_utility_key_pressed() -> void:
 			and not _inventory_panel.is_vendor_sell_mode()
 			and not (is_instance_valid(_vendor_panel) and _vendor_panel.visible)
 			and not (is_instance_valid(_bank_panel) and _bank_panel.visible)
-			and not (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
+			and not (is_instance_valid(_character_sheet_panel) and _character_sheet_panel.visible)
 			and not (is_instance_valid(_map_overlay) and _map_overlay.visible)
 			and not (is_instance_valid(_talent_panel) and _talent_panel.visible)
 			and not (is_instance_valid(_npc_dialogue_panel) and _npc_dialogue_panel.visible)
@@ -1063,13 +1064,14 @@ func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
 		_combat_hud.apply_snapshot(snap)
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.update_combat_stats(snap, _session.get_class_config(snap.class_id))
-	if is_instance_valid(_crafting_panel):
+	if is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.update_combat_stats(snap, _session.get_class_config(snap.class_id))
 		var is_crafting_now: bool = (
 			not snap.is_ghost
 			and snap.cast_progress > 0.001
 			and snap.activity_kind >= PlayerCombatState.ActivityKind.CRAFT_SMITH
 		)
-		_crafting_panel.update_craft_channel(is_crafting_now, snap.cast_progress, snap.channel_label)
+		_character_sheet_panel.update_craft_channel(is_crafting_now, snap.cast_progress, snap.channel_label)
 
 
 func _on_local_boss_snapshot_updated(boss_snap: EnemySnapshot) -> void:
@@ -1119,8 +1121,8 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_inventory_panel.update_inventory(payload)
 	if is_instance_valid(_vendor_panel):
 		_vendor_panel.update_inventory(payload, repair_cost)
-	if is_instance_valid(_crafting_panel):
-		_crafting_panel.update_inventory(payload)
+	if is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.update_inventory(payload)
 	if is_instance_valid(_trade_panel):
 		_trade_panel.update_inventory(payload)
 	if is_instance_valid(_bank_panel):
@@ -1251,8 +1253,8 @@ func _process_inventory_feedback(payload: Dictionary) -> void:
 func _on_local_professions_updated(payload: Dictionary) -> void:
 	if _is_headless:
 		return
-	if is_instance_valid(_crafting_panel):
-		_crafting_panel.update_professions(payload)
+	if is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.update_professions(payload)
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.set_learned_recipes(payload.get("learned_recipes", []) as Array)
 
@@ -1272,6 +1274,8 @@ func _on_local_talents_updated(payload: Dictionary) -> void:
 		_talent_panel.update_talents(payload)
 	if is_instance_valid(_combat_hud):
 		_combat_hud.set_talent_ranks(ranks_dict)
+	if is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.update_talents(ranks_dict)
 
 
 func _on_local_fog_updated(floor_id: String, revealed_chunks: Array) -> void:
@@ -1300,16 +1304,16 @@ func _on_vendor_closed() -> void:
 
 
 func _on_crafting_station_opened(profession_id: String, station_id: String) -> void:
-	if _is_headless or not is_instance_valid(_crafting_panel) or _is_trade_active():
+	if _is_headless or not is_instance_valid(_character_sheet_panel) or _is_trade_active():
 		return
-	_close_competing_center_panels(_crafting_panel, false)
-	_crafting_panel.set_nearby_stations(_session.get_local_nearby_stations())
-	_crafting_panel.open_for_profession(profession_id, station_id)
+	_close_competing_center_panels(_character_sheet_panel, true)
+	_character_sheet_panel.set_nearby_stations(_session.get_local_nearby_stations())
+	_character_sheet_panel.open_for_profession(profession_id, station_id)
 
 
 func _on_local_nearby_stations_updated(station_ids: PackedStringArray) -> void:
-	if not _is_headless and is_instance_valid(_crafting_panel):
-		_crafting_panel.set_nearby_stations(station_ids)
+	if not _is_headless and is_instance_valid(_character_sheet_panel):
+		_character_sheet_panel.set_nearby_stations(station_ids)
 
 
 func _on_vendor_panel_ui_closed() -> void:

@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_iron"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "iron_ore"
+description = "Mine Iron Ore"
+required_count = 3
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_timber"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "salvaged_timber"
+description = "Chop Salvaged Timber"
+required_count = 2
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_craft"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "smith_forged_iron_shortsword"
+description = "Forge Forged Iron Shortsword (Forge & Anvil)"
+required_count = 1
+consume_on_turn_in = false
+sticky_progress = false
+
+[sub_resource type="Resource" id="rew_iron"]
+script = ExtResource("3_rew")
+item_id = "iron_ore"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "tut_forge_and_timber"
+title = "Steel & Timber"
+level = 1
+min_level = 1
+giver_npc_id = "trainer_durin"
+turn_in_npc_id = "trainer_durin"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Use Forgemaster Durin's starter tools to mine Iron Ore, chop Salvaged Timber, and forge a Forged Iron Shortsword at the Forge & Anvil."
+offer_text = "Take this Worn Pickaxe and Worn Hatchet — keep them right in your Backpack. Mine 3 Iron Ore from solid rock seams, chop 2 Salvaged Timber from old mine beams, then climb down one tier to the Forge & Anvil and hammer out a Forged Iron Shortsword."
+progress_text = "Remember: Iron Seams sit on solid rock ledges and Salvaged Timber beams rest along the upper catwalks. Once you've got 3 Iron Ore and 2 Salvaged Timber, forge a Forged Iron Shortsword at the Forge & Anvil directly below me."
+completion_text = "Ha! Clean balance and a true edge — that blade's yours to keep, sell, or trade. Keep upgrading your tools at the Forge when you're ready for deeper floors!"
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_iron"), SubResource("obj_timber"), SubResource("obj_craft")])
+accept_grant_items = PackedStringArray("tool_worn_pickaxe", "tool_worn_hatchet")
+reward_xp = 15
+reward_gold = 2
+reward_prof_xp = {
+"logging": 30,
+"mining": 30,
+"smithing": 30
+}
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_iron")])
+choice_items = Array[ExtResource("3_rew")]([])

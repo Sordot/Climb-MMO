@@ -36,6 +36,8 @@ var _option_pool: Array[OptionRowSlot] = []
 var _obj_labels: Array[Label] = []
 var _guaranteed_slots: Array[ItemSlotWidget] = []
 var _choice_slots: Array[ItemSlotWidget] = []
+var _starter_grant_label: Label = null
+var _prof_xp_label: Label = null
 
 var _sb_opt_default: StyleBoxFlat = null
 var _sb_opt_hover: StyleBoxFlat = null
@@ -186,6 +188,29 @@ func _build_pools() -> void:
 		cslot.left_clicked.connect(func(_s: ItemSlotWidget) -> void: _on_choice_slot_clicked(cap_cidx))
 		_choice_slots_box.add_child(cslot)
 		_choice_slots.append(cslot)
+
+	# Pre-allocated Slice 0.26 labels for upfront starter grants & profession XP rewards (zero churn).
+	_starter_grant_label = Label.new()
+	_starter_grant_label.name = "StarterGrantLabel"
+	_starter_grant_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_starter_grant_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.apply_bold_font(_starter_grant_label, 11)
+	_starter_grant_label.add_theme_color_override(&"font_color", Color(0.46, 0.94, 0.76, 1.0))
+	_starter_grant_label.visible = false
+	_quest_detail_box.add_child(_starter_grant_label)
+	var obj_idx: int = _obj_list.get_index()
+	_quest_detail_box.move_child(_starter_grant_label, obj_idx + 1)
+
+	_prof_xp_label = Label.new()
+	_prof_xp_label.name = "ProfXpLabel"
+	_prof_xp_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prof_xp_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiThemeFactory.apply_bold_font(_prof_xp_label, 11)
+	_prof_xp_label.add_theme_color_override(&"font_color", Color(0.56, 0.88, 1.0, 1.0))
+	_prof_xp_label.visible = false
+	_quest_detail_box.add_child(_prof_xp_label)
+	var rew_idx: int = _guaranteed_label.get_index()
+	_quest_detail_box.move_child(_prof_xp_label, rew_idx)
 
 
 func open_dialogue(payload: Dictionary) -> void:
@@ -454,6 +479,38 @@ func _render_quest_detail(quest_id: String, state: String) -> void:
 	_gold_label.text = "+%dg" % cfg.reward_gold
 	_gold_label.visible = cfg.reward_gold > 0
 	_gold_icon.visible = cfg.reward_gold > 0
+
+	if _starter_grant_label != null:
+		if state == "available" and not cfg.accept_grant_items.is_empty():
+			var counts: Dictionary = {}
+			var order: Array[String] = []
+			for raw_id: String in cfg.accept_grant_items:
+				if not counts.has(raw_id):
+					order.append(raw_id)
+				counts[raw_id] = int(counts.get(raw_id, 0)) + 1
+			var grant_parts: Array[String] = []
+			for gid: String in order:
+				var gcfg: ItemConfig = ItemRegistry.get_item(gid)
+				var gname: String = gcfg.display_name if gcfg != null else gid
+				var gqty: int = int(counts[gid])
+				grant_parts.append("%dx %s" % [gqty, gname] if gqty > 1 else gname)
+			_starter_grant_label.text = "Provided on Accept: %s" % ", ".join(grant_parts)
+			_starter_grant_label.visible = true
+		else:
+			_starter_grant_label.visible = false
+
+	if _prof_xp_label != null:
+		if not cfg.reward_prof_xp.is_empty():
+			var px_parts: Array[String] = []
+			for pk_val: Variant in cfg.reward_prof_xp.keys():
+				var pid: String = str(pk_val)
+				var pamt: int = int(cfg.reward_prof_xp[pk_val])
+				if pamt > 0:
+					px_parts.append("+%d %s XP" % [pamt, ProfessionService.get_profession_display_name(pid)])
+			_prof_xp_label.text = "  ·  ".join(px_parts)
+			_prof_xp_label.visible = not px_parts.is_empty()
+		else:
+			_prof_xp_label.visible = false
 
 	# Guaranteed item slots
 	var g_count: int = 0

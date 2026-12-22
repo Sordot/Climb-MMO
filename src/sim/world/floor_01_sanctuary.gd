@@ -215,8 +215,10 @@ func _populate_layout(force: bool) -> void:
 		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
 		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_WING_TOP_B if (x % 3 == 1) else TILE_WING_TOP_A)
 
-	# Sanctuary Workshop Loft Mezzanine (one-way y = -4, top -128 -> LadderWorkshopLoft at x = -288).
+	# Sanctuary Workshop Loft Mezzanine (one-way y = -4, top -128) & Upper Guild Trainer Gallery (one-way y = -7, top -224).
+	# Central LadderWorkshopLoft at x = -288 (h = 224) passes smoothly through -128 up to -224.
 	_fill_one_way_span(HUB_MIN_TILE_X, HUB_MAX_TILE_X, -4)
+	_fill_one_way_span(HUB_MIN_TILE_X, HUB_MAX_TILE_X, -7)
 
 	# Decorative recessed Sanctuary stonework & twin carved archways at x = -576 (tile -18) and x = 0 (tile 0).
 	if _backdrop_layer != null:
@@ -225,13 +227,13 @@ func _populate_layout(force: bool) -> void:
 		else:
 			_backdrop_layer.visible = true
 			for x: int in range(HUB_MIN_TILE_X, HUB_MAX_TILE_X):
-				for y: int in range(-8, 0):
+				for y: int in range(-11, 0):
 					var is_moss_brick: bool = (posmod(x * 3 + y * 5, 7) == 0)
 					_backdrop_layer.set_cell(Vector2i(x, y), SOURCE_ID, TILE_BACKWALL_B if is_moss_brick else TILE_BACKWALL_A)
 			for arch_x: int in [HUB_MIN_TILE_X, HUB_MAX_TILE_X]:
-				for y: int in range(-7, 0):
+				for y: int in range(-10, 0):
 					_backdrop_layer.set_cell(Vector2i(arch_x, y), SOURCE_ID, TILE_ARCH_PILLAR)
-				_backdrop_layer.set_cell(Vector2i(arch_x, -8), SOURCE_ID, TILE_ARCH_LINTEL)
+				_backdrop_layer.set_cell(Vector2i(arch_x, -11), SOURCE_ID, TILE_ARCH_LINTEL)
 
 
 func _fill_one_way_span(x_start: int, x_end_exclusive: int, y: int) -> void:

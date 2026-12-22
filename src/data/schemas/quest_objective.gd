@@ -14,6 +14,9 @@ enum ObjectiveType {
 @export var description: String = ""
 @export var required_count: int = 1
 @export var consume_on_turn_in: bool = false
+## When true (for non-consumed gather+craft tutorial objectives), latches high-water-mark bag progress
+## so crafting with gathered materials preserves the [✓] gather checkmark instead of resetting to 0.
+@export var sticky_progress: bool = false
 
 
 func get_display_label() -> String:

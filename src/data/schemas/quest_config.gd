@@ -18,7 +18,13 @@ extends Resource
 
 @export var objectives: Array[QuestObjective] = []
 
+## Slice 0.26: One-time starter items granted into bag upon quest accept (e.g., T0 tools / starter reagents).
+## Protected by CharacterRecord.granted_quest_starter_ids + Bag/Bank ownership + atomic bag-space validation.
+@export var accept_grant_items: PackedStringArray = PackedStringArray()
+
 @export var reward_xp: int = 0
 @export var reward_gold: int = 0
+## Optional profession XP rewards on completion: Dictionary{ prof_id: String -> xp_amount: int }.
+@export var reward_prof_xp: Dictionary = {}
 @export var guaranteed_items: Array[QuestRewardEntry] = []
 @export var choice_items: Array[QuestRewardEntry] = []

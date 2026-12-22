@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_skin"]
+script = ExtResource("3_opt")
+label = "How does corpse Skinning work?"
+next_node_id = "lore_skin"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_bags"]
+script = ExtResource("3_opt")
+label = "How do I craft Expandable Bags and armor kits?"
+next_node_id = "lore_bags"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_lost"]
+script = ExtResource("3_opt")
+label = "What if I lose or sell my Skinning Knife?"
+next_node_id = "lore_failsafe"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Every beast down in the vaults carries tougher hide or finer silk than anything you'll buy off a cart. I teach Skinning, Leathercraft, and Tailoring — bring me clean cuts and you'll never run short of boots, vestments, or pack space."
+options = Array[ExtResource("3_opt")]([SubResource("opt_skin"), SubResource("opt_bags"), SubResource("opt_lost")])
+
+[sub_resource type="Resource" id="node_skin"]
+script = ExtResource("2_node")
+node_id = "lore_skin"
+body_text = "When you fell a Cave Spider, Tunnel Boar, Bat, Scorpion, or Viper, its carcass lingers briefly on the floor. Walk up and press [E] Skin with a Skinning Knife in your Backpack to harvest Rough Boarhide, Spider Silk Thread, and rare pelts. Upgrade to Iron (Tier 1) and Obsidian (Tier 2) knives for deeper floors."
+options = Array[ExtResource("3_opt")]([SubResource("opt_bags"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_bags"]
+script = ExtResource("2_node")
+node_id = "lore_bags"
+body_text = "Use the Tanning Rack and Tailor's Loom on the Workshop Loft below to stitch Boarhide Armor Patches, Cavesilk Spellthread, and Pack-slot bags like the Linen Expedition Pouch (+4 slots) or Reinforced Boarhide Pack (+8 slots). Equip packs right in the top Pack slot of your Backpack [I]."
+options = Array[ExtResource("3_opt")]([SubResource("opt_skin"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_failsafe"]
+script = ExtResource("2_node")
+node_id = "lore_failsafe"
+body_text = "I only hand out one free Worn Skinning Knife per climber. Misplace or sell it? Drop down to the Quartermaster on the main Sanctuary floor — he keeps spare Worn Skinning Knives on the rack for 2 gold."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "trainer_vessa"
+display_name = "Outfitter Vessa"
+subtitle = "Skinning, Leathercraft & Tailoring"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_skin"), SubResource("node_bags"), SubResource("node_failsafe")])

@@ -780,6 +780,353 @@ static func compute_resolved_skill_stats(
 	}
 
 
+## Extracts active Maintenance Kit, Well-Fed, and buff display metadata from a replicated
+## PlayerSnapshot.statuses array ([effect_id, remaining_sec, duration_sec, stacks]).
+static func extract_status_bonuses_from_packet(statuses: Array) -> Dictionary:
+	var kit_bonuses: Dictionary = {
+		"effect_id": "",
+		"display_name": "",
+		"remaining_sec": 0.0,
+		"melee_damage": 0.0,
+		"ranged_damage": 0.0,
+		"spell_heal_power": 0.0,
+		"defense": 0.0,
+		"max_hp": 0.0,
+		"max_mana": 0.0,
+	}
+	var wf_bonuses: Dictionary = {
+		"effect_id": "",
+		"display_name": "",
+		"remaining_sec": 0.0,
+		"max_hp": 0.0,
+		"max_mana": 0.0,
+		"all_damage": 0.0,
+		"ooc_hp_regen": 0.0,
+	}
+	var active_buffs: Array[Dictionary] = []
+
+	for entry_val: Variant in statuses:
+		if not (entry_val is Array):
+			continue
+		var arr: Array = entry_val as Array
+		if arr.size() < 4:
+			continue
+		var eid: String = str(arr[0])
+		var rem_sec: float = maxf(0.0, float(arr[1]))
+		var dur_sec: float = maxf(0.1, float(arr[2]))
+		var stacks: int = maxi(1, int(arr[3]))
+		var cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(eid)
+		if cfg == null:
+			continue
+		if cfg.is_maintenance_kit:
+			kit_bonuses["effect_id"] = cfg.effect_id
+			kit_bonuses["display_name"] = cfg.display_name
+			kit_bonuses["remaining_sec"] = rem_sec
+			kit_bonuses["melee_damage"] = cfg.bonus_melee_damage
+			kit_bonuses["ranged_damage"] = cfg.bonus_ranged_damage
+			kit_bonuses["spell_heal_power"] = cfg.bonus_spell_heal_power
+			kit_bonuses["defense"] = cfg.bonus_defense
+			kit_bonuses["max_hp"] = cfg.bonus_max_hp
+			kit_bonuses["max_mana"] = cfg.bonus_max_mana
+		if cfg.is_well_fed:
+			wf_bonuses["effect_id"] = cfg.effect_id
+			wf_bonuses["display_name"] = cfg.display_name
+			wf_bonuses["remaining_sec"] = rem_sec
+			wf_bonuses["max_hp"] = cfg.bonus_max_hp
+			wf_bonuses["max_mana"] = cfg.bonus_max_mana
+			wf_bonuses["all_damage"] = cfg.bonus_all_damage
+			wf_bonuses["ooc_hp_regen"] = cfg.bonus_ooc_hp_regen
+		active_buffs.append({
+			"effect_id": cfg.effect_id,
+			"display_name": cfg.display_name,
+			"badge_code": cfg.badge_code,
+			"accent_color": cfg.badge_color,
+			"remaining_sec": rem_sec,
+			"duration_sec": dur_sec,
+			"stacks": stacks,
+			"is_well_fed": cfg.is_well_fed,
+			"is_maintenance_kit": cfg.is_maintenance_kit,
+			"category": int(cfg.category),
+			"config": cfg,
+		})
+
+	return {
+		"kit": kit_bonuses,
+		"well_fed": wf_bonuses,
+		"active_buffs": active_buffs,
+	}
+
+
+## Single-source-of-truth live character stat summary shared by CharacterSheetPanel (Tab 1)
+## and verification suites — mirrors server PlayerCombatState & InventoryService math 1:1.
+static func compute_character_stat_summary(
+	cls_cfg: ClassConfig,
+	char_level: int,
+	equipped_dict: Dictionary,
+	ranks: Dictionary = {},
+	statuses: Array = [],
+	flare_aura_active: bool = false
+) -> Dictionary:
+	var lv: int = maxi(1, char_level)
+	var active_class_id: String = cls_cfg.class_id if cls_cfg != null else ""
+	var eq_bonuses: Dictionary = InventoryService.compute_equipped_payload_bonuses(equipped_dict, active_class_id)
+	var status_info: Dictionary = extract_status_bonuses_from_packet(statuses)
+	var kit_bonuses: Dictionary = status_info["kit"] as Dictionary
+	var wf_bonuses: Dictionary = status_info["well_fed"] as Dictionary
+
+	var equip_hp: float = float(eq_bonuses.get("hp", 0.0))
+	var equip_damage: float = float(eq_bonuses.get("damage", 0.0))
+	var equip_defense: float = float(eq_bonuses.get("defense", 0.0))
+	var weapon_cfg: ItemConfig = eq_bonuses.get("weapon_cfg", null) as ItemConfig
+	var offhand_weapon_cfg: ItemConfig = eq_bonuses.get("offhand_weapon_cfg", null) as ItemConfig
+	var is_dual_wield: bool = bool(eq_bonuses.get("is_dual_wield", false))
+
+	var base_hp: float = cls_cfg.get_max_hp_for_level(lv) if cls_cfg != null else 100.0
+	var kit_hp: float = float(kit_bonuses["max_hp"])
+	var wf_hp: float = float(wf_bonuses["max_hp"])
+	var calc_max_hp: float = base_hp + equip_hp + kit_hp + wf_hp
+
+	var uses_mana: bool = cls_cfg != null and cls_cfg.uses_mana
+	var base_mana: float = cls_cfg.get_max_mana_for_level(lv) if uses_mana else 0.0
+	var kit_mana: float = float(kit_bonuses["max_mana"]) if uses_mana else 0.0
+	var wf_mana: float = float(wf_bonuses["max_mana"]) if uses_mana else 0.0
+	var calc_max_mana: float = (base_mana + kit_mana + wf_mana) if uses_mana else 0.0
+
+	var kit_def: float = float(kit_bonuses["defense"])
+	var total_defense: float = equip_defense + kit_def
+
+	var block_reduction: float = 0.0
+	var block_skill_name: String = ""
+	if cls_cfg != null:
+		for sk: SkillConfig in cls_cfg.skills:
+			if sk != null and sk.block_damage_reduction > block_reduction:
+				block_reduction = sk.block_damage_reduction
+				block_skill_name = sk.display_name
+
+	var base_ooc_hp_regen: float = cls_cfg.ooc_hp_regen_per_sec if cls_cfg != null else 14.0
+	var wf_ooc_hp_regen: float = float(wf_bonuses["ooc_hp_regen"])
+	var ooc_hp_regen: float = base_ooc_hp_regen + wf_ooc_hp_regen
+	var ooc_mana_regen: float = cls_cfg.ooc_mana_regen_per_sec if uses_mana else 0.0
+	var in_combat_mana_regen: float = cls_cfg.in_combat_mana_regen_per_sec if uses_mana else 0.0
+
+	var mcfg: MovementConfig = cls_cfg.movement_config if cls_cfg != null else null
+	var dodge_cd: float = mcfg.dodge_cooldown if mcfg != null else 1.10
+	var dodge_dur: float = mcfg.dodge_duration if mcfg != null else 0.26
+	var dodge_iframes: float = mcfg.dodge_iframe_duration if mcfg != null else 0.22
+	var dodge_spd: float = mcfg.dodge_speed if mcfg != null else 380.0
+
+	# Inspect raw equipped mainhand/offhand items (including broken durability == 0 detection) and gear durability.
+	var raw_mh_cfg: ItemConfig = null
+	var raw_mh_broken: bool = false
+	var raw_mh_entry: Dictionary = {}
+	var raw_oh_cfg: ItemConfig = null
+	var raw_oh_broken: bool = false
+	var raw_oh_entry: Dictionary = {}
+	var equipped_count: int = 0
+	var intact_count: int = 0
+	var low_count: int = 0
+	var broken_count: int = 0
+	var lowest_pct: int = 100
+	var durability_slots: Array[Dictionary] = []
+
+	for slot_key: String in InventoryService.EQUIP_SLOT_ORDER:
+		if not equipped_dict.has(slot_key):
+			continue
+		var d: Dictionary = equipped_dict[slot_key] as Dictionary
+		var iid: String = str(d.get("item_id", ""))
+		if iid.is_empty():
+			continue
+		var icfg: ItemConfig = ItemRegistry.get_item(iid)
+		if icfg == null:
+			continue
+		var max_dur: int = maxi(1, icfg.max_durability)
+		var cur_dur: int = clampi(int(d.get("dur", max_dur)), 0, max_dur)
+		var pct: int = int(roundf((float(cur_dur) / float(max_dur)) * 100.0))
+		var is_broken: bool = icfg.max_durability > 0 and cur_dur <= 0
+		equipped_count += 1
+		if is_broken:
+			broken_count += 1
+			lowest_pct = 0
+		else:
+			intact_count += 1
+			if pct < 30:
+				low_count += 1
+			lowest_pct = mini(lowest_pct, pct)
+		durability_slots.append({
+			"slot": slot_key,
+			"name": icfg.display_name,
+			"dur": cur_dur,
+			"max_dur": max_dur,
+			"pct": pct,
+			"broken": is_broken,
+		})
+		if slot_key == "weapon":
+			raw_mh_cfg = icfg
+			raw_mh_broken = is_broken
+			raw_mh_entry = d
+		elif slot_key == "offhand":
+			raw_oh_cfg = icfg
+			raw_oh_broken = is_broken
+			raw_oh_entry = d
+
+	var is_two_handed: bool = weapon_cfg != null and weapon_cfg.is_two_handed
+	var has_shield: bool = (
+		raw_oh_cfg != null
+		and not raw_oh_broken
+		and raw_oh_cfg.weapon_type == ItemConfig.WeaponType.SHIELD
+		and bool(InventoryService.can_class_equip(active_class_id, raw_oh_cfg).get("ok", false))
+	)
+	var has_focus: bool = (
+		raw_oh_cfg != null
+		and not raw_oh_broken
+		and raw_oh_cfg.weapon_type == ItemConfig.WeaponType.FOCUS
+		and bool(InventoryService.can_class_equip(active_class_id, raw_oh_cfg).get("ok", false))
+	)
+	var dw_oh_damage_contrib: float = (
+		offhand_weapon_cfg.bonus_damage * ItemConfig.DUAL_WIELD_OFFHAND_DMG_RATIO
+		if (is_dual_wield and offhand_weapon_cfg != null)
+		else 0.0
+	)
+
+	var basic_skill: SkillConfig = cls_cfg.get_skill_in_slot(0) if cls_cfg != null else null
+	var resolved_basic: Dictionary = {}
+	if basic_skill != null:
+		resolved_basic = compute_resolved_skill_stats(
+			basic_skill,
+			active_class_id,
+			ranks,
+			equip_damage,
+			weapon_cfg,
+			offhand_weapon_cfg,
+			kit_bonuses,
+			wf_bonuses,
+			flare_aura_active
+		)
+
+	var basic_dmg: float = float(resolved_basic.get("damage", 1.0))
+	var basic_interval: float = maxf(0.15, float(resolved_basic.get("cooldown", 0.55)))
+	var basic_aps: float = 1.0 / basic_interval
+	var basic_dps: float = basic_dmg / basic_interval
+	var basic_is_ranged: bool = bool(resolved_basic.get("is_ranged", false))
+	var basic_range_px: float = float(resolved_basic.get("range_px", 48.0))
+	var basic_hitbox_h: float = float(resolved_basic.get("hitbox_h", 28.0))
+	var basic_is_heavy: bool = bool(resolved_basic.get("is_heavy", false))
+	var basic_proj_speed: float = float(resolved_basic.get("proj_speed", 0.0))
+	var basic_w_mult: float = float(resolved_basic.get("weapon_damage_mult", 1.0))
+	var basic_talent_mult: float = float(resolved_basic.get("damage_mult", 1.0))
+	var w_type_id: int = int(resolved_basic.get("weapon_type", int(ItemConfig.WeaponType.NUNCHUCKS)))
+
+	var archetype_label: String = "Unarmed (Nunchucks)"
+	if is_dual_wield:
+		archetype_label = "Dual Daggers"
+	elif weapon_cfg != null:
+		archetype_label = ItemConfig.get_weapon_type_label(weapon_cfg.weapon_type)
+	elif raw_mh_cfg != null and raw_mh_broken:
+		archetype_label = "Unarmed (Weapon Broken)"
+
+	var kit_melee: float = float(kit_bonuses["melee_damage"])
+	var kit_ranged: float = float(kit_bonuses["ranged_damage"])
+	var kit_spell_heal: float = float(kit_bonuses["spell_heal_power"])
+	var wf_all_dmg: float = float(wf_bonuses["all_damage"])
+	var spell_heal_power: float = equip_damage + kit_spell_heal + wf_all_dmg
+
+	# Summarize active talent totals spent & max class damage/heal/shield bonus for tooltip clarity.
+	var total_talents_spent: int = 0
+	var talent_dmg_pct_max: float = 0.0
+	var talent_heal_pct_max: float = 0.0
+	var talent_shield_pct_max: float = 0.0
+	for tid_val: Variant in ranks.keys():
+		var tid: String = str(tid_val)
+		var rnk: int = int(ranks[tid])
+		if rnk <= 0:
+			continue
+		total_talents_spent += rnk
+		var tcfg: TalentConfig = TalentRegistry.get_talent(tid)
+		if tcfg == null or tcfg.class_id != active_class_id:
+			continue
+		talent_dmg_pct_max += tcfg.damage_pct_per_rank * float(rnk)
+		talent_heal_pct_max += tcfg.heal_pct_per_rank * float(rnk)
+		talent_shield_pct_max += tcfg.shield_pct_per_rank * float(rnk)
+
+	return {
+		"level": lv,
+		"class_id": active_class_id,
+		"class_name": cls_cfg.display_name if cls_cfg != null else active_class_id.capitalize(),
+		"base_hp": base_hp,
+		"equip_hp": equip_hp,
+		"kit_hp": kit_hp,
+		"well_fed_hp": wf_hp,
+		"max_hp": calc_max_hp,
+		"uses_mana": uses_mana,
+		"base_mana": base_mana,
+		"kit_mana": kit_mana,
+		"well_fed_mana": wf_mana,
+		"max_mana": calc_max_mana,
+		"equip_defense": equip_defense,
+		"kit_defense": kit_def,
+		"total_defense": total_defense,
+		"block_reduction": block_reduction,
+		"block_skill_name": block_skill_name,
+		"base_ooc_hp_regen": base_ooc_hp_regen,
+		"well_fed_ooc_hp_regen": wf_ooc_hp_regen,
+		"ooc_hp_regen": ooc_hp_regen,
+		"ooc_mana_regen": ooc_mana_regen,
+		"in_combat_mana_regen": in_combat_mana_regen,
+		"dodge_cooldown": dodge_cd,
+		"dodge_duration": dodge_dur,
+		"dodge_iframe_duration": dodge_iframes,
+		"dodge_speed": dodge_spd,
+		"equip_damage": equip_damage,
+		"weapon_cfg": weapon_cfg,
+		"offhand_weapon_cfg": offhand_weapon_cfg,
+		"raw_mainhand_cfg": raw_mh_cfg,
+		"raw_mainhand_entry": raw_mh_entry,
+		"mainhand_broken": raw_mh_broken,
+		"raw_offhand_cfg": raw_oh_cfg,
+		"raw_offhand_entry": raw_oh_entry,
+		"offhand_broken": raw_oh_broken,
+		"is_two_handed": is_two_handed,
+		"is_dual_wield": is_dual_wield,
+		"dw_oh_damage_contrib": dw_oh_damage_contrib,
+		"has_shield": has_shield,
+		"has_focus": has_focus,
+		"archetype_label": archetype_label,
+		"weapon_type": w_type_id,
+		"basic_skill": basic_skill,
+		"basic_base_damage": basic_skill.base_damage if basic_skill != null else 0.0,
+		"basic_damage": basic_dmg,
+		"basic_interval": basic_interval,
+		"basic_attacks_per_sec": basic_aps,
+		"basic_dps": basic_dps,
+		"basic_is_ranged": basic_is_ranged,
+		"basic_range_px": basic_range_px,
+		"basic_hitbox_h": basic_hitbox_h,
+		"basic_is_heavy": basic_is_heavy,
+		"basic_proj_speed": basic_proj_speed,
+		"weapon_damage_mult": basic_w_mult,
+		"basic_talent_mult": basic_talent_mult,
+		"kit_melee_damage": kit_melee,
+		"kit_ranged_damage": kit_ranged,
+		"kit_spell_heal_power": kit_spell_heal,
+		"well_fed_all_damage": wf_all_dmg,
+		"spell_heal_power": spell_heal_power,
+		"total_talents_spent": total_talents_spent,
+		"talent_dmg_pct_sum": talent_dmg_pct_max,
+		"talent_heal_pct_sum": talent_heal_pct_max,
+		"talent_shield_pct_sum": talent_shield_pct_max,
+		"equipped_count": equipped_count,
+		"intact_count": intact_count,
+		"low_dur_count": low_count,
+		"broken_count": broken_count,
+		"lowest_dur_pct": lowest_pct,
+		"durability_slots": durability_slots,
+		"kit_bonuses": kit_bonuses,
+		"well_fed_bonuses": wf_bonuses,
+		"active_buffs": status_info["active_buffs"],
+		"flare_aura_active": flare_aura_active,
+	}
+
+
 func can_use_potion(player: PlayerController) -> Dictionary:
 	if player != null and player.is_ghost:
 		return {"ok": false, "reason": "Cannot use potions while a Ghost"}

@@ -48,19 +48,20 @@ func _ready() -> void:
 
 func _populate_sanctuary_hub() -> void:
 	for bx: float in [-496.0, -310.0, -168.0, -52.0]:
-		_add_static_prop(BANNER_PATH, Vector2(bx, -196.0), Vector2.ZERO, -2, false, Color(0.92, 0.92, 0.96, 1.0))
+		_add_static_prop(BANNER_PATH, Vector2(bx, -296.0), Vector2.ZERO, -2, false, Color(0.92, 0.92, 0.96, 1.0))
 
 	_add_static_prop(CRATES_PATH, Vector2(-412.0, 0.0), Vector2(0.0, -14.0), 0, true)
 	_add_static_prop(WEAPON_RACK_PATH, Vector2(-252.0, 0.0), Vector2(0.0, -16.0), 0, false)
 	_add_static_prop(VAULT_CHAINS_PATH, Vector2(-72.0, 0.0), Vector2(0.0, -18.0), 0, false)
-	# Workshop Loft timber support brackets (Tinker's Bench now occupies the western -552 alcove).
+	# Workshop Loft (y = -128) & Upper Guild Trainer Gallery (y = -224) timber support brackets.
 	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-566.0, -118.0), Vector2(0.0, 12.0), -1, false)
 	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-10.0, -118.0), Vector2(0.0, 12.0), -1, true)
+	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-566.0, -214.0), Vector2(0.0, 12.0), -1, false)
+	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-10.0, -214.0), Vector2(0.0, 12.0), -1, true)
 
 
 func _populate_west_quarries() -> void:
 	# Abandoned mining crates & weathered banners across Western Quarries, Collapsed Shaft, & Foreman's Outpost.
-	_add_static_prop(CRATES_PATH, Vector2(-656.0, 0.0), Vector2(0.0, -14.0), 0, false)
 	_add_static_prop(CRATES_PATH, Vector2(-1624.0, -96.0), Vector2(0.0, -14.0), 0, true)
 	_add_static_prop(CRATES_PATH, Vector2(-2076.0, -64.0), Vector2(0.0, -14.0), 0, false)
 	_add_static_prop(CRATES_PATH, Vector2(-3824.0, -96.0), Vector2(0.0, -14.0), 0, true)
@@ -173,6 +174,8 @@ func _populate_wall_torches() -> void:
 		Vector2(-560.0, -96.0),
 		Vector2(-320.0, -86.0),
 		Vector2(-168.0, -86.0),
+		Vector2(-424.0, -292.0),
+		Vector2(-200.0, -292.0),
 		Vector2(-16.0, -96.0),
 		Vector2(34.0, -96.0),
 		Vector2(820.0, -76.0),

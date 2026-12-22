@@ -84,7 +84,7 @@ height_px = 192.0
 [node name="LadderWorkshopLoft" parent="Props" instance=ExtResource("3_ladder")]
 position = Vector2(-288, 0)
 width_px = 32.0
-height_px = 128.0
+height_px = 224.0
 
 [node name="LadderWestGallery" parent="Props" instance=ExtResource("3_ladder")]
 position = Vector2(1040, 0)
@@ -219,6 +219,46 @@ bank_id = "sanctuary_vault"
 display_name = "Vault Keeper"
 prompt_text = "[E] Talk / Vault"
 interact_radius = 52.0
+
+[node name="TrainerDurin" parent="Npcs" instance=ExtResource("13_quest_npc")]
+position = Vector2(-480, -224)
+npc_id = "trainer_durin"
+display_name = "Forgemaster Durin"
+world_label = "Forgemaster Durin"
+prompt_text = "[E] Talk"
+interact_radius = 48.0
+sprite_sheet_path = "res://assets/sprites/npcs/trainer_durin.png"
+chatter_lines = PackedStringArray("Keep your pickaxe in your pack — it swings without replacing your blade!", "Drop one tier below whenever you're ready to strike the Forge & Anvil.", "Lost a worn tool? The Quartermaster downstairs stocks spares for 2 gold.")
+
+[node name="TrainerVessa" parent="Npcs" instance=ExtResource("13_quest_npc")]
+position = Vector2(-368, -224)
+npc_id = "trainer_vessa"
+display_name = "Outfitter Vessa"
+world_label = "Outfitter Vessa"
+prompt_text = "[E] Talk"
+interact_radius = 48.0
+sprite_sheet_path = "res://assets/sprites/npcs/trainer_vessa.png"
+chatter_lines = PackedStringArray("Don't leave good boarhide to rot — press [E] Skin on fallen beasts!", "A stitched Linen Pouch adds four whole slots to your pack.", "Tanning Rack and Tailor's Loom sit right below our gallery.")
+
+[node name="TrainerMaren" parent="Npcs" instance=ExtResource("13_quest_npc")]
+position = Vector2(-144, -224)
+npc_id = "trainer_maren"
+display_name = "Apothecary Maren"
+world_label = "Apothecary Maren"
+prompt_text = "[E] Talk"
+interact_radius = 48.0
+sprite_sheet_path = "res://assets/sprites/npcs/trainer_maren.png"
+chatter_lines = PackedStringArray("Glowing Cave Moss makes a crisp red tonic at the Alchemy Table below.", "First Aid bandages wrap anywhere and pin right onto your [G] Utility Slot.", "Keep both [Q] potions and [G] bandages ready before pushing deeper.")
+
+[node name="TrainerPip" parent="Npcs" instance=ExtResource("13_quest_npc")]
+position = Vector2(-616, 0)
+npc_id = "trainer_pip"
+display_name = "Angler Pip"
+world_label = "Angler Pip"
+prompt_text = "[E] Talk"
+interact_radius = 36.0
+sprite_sheet_path = "res://assets/sprites/npcs/trainer_pip.png"
+chatter_lines = PackedStringArray("Cave Minnows are biting steady right here in the Sanctuary Cistern!", "Watch the splash and tap [E] Reel the moment your bobber dips.", "Sear your catch on the Workshop Hearth for a 20-minute Well-Fed buff.")
 
 [node name="FieldScout" parent="Npcs" instance=ExtResource("13_quest_npc")]
 position = Vector2(864, 0)

@@ -1,0 +1,52 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_fish"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "cave_minnow"
+description = "Catch Cave Minnow at Sanctuary Cistern"
+required_count = 2
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_cook"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "cook_pan_seared_minnow"
+description = "Cook Pan-Seared Minnow (Hearth Fire)"
+required_count = 1
+consume_on_turn_in = false
+sticky_progress = false
+
+[sub_resource type="Resource" id="rew_meal"]
+script = ExtResource("3_rew")
+item_id = "pan_seared_minnow"
+quantity = 1
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "tut_line_and_hearth"
+title = "Line & Hearth"
+level = 1
+min_level = 1
+giver_npc_id = "trainer_pip"
+turn_in_npc_id = "trainer_pip"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Use Angler Pip's Simple Fishing Rod to catch 2 Cave Minnows at the Sanctuary Cistern and cook a Pan-Seared Minnow at the Hearth Fire."
+offer_text = "Here's a Simple Fishing Rod — plus a pinch of fragrant Cave Moss for your cooking pouch! Step over to the Sanctuary Cistern right beside me, press [E] Fish to cast, and tap [E] again when the bobber splashes to reel in 2 Cave Minnows. Then sear them up at the Hearth Fire on the Workshop Loft!"
+progress_text = "Cast at the Sanctuary Cistern just west of me and tap [E] as soon as [E] REEL! pops up! Once you land 2 Cave Minnows, head east through the archway and up the ladder to cook a Pan-Seared Minnow at the Hearth Fire."
+completion_text = "Smells delicious from all the way out here! Eat a hot dish out of combat for a 20-minute Well-Fed buff, and keep an eye out for deeper fishing pools as you climb!"
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_fish"), SubResource("obj_cook")])
+accept_grant_items = PackedStringArray("tool_simple_fishing_rod", "cave_moss")
+reward_xp = 15
+reward_gold = 2
+reward_prof_xp = {
+"cooking": 35,
+"fishing": 35
+}
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_meal")])
+choice_items = Array[ExtResource("3_rew")]([])

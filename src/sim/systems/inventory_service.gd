@@ -768,6 +768,21 @@ static func get_best_gathering_tool_tier(record: CharacterRecord, prof_id: Strin
 	return best
 
 
+## Checks BOTH Bag and Sanctuary Bank for a gathering tool of >= min_tier (anti-dupe guard for Slice 0.26 starter grants).
+static func owns_gathering_tool_tier(record: CharacterRecord, prof_id: String, min_tier: int) -> bool:
+	if record == null or prof_id.is_empty():
+		return false
+	for inst: ItemInstance in record.bag:
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg != null and cfg.is_gathering_tool() and cfg.tool_profession_id == prof_id and cfg.tool_tier >= min_tier:
+			return true
+	for b_inst: ItemInstance in record.bank_items:
+		var b_cfg: ItemConfig = ItemRegistry.get_item(b_inst.item_id)
+		if b_cfg != null and b_cfg.is_gathering_tool() and b_cfg.tool_profession_id == prof_id and b_cfg.tool_tier >= min_tier:
+			return true
+	return false
+
+
 static func get_all_tool_tiers(record: CharacterRecord) -> Dictionary:
 	var out: Dictionary = {"mining": -1, "logging": -1, "botany": -1, "skinning": -1, "fishing": -1}
 	if record == null:

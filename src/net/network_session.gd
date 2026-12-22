@@ -3882,14 +3882,29 @@ func _rpc_request_accept_quest(quest_id: String, npc_id: String) -> void:
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	if not _validate_npc_proximity(sender_id, rec, npc_id):
 		return
+	var q_check: QuestConfig = QuestRegistry.get_quest(quest_id)
+	if q_check != null and not q_check.accept_grant_items.is_empty() and _reject_if_in_trade(sender_id):
+		return
 	var res: Dictionary = QuestService.accept_quest(rec, quest_id, npc_id)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot accept quest.")), true)
 		return
+	var granted_accept: Array = res.get("granted_accept_items", []) as Array
 	_repository.save(rec)
+	if not granted_accept.is_empty():
+		_push_inventory_state(sender_id, false)
 	_push_quests_state(sender_id)
 	_rpc_quest_event.rpc_id(sender_id, "accepted", str(res["title"]), 0, 0)
-	_rpc_server_notice.rpc_id(sender_id, "Quest Accepted: %s" % str(res["title"]), false)
+	var acc_notice: String = "Quest Accepted: %s" % str(res["title"])
+	if not granted_accept.is_empty():
+		var g_labels: Array[String] = []
+		for g_val: Variant in granted_accept:
+			var gd: Dictionary = g_val as Dictionary
+			var gq: int = int(gd.get("qty", 1))
+			var gn: String = str(gd.get("name", ""))
+			g_labels.append("%dx %s" % [gq, gn] if gq > 1 else gn)
+		acc_notice += "  |  Received %s!" % ", ".join(g_labels)
+	_rpc_server_notice.rpc_id(sender_id, acc_notice, false)
 	# Refresh open dialogue panel with updated quest state cleanly.
 	_rpc_open_npc_dialogue.rpc_id(sender_id, QuestService.build_npc_dialogue_payload(rec, npc_id))
 
@@ -3931,6 +3946,9 @@ func _rpc_request_complete_quest(quest_id: String, npc_id: String, selected_choi
 
 	_repository.save(rec)
 	_push_inventory_state(sender_id, false)
+	var prof_xp_gained: Array = res.get("prof_xp_gained", []) as Array
+	if not prof_xp_gained.is_empty():
+		_push_professions_state(sender_id)
 	_push_quests_state(sender_id)
 	_rpc_quest_event.rpc_id(sender_id, "completed", str(res["title"]), xp_gained, gold_gained)
 
@@ -3939,6 +3957,9 @@ func _rpc_request_complete_quest(quest_id: String, npc_id: String, selected_choi
 		parts.append("+%d XP" % xp_gained)
 	if gold_gained > 0:
 		parts.append("+%dg" % gold_gained)
+	for px_val: Variant in prof_xp_gained:
+		var pd: Dictionary = px_val as Dictionary
+		parts.append("+%d %s XP" % [int(pd["xp"]), ProfessionService.get_profession_display_name(str(pd["prof_id"]))])
 	_rpc_server_notice.rpc_id(sender_id, " | ".join(parts), false)
 	_rpc_open_npc_dialogue.rpc_id(sender_id, QuestService.build_npc_dialogue_payload(rec, npc_id))
 

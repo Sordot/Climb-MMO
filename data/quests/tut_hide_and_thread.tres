@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="QuestConfig" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/quest_config.gd" id="1_quest"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_objective.gd" id="2_obj"]
+[ext_resource type="Script" path="res://src/data/schemas/quest_reward_entry.gd" id="3_rew"]
+
+[sub_resource type="Resource" id="obj_hide"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "rough_boarhide"
+description = "Skin Rough Boarhide (Tunnel Boars)"
+required_count = 3
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_silk"]
+script = ExtResource("2_obj")
+objective_type = 1
+target_id = "spider_silk_thread"
+description = "Skin Spider Silk Thread (Cave Spiders)"
+required_count = 2
+consume_on_turn_in = false
+sticky_progress = true
+
+[sub_resource type="Resource" id="obj_craft"]
+script = ExtResource("2_obj")
+objective_type = 2
+target_id = "leather_stitched_boarhide_boots"
+description = "Craft Stitched Boarhide Boots (Tanning Rack)"
+required_count = 1
+consume_on_turn_in = false
+sticky_progress = false
+
+[sub_resource type="Resource" id="rew_silk"]
+script = ExtResource("3_rew")
+item_id = "spider_silk_thread"
+quantity = 2
+
+[resource]
+script = ExtResource("1_quest")
+quest_id = "tut_hide_and_thread"
+title = "Hide & Thread"
+level = 1
+min_level = 1
+giver_npc_id = "trainer_vessa"
+turn_in_npc_id = "trainer_vessa"
+prerequisite_quest_ids = PackedStringArray()
+summary = "Use Outfitter Vessa's Worn Skinning Knife to skin Tunnel Boars and Cave Spiders, then stitch a pair of Stitched Boarhide Boots at the Tanning Rack."
+offer_text = "Here — take a Worn Skinning Knife on the house. Head past either Sanctuary archway, fell Tunnel Boars and Cave Spiders, and press [E] Skin on their fallen carcasses to collect 3 Rough Boarhide and 2 Spider Silk Thread. Then stitch Stitched Boarhide Boots at the Tanning Rack right beneath us!"
+progress_text = "Keep that Skinning Knife in your Backpack and press [E] over fallen Boar and Spider carcasses before they fade. When you've got 3 Rough Boarhide and 2 Spider Silk Thread, work the Tanning Rack below to craft Stitched Boarhide Boots."
+completion_text = "Tidy seams and solid soles! Keep practicing on the Tanning Rack and Tailor's Loom — once you stitch an Expandable Pack, you'll wonder how you ever climbed without it."
+objectives = Array[ExtResource("2_obj")]([SubResource("obj_hide"), SubResource("obj_silk"), SubResource("obj_craft")])
+accept_grant_items = PackedStringArray("tool_worn_skinning_knife")
+reward_xp = 15
+reward_gold = 2
+reward_prof_xp = {
+"leathercraft": 35,
+"skinning": 35
+}
+guaranteed_items = Array[ExtResource("3_rew")]([SubResource("rew_silk")])
+choice_items = Array[ExtResource("3_rew")]([])

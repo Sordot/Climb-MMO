@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_mining"]
+script = ExtResource("3_opt")
+label = "How do Mining, Logging, and Tool Upgrades work?"
+next_node_id = "lore_tools"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_stations"]
+script = ExtResource("3_opt")
+label = "How do I use the Workshop Loft stations below?"
+next_node_id = "lore_stations"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_lost"]
+script = ExtResource("3_opt")
+label = "What if I lose or sell my starter tools?"
+next_node_id = "lore_failsafe"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Steady hands and sharp steel keep climbers alive down here. I train Mining, Logging, Smithing, Carpentry, and Tinkering — climb down one tier to the Workshop Loft whenever you're ready to strike the anvil."
+options = Array[ExtResource("3_opt")]([SubResource("opt_mining"), SubResource("opt_stations"), SubResource("opt_lost")])
+
+[sub_resource type="Resource" id="node_tools"]
+script = ExtResource("2_node")
+node_id = "lore_tools"
+body_text = "Solid rock seams hold Iron Ore and Cobalt, while weathered timber beams yield Salvaged Timber and Petrified Wood. Carry your Pickaxe or Hatchet right in your Backpack — it works passively without replacing your weapon! Upgrade from Worn (Tier 0) to Iron (Tier 1) and Cobalt (Tier 2) at the Forge to harvest deeper floors faster with bonus yield."
+options = Array[ExtResource("3_opt")]([SubResource("opt_stations"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_stations"]
+script = ExtResource("2_node")
+node_id = "lore_stations"
+body_text = "Just one level below us sits the full Sanctuary Workshop Loft: Tinker's Bench, Forge & Anvil, and Carpentry Workbench on the west side. Stand beside the matching station and press [E] or [C] to craft blades, tools, staves, bows, and Tinkering gadgets."
+options = Array[ExtResource("3_opt")]([SubResource("opt_mining"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_failsafe"]
+script = ExtResource("2_node")
+node_id = "lore_failsafe"
+body_text = "Each starter tool is only issued free once per climber so nobody turns my forge into a charity mint. If you ever accidentally sell or lose a Worn Pickaxe or Worn Hatchet, the Quartermaster downstairs always stocks replacements for 2 gold."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "trainer_durin"
+display_name = "Forgemaster Durin"
+subtitle = "Mining, Logging, Smithing, Carpentry & Tinkering"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_tools"), SubResource("node_stations"), SubResource("node_failsafe")])

@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_herbs"]
+script = ExtResource("3_opt")
+label = "Where do I gather herbs and brew Alchemy potions?"
+next_node_id = "lore_alchemy"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_firstaid"]
+script = ExtResource("3_opt")
+label = "How is First Aid different from [Q] Potions?"
+next_node_id = "lore_firstaid"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_lost"]
+script = ExtResource("3_opt")
+label = "What if I lose or sell my Worn Sickle?"
+next_node_id = "lore_failsafe"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Cavern moss looks humble until a spider's venom burns through your veins. I train Botany, Alchemy, and First Aid — master all three and you'll stay upright long after other expeditions collapse."
+options = Array[ExtResource("3_opt")]([SubResource("opt_herbs"), SubResource("opt_firstaid"), SubResource("opt_lost")])
+
+[sub_resource type="Resource" id="node_alchemy"]
+script = ExtResource("2_node")
+node_id = "lore_alchemy"
+body_text = "Keep a Sickle in your Backpack to harvest Glowing Cave Moss on damp ledges (and Luminous Sporecaps deeper down). Bring your herbs to the Alchemy Table directly below us to brew Health Potions, Antivenom, and Elixirs — all drinkable instantly in combat with [Q]."
+options = Array[ExtResource("3_opt")]([SubResource("opt_firstaid"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_firstaid"]
+script = ExtResource("2_node")
+node_id = "lore_firstaid"
+body_text = "First Aid bandages and salves require no crafting station — open [C] anywhere to wrap fresh dressings! Best of all, bandages run on their own 6-second Triage cooldown separate from [Q] Potions, and you can pin them straight onto your [G] Utility Slot."
+options = Array[ExtResource("3_opt")]([SubResource("opt_herbs"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_failsafe"]
+script = ExtResource("2_node")
+node_id = "lore_failsafe"
+body_text = "My apprentice supply only covers one free Worn Sickle per climber. If yours ever goes missing, visit the Quartermaster downstairs — he stocks spare Worn Sickles for 2 gold."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "trainer_maren"
+display_name = "Apothecary Maren"
+subtitle = "Botany, Alchemy & First Aid"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_alchemy"), SubResource("node_firstaid"), SubResource("node_failsafe")])

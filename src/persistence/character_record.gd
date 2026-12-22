@@ -83,10 +83,12 @@ var talent_ranks: Dictionary = {}
 # Strict 8-hour Dungeon Lockouts: dungeon_id -> expiry unix timestamp (int)
 var dungeon_lockouts: Dictionary = {}
 
-# Authoritative Quest State (Slice 0.13):
+# Authoritative Quest State (Slice 0.13 / 0.26):
 # active_quests: quest_id -> { "progress": Array[int] }
 var active_quests: Dictionary = {}
 var completed_quests: PackedStringArray = PackedStringArray()
+# Anti-dupe tracker: quest_ids that have already granted one-time accept_grant_items.
+var granted_quest_starter_ids: PackedStringArray = PackedStringArray()
 
 # One-time World Landmark Discovery tracking (Slice 0.14):
 var discovered_landmarks: PackedStringArray = PackedStringArray()
@@ -199,6 +201,7 @@ func duplicate_record() -> CharacterRecord:
 			prog_copy.append(int(pv))
 		copy.active_quests[qid] = {"progress": prog_copy}
 	copy.completed_quests = completed_quests.duplicate()
+	copy.granted_quest_starter_ids = granted_quest_starter_ids.duplicate()
 	copy.discovered_landmarks = discovered_landmarks.duplicate()
 	return copy
 

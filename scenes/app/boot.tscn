@@ -7,7 +7,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/inventory_panel.tscn" id="5_inv_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/vendor_panel.tscn" id="6_vendor_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/floor_map_overlay.tscn" id="7_map_overlay"]
-[ext_resource type="PackedScene" path="res://scenes/ui/crafting_panel.tscn" id="8_craft_panel"]
+[ext_resource type="PackedScene" path="res://scenes/ui/character_sheet_panel.tscn" id="8_char_sheet_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/talent_panel.tscn" id="9_talent_panel"]
 [ext_resource type="PackedScene" path="res://scenes/ui/system_menu.tscn" id="10_sys_menu"]
 [ext_resource type="PackedScene" path="res://scenes/ui/tooltip_overlay.tscn" id="11_tooltip"]
@@ -125,7 +125,7 @@ text = "Starting server..."
 
 [node name="FloorMapOverlay" parent="." unique_id=1418855878 instance=ExtResource("7_map_overlay")]
 
-[node name="CraftingPanel" parent="." unique_id=1657118239 instance=ExtResource("8_craft_panel")]
+[node name="CharacterSheetPanel" parent="." unique_id=1657118239 instance=ExtResource("8_char_sheet_panel")]
 
 [node name="TalentPanel" parent="." unique_id=1048238723 instance=ExtResource("9_talent_panel")]
 

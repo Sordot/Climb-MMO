@@ -43,7 +43,14 @@ static func get_objective_progress(record: CharacterRecord, cfg: QuestConfig, ob
 	if obj == null:
 		return 0
 	if obj.objective_type == QuestObjective.ObjectiveType.COLLECT_ITEM:
-		return mini(maxi(1, obj.required_count), InventoryService.count_item_in_bag(record, obj.target_id))
+		var req_c: int = maxi(1, obj.required_count)
+		var live_c: int = mini(req_c, InventoryService.count_item_in_bag(record, obj.target_id))
+		if obj.sticky_progress and record.active_quests.has(cfg.quest_id):
+			var c_entry: Dictionary = record.active_quests[cfg.quest_id] as Dictionary
+			var c_prog: Array = c_entry.get("progress", []) as Array
+			var stored_c: int = maxi(0, int(c_prog[obj_index])) if obj_index < c_prog.size() else 0
+			return mini(req_c, maxi(stored_c, live_c))
+		return live_c
 	if not record.active_quests.has(cfg.quest_id):
 		return 0
 	var entry: Dictionary = record.active_quests[cfg.quest_id] as Dictionary
@@ -203,13 +210,64 @@ static func accept_quest(record: CharacterRecord, quest_id: String, npc_id: Stri
 			var p_name: String = p_cfg.title if p_cfg != null else prereq_id
 			return {"ok": false, "reason": "Requires completing '%s' first." % p_name}
 
+	# Slice 0.26: One-time accept_grant_items (T0 tools + starter reagents) with anti-dupe & atomic bag-space check.
+	var to_grant: Array[Dictionary] = []
+	var grant_qty_by_id: Dictionary = {}
+	var grant_order: Array[String] = []
+	var already_granted_starters: bool = record.granted_quest_starter_ids.has(quest_id)
+	if not already_granted_starters and not cfg.accept_grant_items.is_empty():
+		for raw_iid: String in cfg.accept_grant_items:
+			var iid: String = raw_iid.strip_edges()
+			if iid.is_empty():
+				continue
+			var icfg: ItemConfig = ItemRegistry.get_item(iid)
+			if icfg == null:
+				continue
+			if icfg.is_gathering_tool():
+				# Skip granting a tool tier the player already owns in Bag OR Sanctuary Bank.
+				if InventoryService.owns_gathering_tool_tier(record, icfg.tool_profession_id, icfg.tool_tier):
+					continue
+				if grant_qty_by_id.has(iid):
+					continue
+				grant_qty_by_id[iid] = 1
+				grant_order.append(iid)
+			else:
+				if not grant_qty_by_id.has(iid):
+					grant_order.append(iid)
+				grant_qty_by_id[iid] = int(grant_qty_by_id.get(iid, 0)) + 1
+		for giid: String in grant_order:
+			to_grant.append({"item_id": giid, "qty": int(grant_qty_by_id[giid])})
+
+	if not to_grant.is_empty() and not _can_fit_rewards_after_consume(record, {}, to_grant):
+		return {"ok": false, "reason": "Bag is full — free inventory space to receive starter quest items."}
+
+	var granted_accept_items: Array[Dictionary] = []
+	for g_entry: Dictionary in to_grant:
+		var g_iid: String = str(g_entry["item_id"])
+		var g_qty: int = int(g_entry["qty"])
+		var added: int = InventoryService.add_item(record, g_iid, g_qty)
+		if added > 0:
+			var g_cfg: ItemConfig = ItemRegistry.get_item(g_iid)
+			granted_accept_items.append({
+				"item_id": g_iid,
+				"qty": added,
+				"name": g_cfg.display_name if g_cfg != null else g_iid,
+			})
+	if not cfg.accept_grant_items.is_empty() and not already_granted_starters:
+		record.granted_quest_starter_ids.append(quest_id)
+
 	var prog: Array[int] = []
 	for _i: int in range(cfg.objectives.size()):
 		prog.append(0)
 	record.active_quests[quest_id] = {"progress": prog}
-	# Immediately sync any COLLECT_ITEM objectives against items already in the player's bag.
+	# Immediately sync (and latch sticky_progress) any COLLECT_ITEM objectives against items already in the bag.
 	sync_collect_objectives(record)
-	return {"ok": true, "quest_id": quest_id, "title": cfg.title}
+	return {
+		"ok": true,
+		"quest_id": quest_id,
+		"title": cfg.title,
+		"granted_accept_items": granted_accept_items,
+	}
 
 
 static func abandon_quest(record: CharacterRecord, quest_id: String) -> Dictionary:
@@ -293,6 +351,19 @@ static func complete_quest(
 
 	var xp_res: Dictionary = ProfessionService.award_character_xp(record, cfg.reward_xp)
 
+	var prof_xp_gained: Array[Dictionary] = []
+	for p_key_val: Variant in cfg.reward_prof_xp.keys():
+		var p_id: String = str(p_key_val)
+		var p_amt: int = int(cfg.reward_prof_xp[p_key_val])
+		if not p_id.is_empty() and p_amt > 0:
+			var pres: Dictionary = ProfessionService.add_profession_xp(record, p_id, p_amt)
+			prof_xp_gained.append({
+				"prof_id": p_id,
+				"xp": p_amt,
+				"leveled_up": bool(pres.get("leveled_up", false)),
+				"new_level": int(pres.get("level", 1)),
+			})
+
 	record.active_quests.erase(quest_id)
 	if not record.completed_quests.has(quest_id):
 		record.completed_quests.append(quest_id)
@@ -308,6 +379,7 @@ static func complete_quest(
 		"leveled_up": bool(xp_res["leveled_up"]),
 		"gold_gained": cfg.reward_gold,
 		"granted_items": granted_items,
+		"prof_xp_gained": prof_xp_gained,
 	}
 
 
@@ -436,8 +508,9 @@ static func sync_collect_objectives(record: CharacterRecord) -> bool:
 				continue
 			var req: int = maxi(1, obj.required_count)
 			var live_cnt: int = mini(req, InventoryService.count_item_in_bag(record, obj.target_id))
-			if int(prog[i]) != live_cnt:
-				prog[i] = live_cnt
+			var next_cnt: int = maxi(int(prog[i]), live_cnt) if obj.sticky_progress else live_cnt
+			if int(prog[i]) != next_cnt:
+				prog[i] = next_cnt
 				any_changed = true
 		entry["progress"] = prog
 		record.active_quests[qid] = entry

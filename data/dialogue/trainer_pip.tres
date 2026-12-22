@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="NpcDialogueConfig" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/npc_dialogue_config.gd" id="1_cfg"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_node.gd" id="2_node"]
+[ext_resource type="Script" path="res://src/data/schemas/dialogue_option.gd" id="3_opt"]
+
+[sub_resource type="Resource" id="opt_fish"]
+script = ExtResource("3_opt")
+label = "How do I fish at subterranean pools?"
+next_node_id = "lore_fish"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_cook"]
+script = ExtResource("3_opt")
+label = "How do Cooking and Well-Fed buffs work?"
+next_node_id = "lore_cook"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_lost"]
+script = ExtResource("3_opt")
+label = "What if I lose or sell my Simple Fishing Rod?"
+next_node_id = "lore_failsafe"
+service_action = ""
+
+[sub_resource type="Resource" id="opt_back"]
+script = ExtResource("3_opt")
+label = "Back to main menu."
+next_node_id = "root"
+service_action = ""
+
+[sub_resource type="Resource" id="node_root"]
+script = ExtResource("2_node")
+node_id = "root"
+body_text = "Shh—hear that ripple? Cave Minnows love the quiet Sanctuary Cistern right here beside me! I teach Fishing and Cooking. Nothing steels a climber's nerves like a hot meal before a boss pull."
+options = Array[ExtResource("3_opt")]([SubResource("opt_fish"), SubResource("opt_cook"), SubResource("opt_lost")])
+
+[sub_resource type="Resource" id="node_fish"]
+script = ExtResource("2_node")
+node_id = "lore_fish"
+body_text = "Keep a Fishing Rod in your Backpack, stand at the water's edge, and press [E] Fish to cast your bobber. Wait for the splash and golden [E] REEL! alert, then tap [E] cleanly to land your catch. Craft an Ashwood or Heartwood Rod via Carpentry to widen your bite-timing window and catch deeper-floor fish!"
+options = Array[ExtResource("3_opt")]([SubResource("opt_cook"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_cook"]
+script = ExtResource("2_node")
+node_id = "lore_cook"
+body_text = "Carry your fresh catch east through the archway and up the ladder to the Hearth Fire on the Workshop Loft. Cooked dishes heal you out of combat and grant a 20-minute Well-Fed stat buff — pin your favorite dish onto [G] or eat straight from your Backpack [I]."
+options = Array[ExtResource("3_opt")]([SubResource("opt_fish"), SubResource("opt_back")])
+
+[sub_resource type="Resource" id="node_failsafe"]
+script = ExtResource("2_node")
+node_id = "lore_failsafe"
+body_text = "I only pack one spare Simple Fishing Rod per newcomer! If you ever drop or sell yours, head right back through the archway to the Quartermaster — he keeps extra Simple Fishing Rods in stock for 2 gold."
+options = Array[ExtResource("3_opt")]([SubResource("opt_back")])
+
+[resource]
+script = ExtResource("1_cfg")
+npc_id = "trainer_pip"
+display_name = "Angler Pip"
+subtitle = "Fishing & Cooking"
+greeting_node_id = "root"
+nodes = Array[ExtResource("2_node")]([SubResource("node_root"), SubResource("node_fish"), SubResource("node_cook"), SubResource("node_failsafe")])

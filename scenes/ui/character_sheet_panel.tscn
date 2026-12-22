@@ -1,0 +1,94 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://src/view/ui/character_sheet_panel.gd" id="1_sheet"]
+
+[node name="CharacterSheetPanel" type="CanvasLayer"]
+layer = 12
+visible = false
+script = ExtResource("1_sheet")
+
+[node name="Panel" type="PanelContainer" parent="."]
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 582.0
+offset_bottom = 528.0
+
+[node name="RootVBox" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderRow" type="HBoxContainer" parent="Panel/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="HeaderIcon" type="TextureRect" parent="Panel/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleLabel" type="Label" parent="Panel/RootVBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Character Sheet [C]"
+
+[node name="GoldIcon" type="TextureRect" parent="Panel/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GoldLabel" type="Label" parent="Panel/RootVBox/HeaderRow"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+modulate = Color(1, 0.86, 0.34, 1)
+text = "0g"
+
+[node name="CloseButton" type="Button" parent="Panel/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(26, 24)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 11
+text = "X"
+
+[node name="TabBar" type="HBoxContainer" parent="Panel/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CharTabBtn" type="Button" parent="Panel/RootVBox/TabBar"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Character"
+
+[node name="SkillsTabBtn" type="Button" parent="Panel/RootVBox/TabBar"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Skills (13)"
+
+[node name="CraftTabBtn" type="Button" parent="Panel/RootVBox/TabBar"]
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 12
+text = "Crafting"
+
+[node name="BodyHost" type="MarginContainer" parent="Panel/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
