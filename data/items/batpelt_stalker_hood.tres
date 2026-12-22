@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/batpelt_stalker_hood.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "batpelt_stalker_hood"
+display_name = "Batpelt Stalker Hood"
+description = "Form-fitting bat-pelt cowl reinforced with shale chitin plates."
+rarity = 1
+item_type = 1
+equip_slot = 3
+bind_type = 1
+weapon_type = 0
+armor_weight = 2
+is_two_handed = false
+bonus_hp = 18.0
+bonus_damage = 4.0
+bonus_defense = 2.0
+max_durability = 100
+sell_value = 5
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/helm_spider_silk_hood.png"
+equip_tint = Color(0.56, 0.50, 0.74, 1)
+visual_color = Color(0.56, 0.50, 0.74, 1)

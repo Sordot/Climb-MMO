@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/gadget_shale_blast_bomb.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "tinker_shale_blast_bomb"
+display_name = "Shale Blast Bomb"
+profession_id = "tinkering"
+required_prof_level = 1
+requires_station = true
+required_station_id = "tinker_bench"
+requires_unlock = false
+ingredient_1_item_id = "iron_ore"
+ingredient_1_qty = 2
+ingredient_2_item_id = "scorpion_venom_gland"
+ingredient_2_qty = 1
+output_item = ExtResource("2_out")
+output_qty = 2
+profession_xp_reward = 35
+first_craft_char_xp = 35

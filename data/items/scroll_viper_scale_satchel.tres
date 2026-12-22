@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/scroll_recipe.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "scroll_viper_scale_satchel"
+display_name = "Pattern: Viper-Scale Satchel"
+description = "Rare Floor 3 pattern teaching Leathercraft: Viper-Scale Satchel (+10 bag slots, 26 total capacity)."
+rarity = 2
+item_type = 4
+equip_slot = 0
+bind_type = 0
+unlocks_recipe_id = "leather_viper_scale_satchel"
+buy_price = 0
+sell_value = 5
+max_stack = 5
+icon = ExtResource("2_icon")
+visual_color = Color(0.76, 0.46, 0.98, 1)

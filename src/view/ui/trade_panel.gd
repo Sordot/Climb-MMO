@@ -12,7 +12,7 @@ signal confirm_trade_requested()
 signal cancel_trade_requested()
 
 const MAX_OFFER_SLOTS: int = 6
-const BAG_GRID_SLOTS: int = 16
+const BAG_GRID_SLOTS: int = 28
 
 static var _pill_sb_editing: StyleBoxFlat = null
 static var _pill_sb_locked: StyleBoxFlat = null
@@ -55,7 +55,8 @@ var _last_header_sig: String = ""
 
 @onready var _bag_card: PanelContainer = $Panel/VBox/Columns/BagCard
 @onready var _bag_header: Label = $Panel/VBox/Columns/BagCard/BagCol/BagHeader
-@onready var _bag_grid: GridContainer = $Panel/VBox/Columns/BagCard/BagCol/BagGrid
+@onready var _bag_scroll: ScrollContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll
+@onready var _bag_grid: GridContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll/BagGrid
 
 @onready var _lock_btn: Button = $Panel/VBox/Footer/LockButton
 @onready var _confirm_btn: Button = $Panel/VBox/Footer/ConfirmButton
@@ -229,7 +230,7 @@ func _refresh() -> void:
 	var my_offers: Array = _session_payload.get("my_offers", []) as Array
 	var partner_offers: Array = _session_payload.get("partner_offers", []) as Array
 	var bag_arr: Array = _inventory_payload.get("bag", []) as Array
-	var bag_cap: int = int(_inventory_payload.get("bag_capacity", BAG_GRID_SLOTS))
+	var bag_cap: int = clampi(int(_inventory_payload.get("bag_capacity", CharacterRecord.DEFAULT_BAG_CAPACITY)), CharacterRecord.DEFAULT_BAG_CAPACITY, CharacterRecord.MAX_BAG_CAPACITY)
 	var bag_gold: int = int(_inventory_payload.get("gold", 0))
 
 	_my_offer_count = my_offers.size()
@@ -282,10 +283,11 @@ func _refresh() -> void:
 		else:
 			_partner_offer_slots[j].clear_slot()
 
-	# 3. Embedded Pooled 4x4 Backpack Grid
+	# 3. Embedded Pooled 24-slot Backpack Grid (shows 0..bag_capacity-1)
 	var offer_full: bool = _my_offer_count >= MAX_OFFER_SLOTS
 	for k: int in range(_bag_slots.size()):
-		if k < bag_arr.size():
+		_bag_slots[k].visible = (k < bag_cap)
+		if k < bag_arr.size() and k < bag_cap:
 			var binst: ItemInstance = ItemInstance.from_dict(bag_arr[k] as Dictionary)
 			var bcfg: ItemConfig = ItemRegistry.get_item(binst.item_id)
 			var is_bop: bool = bcfg != null and (bcfg.is_bop or bcfg.bind_type == ItemConfig.BindType.BOP)

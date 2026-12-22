@@ -10,6 +10,7 @@ display_name = "Deep Cobalt Vein"
 short_label = "Cobalt Vein"
 profession_id = "mining"
 floor_bracket_level = 4
+required_tool_tier = 1
 channel_duration = 2.0
 personal_respawn_sec = 22.0
 profession_xp_reward = 35

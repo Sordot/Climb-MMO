@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/heartwood_conduit_staff.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "heartwood_conduit_staff"
+display_name = "Heartwood Conduit Staff"
+description = "Bioluminescent heartwood polearm humming with deep-cavern resonance."
+rarity = 2
+item_type = 0
+equip_slot = 1
+bind_type = 1
+weapon_type = 8
+armor_weight = 0
+is_two_handed = true
+bonus_hp = 24.0
+bonus_damage = 21.0
+bonus_defense = 2.0
+max_durability = 100
+sell_value = 10
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_staff.png"
+equip_tint = Color(0.46, 0.96, 0.82, 1)
+visual_color = Color(0.46, 0.96, 0.82, 1)

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/carved_ashwood_wand.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "carved_ashwood_wand"
+display_name = "Carved Ashwood Wand"
+description = "Bat-leather gripped wand that channels crisp arcane bolts."
+rarity = 1
+item_type = 0
+equip_slot = 1
+bind_type = 1
+weapon_type = 6
+armor_weight = 0
+is_two_handed = false
+basic_attack_is_ranged = true
+projectile_speed = 560.0
+projectile_radius = 7.0
+projectile_tint = Color(0.48, 0.86, 1.0, 1)
+projectile_sfx = "arcane_zap"
+bonus_hp = 8.0
+bonus_damage = 8.0
+bonus_defense = 0.0
+max_durability = 100
+sell_value = 4
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_wand.png"
+equip_tint = Color(0.92, 0.84, 0.68, 1)
+visual_color = Color(0.92, 0.84, 0.68, 1)

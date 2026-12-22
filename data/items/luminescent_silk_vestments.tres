@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/luminescent_silk_vestments.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "luminescent_silk_vestments"
+display_name = "Luminescent Silk Vestments"
+description = "Radiant sporecap-woven robes reinforced with carapace filigree."
+rarity = 2
+item_type = 1
+equip_slot = 4
+bind_type = 1
+weapon_type = 0
+armor_weight = 1
+is_two_handed = false
+bonus_hp = 36.0
+bonus_damage = 10.0
+bonus_defense = 4.0
+max_durability = 100
+sell_value = 9
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/chest_starter_tunic.png"
+equip_tint = Color(0.48, 0.94, 0.84, 1)
+visual_color = Color(0.48, 0.94, 0.84, 1)

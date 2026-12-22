@@ -82,6 +82,9 @@ var _has_shield: bool = false
 var _is_chi_empowered: bool = false
 var _equipped_ids: Dictionary = {}
 var _race_id: String = "human"
+var _activity_kind: int = 0
+var _activity_tool_tier: int = 0
+var _activity_anim_time: float = 0.0
 
 var _barrier_outline: ColorRect = null
 var _chi_pip: ColorRect = null
@@ -238,7 +241,8 @@ func set_cast_progress(progress: float, is_casting_spell: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var clamped: float = clampf(progress, 0.0, 1.0)
-	var next_chan: bool = clamped > 0.001 and not _is_ghost
+	# Only spell casts drive the rig's &"cast" body pose; gathering/crafting activities keep clean &"idle" hand alignment.
+	var next_chan: bool = is_casting_spell and clamped > 0.001 and not _is_ghost
 	var chan_changed: bool = (_is_channeling_pose != next_chan)
 	_is_channeling_pose = next_chan
 	if _cue_overlay != null:
@@ -250,6 +254,22 @@ func set_cast_progress(progress: float, is_casting_spell: bool) -> void:
 			_cue_overlay.queue_redraw()
 	if chan_changed:
 		_push_rig_state()
+
+
+func set_activity_state(activity_kind: int, tool_tier: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var eff_kind: int = 0 if _is_ghost else activity_kind
+	var eff_tier: int = clampi(tool_tier, 0, 2)
+	if eff_kind == _activity_kind and eff_tier == _activity_tool_tier:
+		return
+	if eff_kind != _activity_kind:
+		_activity_anim_time = 0.0
+	_activity_kind = eff_kind
+	_activity_tool_tier = eff_tier
+	if _rig != null:
+		_rig.set_activity_state(_activity_kind, _activity_tool_tier)
+	_push_rig_state()
 
 
 func set_climb_moving(moving: bool) -> void:
@@ -457,7 +477,7 @@ func _process(delta: float) -> void:
 			_shield_bar.scale = Vector2.ONE.lerp(Vector2(1.45, 1.18), t_blk)
 
 	if _visual_pivot != null:
-		# 1. Target scale: crouch squash, mantle tuck, jump stretch / land squash, or exact Vector2.ONE at rest.
+		# 1. Target scale: crouch squash, mantle tuck, jump stretch / land squash, activity stoop, or exact Vector2.ONE at rest.
 		var desired_scale: Vector2 = Vector2.ONE
 		if _current_move_state == PlayerController.MoveState.CROUCH:
 			desired_scale = CROUCH_SQUASH_SCALE
@@ -467,6 +487,10 @@ func _process(delta: float) -> void:
 			_squash_timer = maxf(0.0, _squash_timer - delta)
 			var u_sq: float = clampf(_squash_timer / maxf(0.01, _squash_total), 0.0, 1.0)
 			desired_scale = Vector2.ONE.lerp(_squash_target_scale, sin(u_sq * PI))
+		elif _activity_kind != 0 and not _is_ghost and _current_move_state == PlayerController.MoveState.IDLE:
+			_activity_anim_time += delta
+			if _activity_kind == PlayerCombatState.ActivityKind.BOTANY or _activity_kind == PlayerCombatState.ActivityKind.SKINNING:
+				desired_scale = Vector2(1.03, 0.92)
 
 		if _visual_pivot.scale != desired_scale:
 			var scale_t: float = 1.0 - exp(-PIVOT_SCALE_RETURN_SPEED * delta)
@@ -474,13 +498,28 @@ func _process(delta: float) -> void:
 			if desired_scale == Vector2.ONE and _visual_pivot.scale.distance_squared_to(Vector2.ONE) < 0.0002:
 				_visual_pivot.scale = Vector2.ONE
 
-		# 2. Target offset & rotation: Auto-Run lean, Mantle tuck, Melee lunge, Hitstop jitter, exact 0.0 at rest.
+		# 2. Target offset & rotation: Auto-Run lean, Mantle tuck, Melee lunge, Activity kinetics, Hitstop jitter, exact 0.0 at rest.
 		var pivot_offset: Vector2 = Vector2.ZERO
 		var desired_rot: float = 0.0
 		if _current_move_state == PlayerController.MoveState.RUN:
 			desired_rot = deg_to_rad(float(_facing) * AUTO_RUN_LEAN_DEG)
 		elif _current_move_state == PlayerController.MoveState.MANTLE:
 			desired_rot = deg_to_rad(float(_facing) * 8.5)
+		elif _activity_kind != 0 and not _is_ghost and _current_move_state == PlayerController.MoveState.IDLE:
+			var f_dir: float = float(_facing)
+			match _activity_kind:
+				PlayerCombatState.ActivityKind.MINING, PlayerCombatState.ActivityKind.LOGGING, PlayerCombatState.ActivityKind.CRAFT_SMITH:
+					var swing_pulse: float = sin(_activity_anim_time * (TAU / 0.53))
+					pivot_offset.x += f_dir * maxf(0.0, swing_pulse) * 1.4
+					desired_rot = deg_to_rad(f_dir * swing_pulse * 3.0)
+				PlayerCombatState.ActivityKind.BOTANY, PlayerCombatState.ActivityKind.SKINNING:
+					var carve_pulse: float = sin(_activity_anim_time * (TAU / 0.50))
+					pivot_offset.x += f_dir * (0.8 + carve_pulse * 0.6)
+					desired_rot = deg_to_rad(f_dir * (3.2 + carve_pulse * 1.4))
+				PlayerCombatState.ActivityKind.FISHING_REEL:
+					desired_rot = deg_to_rad(-f_dir * 5.8)
+				PlayerCombatState.ActivityKind.CRAFT_COOK, PlayerCombatState.ActivityKind.CRAFT_ALCHEMY, PlayerCombatState.ActivityKind.CRAFT_GENERAL:
+					desired_rot = deg_to_rad(f_dir * sin(_activity_anim_time * 7.5) * 1.6)
 
 		if _hitstop_timer > 0.0:
 			_hitstop_timer = maxf(0.0, _hitstop_timer - delta)
@@ -527,6 +566,7 @@ func set_ghost_visual(ghost: bool) -> void:
 	_is_ghost = ghost
 	if _is_ghost and _rig != null:
 		_rig.clear_attack_facing_lock()
+		set_activity_state(0, 0)
 	if _shield_bar != null and _is_ghost:
 		_shield_bar.visible = false
 	if _cue_overlay != null:

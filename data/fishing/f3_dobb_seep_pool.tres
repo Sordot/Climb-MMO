@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="FishingPoolConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/fishing_pool_config.gd" id="1_fp"]
+
+[resource]
+script = ExtResource("1_fp")
+pool_id = "f3_dobb_seep_pool"
+display_name = "Vein Crystal Seep"
+short_label = "Crystal Seep"
+floor_bracket_level = 5
+required_tool_tier = 1
+fish_1_item_id = "prism_carp"
+fish_1_weight = 0.45
+fish_2_item_id = "crystal_eel"
+fish_2_weight = 0.55
+profession_xp_reward = 38
+character_xp_reward = 22
+sunken_treasure_chance = 0.05
+sprite_sheet_path = "res://assets/sprites/props/pool_f3.png"
+shimmer_sheet_path = "res://assets/sprites/props/pool_f3_shimmer.png"
+pool_color = Color(0.76, 0.42, 0.98, 1)

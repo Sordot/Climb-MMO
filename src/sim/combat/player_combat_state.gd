@@ -6,10 +6,39 @@ extends RefCounted
 
 const SKILL_SLOT_COUNT: int = 5
 const POTION_COOLDOWN_SEC: float = 3.0
+const TRIAGE_COOLDOWN_SEC: float = 6.0
+const GADGET_COOLDOWN_SEC: float = 12.0
+const PRISM_FLARE_DAMAGE_MULT: float = 1.05
 const CHI_EMPOWER_DURATION_SEC: float = 8.0
 const CHI_EMPOWER_MULTIPLIER: float = 1.25
 const CAST_CANCEL_LOCKOUT_SEC: float = 0.50
 const MELEE_COMBO_RESET_SEC: float = 1.05
+const SKIN_CHANNEL_DURATION_SEC: float = 1.8
+const FISHING_WAIT_MIN_SEC: float = 2.0
+const FISHING_WAIT_MAX_SEC: float = 4.5
+const FISHING_BITE_WINDOW_SEC: float = 1.6
+const FISHING_REEL_BURST_SEC: float = 0.42
+
+enum FishingPhase {
+	NONE,
+	WAITING,
+	BITE,
+}
+
+## Replicated 4-bit activity kind packed into PlayerSnapshot.flags bits 8..11 (Slice 0.24).
+enum ActivityKind {
+	NONE = 0,
+	MINING = 1,
+	LOGGING = 2,
+	BOTANY = 3,
+	SKINNING = 4,
+	FISHING_WAIT = 5,
+	FISHING_REEL = 6,
+	CRAFT_SMITH = 7,
+	CRAFT_COOK = 8,
+	CRAFT_ALCHEMY = 9,
+	CRAFT_GENERAL = 10,
+}
 
 var class_config: ClassConfig = null
 var race_id: String = "human"
@@ -20,6 +49,10 @@ var mana: float = 0.0
 var max_mana: float = 0.0
 var combat_timer: float = 0.0
 var potion_cooldown: float = 0.0
+var triage_cooldown: float = 0.0
+var gadget_cooldown: float = 0.0
+## Strictly non-stacking +5% damage aura while standing inside any ally's Prism Signal Flare (160 px).
+var prism_flare_aura_active: bool = false
 ## Server-validated dev God Mode: clamps HP >= 1 so damage, shield absorb, and Monk heals stay testable.
 var god_mode: bool = false
 
@@ -69,6 +102,43 @@ var gather_node_cfg: GatheringNodeConfig = null
 var gather_remaining: float = 0.0
 var gather_total: float = 0.0
 var gather_start_pos: Vector2 = Vector2.ZERO
+var gather_tool_tier: int = 0
+
+# Corpse Skinning channel (Slice 0.21 — same movement/jump/dodge/damage interruption rules as gathering).
+var skin_corpse_uid: int = 0
+var skin_mob_cfg: MobConfig = null
+var skin_remaining: float = 0.0
+var skin_total: float = 0.0
+var skin_start_pos: Vector2 = Vector2.ZERO
+var skin_tool_tier: int = 0
+
+# Subterranean Fishing state machine (Slice 0.22 — light bite-timing reaction loop).
+var fishing_phase: FishingPhase = FishingPhase.NONE
+var fishing_pool_uid: String = ""
+var fishing_pool_cfg: FishingPoolConfig = null
+var fishing_bobber_pos: Vector2 = Vector2.ZERO
+var fishing_start_pos: Vector2 = Vector2.ZERO
+var fishing_timer: float = 0.0
+var fishing_bite_window_total: float = FISHING_BITE_WINDOW_SEC
+var fishing_bite_bonus_sec: float = 0.0
+var fishing_tool_tier: int = 0
+## Brief non-blocking upward rod-jerk celebration after a successful catch (0.42s).
+var fishing_reel_burst_timer: float = 0.0
+var fishing_reel_burst_tier: int = 0
+var fishing_reel_burst_pos: Vector2 = Vector2.ZERO
+
+# Server-authoritative Crafting channel (Slice 0.24 — zero ingredients consumed until 100%).
+var craft_recipe_id: String = ""
+var craft_recipe_cfg: RecipeConfig = null
+var craft_remaining: float = 0.0
+var craft_total: float = 0.0
+var craft_start_pos: Vector2 = Vector2.ZERO
+
+# Cached Maintenance Kit & Well-Fed max-vital contributions so expiry clamps HP/MP cleanly.
+var _cached_kit_max_hp: float = 0.0
+var _cached_kit_max_mana: float = 0.0
+var _cached_wf_max_hp: float = 0.0
+var _cached_wf_max_mana: float = 0.0
 
 # Per-mob bump damage grace timers (mob_uid -> remaining seconds)
 var _bump_grace: Dictionary = {}
@@ -139,6 +209,7 @@ func update_level(char_level: int, heal_to_full: bool = false) -> void:
 
 func revive_partial(hp_ratio: float = 0.5, mana_ratio: float = 0.5) -> void:
 	clear_transient_combat()
+	_recompute_max_vitals(false)
 	hp = maxf(1.0, roundf(max_hp * clampf(hp_ratio, 0.1, 1.0)))
 	mana = roundf(max_mana * clampf(mana_ratio, 0.0, 1.0)) if (class_config != null and class_config.uses_mana) else 0.0
 
@@ -146,14 +217,59 @@ func revive_partial(hp_ratio: float = 0.5, mana_ratio: float = 0.5) -> void:
 func _recompute_max_vitals(refill: bool) -> void:
 	if class_config == null:
 		return
-	max_hp = class_config.get_max_hp_for_level(level) + equip_bonus_hp
-	max_mana = class_config.get_max_mana_for_level(level)
+	var kit: Dictionary = status_effects.get_maintenance_kit_bonuses()
+	var wf: Dictionary = status_effects.get_well_fed_bonuses()
+	var kit_hp: float = float(kit["max_hp"])
+	var kit_mp: float = float(kit["max_mana"]) if class_config.uses_mana else 0.0
+	var wf_hp: float = float(wf["max_hp"])
+	var wf_mp: float = float(wf["max_mana"]) if class_config.uses_mana else 0.0
+	_cached_kit_max_hp = kit_hp
+	_cached_kit_max_mana = kit_mp
+	_cached_wf_max_hp = wf_hp
+	_cached_wf_max_mana = wf_mp
+	max_hp = class_config.get_max_hp_for_level(level) + equip_bonus_hp + kit_hp + wf_hp
+	max_mana = (class_config.get_max_mana_for_level(level) + kit_mp + wf_mp) if class_config.uses_mana else 0.0
 	if refill:
 		hp = max_hp
 		mana = max_mana
 	else:
 		hp = minf(hp, max_hp)
 		mana = minf(mana, max_mana)
+
+
+func refresh_kit_vitals() -> void:
+	if class_config == null:
+		return
+	var kit: Dictionary = status_effects.get_maintenance_kit_bonuses()
+	var wf: Dictionary = status_effects.get_well_fed_bonuses()
+	var kit_hp: float = float(kit["max_hp"])
+	var kit_mp: float = float(kit["max_mana"]) if class_config.uses_mana else 0.0
+	var wf_hp: float = float(wf["max_hp"])
+	var wf_mp: float = float(wf["max_mana"]) if class_config.uses_mana else 0.0
+	if (
+		is_equal_approx(kit_hp, _cached_kit_max_hp)
+		and is_equal_approx(kit_mp, _cached_kit_max_mana)
+		and is_equal_approx(wf_hp, _cached_wf_max_hp)
+		and is_equal_approx(wf_mp, _cached_wf_max_mana)
+	):
+		return
+	var old_max_hp: float = max_hp
+	var old_max_mana: float = max_mana
+	_recompute_max_vitals(false)
+	if max_hp > old_max_hp:
+		hp = minf(max_hp, hp + (max_hp - old_max_hp))
+	else:
+		hp = minf(hp, max_hp)
+	if class_config.uses_mana:
+		if max_mana > old_max_mana:
+			mana = minf(max_mana, mana + (max_mana - old_max_mana))
+		else:
+			mana = minf(mana, max_mana)
+
+
+func get_total_defense() -> float:
+	var kit: Dictionary = status_effects.get_maintenance_kit_bonuses()
+	return equip_bonus_defense + float(kit["defense"])
 
 
 func clear_transient_combat() -> void:
@@ -166,13 +282,17 @@ func clear_transient_combat() -> void:
 	shield_hp = 0.0
 	shield_timer = 0.0
 	chi_empowered_timer = 0.0
-	status_effects.clear()
+	status_effects.clear_combat_effects_preserve_kits()
 	casting_skill = null
 	cast_slot_index = -1
 	cast_mana_spent = 0.0
 	cast_remaining = 0.0
 	cast_total = 0.0
 	cancel_gather_channel()
+	cancel_skin_channel()
+	cancel_fishing()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
 	_bump_grace.clear()
 	for i: int in range(SKILL_SLOT_COUNT):
 		cooldowns[i] = 0.0
@@ -225,6 +345,9 @@ func cancel_active_cast_with_refund() -> Dictionary:
 ## Called when Dodge Roll begins: cancels basic attack recovery and active cast windups.
 func on_dodge_roll_started() -> Dictionary:
 	attack_recovery_timer = 0.0
+	cancel_fishing()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
 	return cancel_active_cast_with_refund()
 
 
@@ -242,6 +365,26 @@ func get_threat_multiplier() -> float:
 
 func is_gathering() -> bool:
 	return gather_node_cfg != null and gather_remaining > 0.0
+
+
+func is_skinning() -> bool:
+	return skin_mob_cfg != null and skin_remaining > 0.0
+
+
+func is_fishing() -> bool:
+	return fishing_phase != FishingPhase.NONE and fishing_pool_cfg != null
+
+
+func is_fishing_bite() -> bool:
+	return fishing_phase == FishingPhase.BITE and fishing_pool_cfg != null
+
+
+func is_crafting() -> bool:
+	return craft_recipe_cfg != null and craft_remaining > 0.0
+
+
+func is_channeling_interact() -> bool:
+	return is_gathering() or is_skinning() or is_fishing() or is_crafting()
 
 
 func grant_chi_empowerment() -> void:
@@ -277,10 +420,15 @@ func refund_mana(amount: float) -> float:
 	return mana - before
 
 
-func start_gather_channel(node_uid: String, node_cfg: GatheringNodeConfig, start_pos: Vector2) -> void:
+func start_gather_channel(node_uid: String, node_cfg: GatheringNodeConfig, start_pos: Vector2, tool_tier: int = 0) -> void:
+	cancel_skin_channel()
+	cancel_fishing()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
 	gather_node_uid = node_uid
 	gather_node_cfg = node_cfg
-	gather_total = maxf(0.1, node_cfg.channel_duration)
+	gather_tool_tier = clampi(tool_tier, 0, 2)
+	gather_total = maxf(0.1, node_cfg.channel_duration * ProfessionService.get_tool_channel_multiplier(gather_tool_tier))
 	gather_remaining = gather_total
 	gather_start_pos = start_pos
 
@@ -291,22 +439,168 @@ func cancel_gather_channel() -> bool:
 	gather_node_cfg = null
 	gather_remaining = 0.0
 	gather_total = 0.0
+	gather_tool_tier = 0
 	return was_gathering
+
+
+func start_skin_channel(corpse_uid: int, mob_cfg: MobConfig, start_pos: Vector2, tool_tier: int = 0) -> void:
+	cancel_gather_channel()
+	cancel_fishing()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
+	skin_corpse_uid = corpse_uid
+	skin_mob_cfg = mob_cfg
+	skin_tool_tier = clampi(tool_tier, 0, 2)
+	skin_total = maxf(0.1, SKIN_CHANNEL_DURATION_SEC * ProfessionService.get_tool_channel_multiplier(skin_tool_tier))
+	skin_remaining = skin_total
+	skin_start_pos = start_pos
+
+
+func cancel_skin_channel() -> bool:
+	var was_skinning: bool = skin_mob_cfg != null
+	skin_corpse_uid = 0
+	skin_mob_cfg = null
+	skin_remaining = 0.0
+	skin_total = 0.0
+	skin_tool_tier = 0
+	return was_skinning
+
+
+func start_fishing(
+	pool_uid: String,
+	pool_cfg: FishingPoolConfig,
+	bobber_pos: Vector2,
+	start_pos: Vector2,
+	wait_sec_override: float = -1.0,
+	bite_window_bonus: float = 0.0,
+	tool_tier: int = 0
+) -> void:
+	cancel_gather_channel()
+	cancel_skin_channel()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
+	fishing_phase = FishingPhase.WAITING
+	fishing_pool_uid = pool_uid
+	fishing_pool_cfg = pool_cfg
+	fishing_bobber_pos = bobber_pos
+	fishing_start_pos = start_pos
+	fishing_tool_tier = clampi(tool_tier, 0, 2)
+	fishing_bite_bonus_sec = maxf(0.0, bite_window_bonus)
+	fishing_bite_window_total = FISHING_BITE_WINDOW_SEC + fishing_bite_bonus_sec
+	fishing_timer = wait_sec_override if wait_sec_override > 0.0 else randf_range(FISHING_WAIT_MIN_SEC, FISHING_WAIT_MAX_SEC)
+
+
+func cancel_fishing() -> bool:
+	var was_fishing: bool = fishing_phase != FishingPhase.NONE
+	fishing_phase = FishingPhase.NONE
+	fishing_pool_uid = ""
+	fishing_pool_cfg = null
+	fishing_bobber_pos = Vector2.ZERO
+	fishing_timer = 0.0
+	fishing_bite_bonus_sec = 0.0
+	fishing_tool_tier = 0
+	return was_fishing
+
+
+func trigger_fishing_reel_burst(tool_tier: int, start_pos: Vector2) -> void:
+	fishing_reel_burst_timer = FISHING_REEL_BURST_SEC
+	fishing_reel_burst_tier = clampi(tool_tier, 0, 2)
+	fishing_reel_burst_pos = start_pos
+
+
+func start_craft_channel(recipe: RecipeConfig, start_pos: Vector2) -> float:
+	cancel_gather_channel()
+	cancel_skin_channel()
+	cancel_fishing()
+	fishing_reel_burst_timer = 0.0
+	if recipe == null:
+		return 0.0
+	craft_recipe_id = recipe.recipe_id
+	craft_recipe_cfg = recipe
+	craft_total = recipe.get_craft_duration_sec()
+	craft_remaining = craft_total
+	craft_start_pos = start_pos
+	return craft_total
+
+
+func cancel_craft_channel() -> bool:
+	var was_crafting: bool = craft_recipe_cfg != null
+	craft_recipe_id = ""
+	craft_recipe_cfg = null
+	craft_remaining = 0.0
+	craft_total = 0.0
+	return was_crafting
+
+
+func get_active_activity_kind() -> int:
+	if gather_node_cfg != null:
+		match gather_node_cfg.profession_id:
+			"mining":
+				return int(ActivityKind.MINING)
+			"logging":
+				return int(ActivityKind.LOGGING)
+			"botany":
+				return int(ActivityKind.BOTANY)
+			_:
+				return int(ActivityKind.MINING)
+	if skin_mob_cfg != null:
+		return int(ActivityKind.SKINNING)
+	if fishing_phase != FishingPhase.NONE and fishing_pool_cfg != null:
+		return int(ActivityKind.FISHING_WAIT)
+	if craft_recipe_cfg != null:
+		return craft_recipe_cfg.get_craft_activity_kind()
+	if fishing_reel_burst_timer > 0.0:
+		return int(ActivityKind.FISHING_REEL)
+	return int(ActivityKind.NONE)
+
+
+func get_active_activity_tool_tier() -> int:
+	if gather_node_cfg != null:
+		return clampi(gather_tool_tier, 0, 2)
+	if skin_mob_cfg != null:
+		return clampi(skin_tool_tier, 0, 2)
+	if fishing_phase != FishingPhase.NONE and fishing_pool_cfg != null:
+		return clampi(fishing_tool_tier, 0, 2)
+	if fishing_reel_burst_timer > 0.0:
+		return clampi(fishing_reel_burst_tier, 0, 2)
+	return 0
+
+
+func reel_fishing() -> Dictionary:
+	if fishing_phase == FishingPhase.BITE and fishing_pool_cfg != null:
+		var cfg: FishingPoolConfig = fishing_pool_cfg
+		var puid: String = fishing_pool_uid
+		var bpos: Vector2 = fishing_bobber_pos
+		var t_tier: int = fishing_tool_tier
+		cancel_fishing()
+		return {"outcome": "catch", "pool_uid": puid, "pool_cfg": cfg, "bobber_pos": bpos, "tool_tier": t_tier}
+	if fishing_phase == FishingPhase.WAITING:
+		cancel_fishing()
+		return {"outcome": "early", "reason": "Reeled too early — wait for the splash!"}
+	return {"outcome": "none"}
 
 
 func get_cast_progress() -> float:
 	if casting_skill != null and cast_total > 0.001:
 		return clampf(1.0 - (cast_remaining / cast_total), 0.0, 1.0)
+	if craft_recipe_cfg != null and craft_total > 0.001:
+		return clampf(1.0 - (craft_remaining / craft_total), 0.0, 1.0)
 	if gather_node_cfg != null and gather_total > 0.001:
 		return clampf(1.0 - (gather_remaining / gather_total), 0.0, 1.0)
+	if skin_mob_cfg != null and skin_total > 0.001:
+		return clampf(1.0 - (skin_remaining / skin_total), 0.0, 1.0)
 	return 0.0
 
 
 func get_channel_label() -> String:
 	if casting_skill != null:
 		return "Casting %s..." % casting_skill.display_name
+	if craft_recipe_cfg != null:
+		return "Crafting %s..." % craft_recipe_cfg.display_name
 	if gather_node_cfg != null:
 		return "Gathering %s..." % gather_node_cfg.display_name
+	if skin_mob_cfg != null:
+		return "Skinning %s..." % skin_mob_cfg.display_name
 	return ""
 
 
@@ -326,13 +620,18 @@ func consume_next_melee_combo_step() -> int:
 ## Dual-Wield Dagger haste, equipment bonus damage, and active talent ranks identically on Server and Client HUD.
 func resolve_skill_stats(skill: SkillConfig) -> Dictionary:
 	var active_class_id: String = class_config.class_id if class_config != null else ""
+	var kit_bonuses: Dictionary = status_effects.get_maintenance_kit_bonuses()
+	var wf_bonuses: Dictionary = status_effects.get_well_fed_bonuses()
 	return compute_resolved_skill_stats(
 		skill,
 		active_class_id,
 		talent_ranks,
 		equip_bonus_damage,
 		equipped_weapon,
-		equipped_offhand_weapon
+		equipped_offhand_weapon,
+		kit_bonuses,
+		wf_bonuses,
+		prism_flare_aura_active
 	)
 
 
@@ -342,13 +641,21 @@ static func compute_resolved_skill_stats(
 	ranks: Dictionary,
 	bonus_damage: float,
 	weapon_cfg: ItemConfig = null,
-	offhand_weapon_cfg: ItemConfig = null
+	offhand_weapon_cfg: ItemConfig = null,
+	kit_bonuses: Dictionary = {},
+	well_fed_bonuses: Dictionary = {},
+	flare_aura_active: bool = false
 ) -> Dictionary:
+	var flare_mult: float = PRISM_FLARE_DAMAGE_MULT if flare_aura_active else 1.0
 	var dmg_pct: float = 0.0
 	var cd_flat: float = 0.0
 	var shield_pct: float = 0.0
 	var heal_pct: float = 0.0
 	var mana_refund_flat: float = 0.0
+	var wf_all_dmg: float = float(well_fed_bonuses.get("all_damage", 0.0))
+	var kit_melee: float = float(kit_bonuses.get("melee_damage", 0.0)) + wf_all_dmg
+	var kit_ranged: float = float(kit_bonuses.get("ranged_damage", 0.0)) + wf_all_dmg
+	var kit_spell_heal: float = float(kit_bonuses.get("spell_heal_power", 0.0)) + wf_all_dmg
 
 	for tid_val: Variant in ranks.keys():
 		var tid: String = str(tid_val)
@@ -389,8 +696,16 @@ static func compute_resolved_skill_stats(
 		var w_heavy: bool = bool(w_prof["is_heavy"]) or skill.is_heavy_hit
 		var w_kb_mult: float = float(w_prof["knockback_mult"])
 		var w_anim_dur: float = float(w_prof["anim_duration"]) * (ItemConfig.DUAL_WIELD_SPEED_MULT if is_dw_daggers else 1.0)
+		var w_type_id: int = int(w_prof["weapon_type"])
+		var kit_basic_bonus: float = 0.0
+		if w_ranged or w_type_id == int(ItemConfig.WeaponType.STAFF_2H):
+			# Guardrail: Treated Bowstring Oil boosts Bow/Wand ranged attacks AND STAFF_2H attacks.
+			kit_basic_bonus += float(kit_bonuses.get("ranged_damage", 0.0))
+		if not w_ranged:
+			kit_basic_bonus += float(kit_bonuses.get("melee_damage", 0.0))
+		kit_basic_bonus += wf_all_dmg
 		var base_plus_gear: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
-		var final_dmg: float = maxf(1.0, roundf(base_plus_gear * w_mult * (1.0 + dmg_pct)))
+		var final_dmg: float = maxf(1.0, roundf((base_plus_gear * w_mult + kit_basic_bonus) * (1.0 + dmg_pct) * flare_mult))
 
 		var final_kb: Vector2 = Vector2.ZERO
 		var final_stagger: float = 0.0
@@ -428,19 +743,36 @@ static func compute_resolved_skill_stats(
 			"anim_duration": w_anim_dur,
 		}
 
-	var base_plus_gear_s: float = skill.base_damage + (bonus_damage if skill.base_damage > 0.0 else 0.0)
+	var kit_skill_dmg: float = 0.0
+	if skill.base_damage > 0.0:
+		match skill.delivery_type:
+			SkillConfig.DeliveryType.MELEE_ARC, SkillConfig.DeliveryType.DASH_MELEE:
+				kit_skill_dmg += float(kit_bonuses.get("melee_damage", 0.0))
+				if weapon_cfg != null and weapon_cfg.weapon_type == ItemConfig.WeaponType.STAFF_2H:
+					kit_skill_dmg += float(kit_bonuses.get("ranged_damage", 0.0))
+			SkillConfig.DeliveryType.PROJECTILE, SkillConfig.DeliveryType.SOUL_SIPHON, SkillConfig.DeliveryType.GROUND_AOE:
+				kit_skill_dmg += float(kit_bonuses.get("spell_heal_power", 0.0))
+				if skill.mana_cost <= 0.0:
+					kit_skill_dmg += float(kit_bonuses.get("ranged_damage", 0.0))
+			SkillConfig.DeliveryType.PLACE_TRAP:
+				kit_skill_dmg += float(kit_bonuses.get("ranged_damage", 0.0))
+		kit_skill_dmg += wf_all_dmg
+	var base_plus_gear_s: float = skill.base_damage + ((bonus_damage + kit_skill_dmg) if skill.base_damage > 0.0 else 0.0)
+	var base_shield_s: float = (skill.shield_amount + kit_spell_heal) if skill.shield_amount > 0.0 else 0.0
+	var base_heal_s: float = (skill.heal_amount + kit_spell_heal) if skill.heal_amount > 0.0 else 0.0
+	var hot_mult_bonus: float = (kit_spell_heal / 12.0) * 0.25 if (kit_spell_heal > 0.0 and skill.delivery_type == SkillConfig.DeliveryType.HOT_ALLY) else 0.0
 	return {
-		"damage": roundf(base_plus_gear_s * (1.0 + dmg_pct)),
-		"damage_mult": 1.0 + dmg_pct,
+		"damage": roundf(base_plus_gear_s * (1.0 + dmg_pct) * flare_mult),
+		"damage_mult": (1.0 + dmg_pct) * flare_mult,
 		"cooldown": maxf(0.15, skill.cooldown + cd_flat),
 		"recovery": skill.recovery_duration,
 		"mana_cost": skill.mana_cost,
 		"stagger": skill.stagger_duration,
 		"knockback": skill.knockback,
 		"knockback_hitstun": skill.knockback_hitstun_sec,
-		"shield": roundf(skill.shield_amount * (1.0 + shield_pct)),
-		"heal": roundf(skill.heal_amount * (1.0 + heal_pct)),
-		"heal_mult": 1.0 + heal_pct,
+		"shield": roundf(base_shield_s * (1.0 + shield_pct)),
+		"heal": roundf(base_heal_s * (1.0 + heal_pct)),
+		"heal_mult": 1.0 + heal_pct + hot_mult_bonus,
 		"mana_refund": skill.mana_refund_on_hit + mana_refund_flat,
 		"is_ranged": skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE or skill.delivery_type == SkillConfig.DeliveryType.SOUL_SIPHON,
 		"range_px": skill.projectile_range if (skill.delivery_type == SkillConfig.DeliveryType.PROJECTILE or skill.delivery_type == SkillConfig.DeliveryType.SOUL_SIPHON) else skill.hitbox_size.x,
@@ -465,6 +797,38 @@ func apply_potion_heal(heal_amount: float) -> float:
 	return hp - before
 
 
+func can_use_cooked_meal(player: PlayerController) -> Dictionary:
+	if player != null and player.is_ghost:
+		return {"ok": false, "reason": "Cannot eat while a Ghost."}
+	if is_in_combat():
+		return {"ok": false, "reason": "Cooked meals can only be eaten Out of Combat."}
+	return {"ok": true}
+
+
+func can_use_triage(player: PlayerController) -> Dictionary:
+	if player != null and player.is_ghost:
+		return {"ok": false, "reason": "Cannot apply First Aid while a Ghost."}
+	if triage_cooldown > 0.0:
+		return {"ok": false, "reason": "First Aid on cooldown (%.1fs)" % triage_cooldown}
+	return {"ok": true}
+
+
+func apply_triage_cooldown() -> void:
+	triage_cooldown = TRIAGE_COOLDOWN_SEC
+
+
+func can_use_gadget(player: PlayerController) -> Dictionary:
+	if player != null and player.is_ghost:
+		return {"ok": false, "reason": "Cannot use gadgets while a Ghost."}
+	if gadget_cooldown > 0.0:
+		return {"ok": false, "reason": "Gadget on cooldown (%.1fs)" % gadget_cooldown}
+	return {"ok": true}
+
+
+func apply_gadget_cooldown() -> void:
+	gadget_cooldown = GADGET_COOLDOWN_SEC
+
+
 ## Steps timers, OOC regeneration, mobile cast windups, and gathering channels.
 ## Returns Dictionary with optional keys: "completed_cast", "completed_gather", "gather_interrupted".
 func tick(delta: float, player: PlayerController) -> Dictionary:
@@ -476,6 +840,12 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 
 	if potion_cooldown > 0.0:
 		potion_cooldown = maxf(0.0, potion_cooldown - delta)
+
+	if triage_cooldown > 0.0:
+		triage_cooldown = maxf(0.0, triage_cooldown - delta)
+
+	if gadget_cooldown > 0.0:
+		gadget_cooldown = maxf(0.0, gadget_cooldown - delta)
 
 	if block_timer > 0.0:
 		block_timer = maxf(0.0, block_timer - delta)
@@ -507,14 +877,20 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 		melee_combo_step = 0
 		melee_combo_reset_timer = 0.0
 		player.clear_attack_facing_lock()
-		status_effects.clear()
+		status_effects.clear_combat_effects_preserve_kits()
+		refresh_kit_vitals()
 		casting_skill = null
 		cast_slot_index = -1
 		cast_mana_spent = 0.0
 		cast_remaining = 0.0
 		cast_total = 0.0
 		cancel_gather_channel()
+		cancel_skin_channel()
+		if cancel_fishing():
+			out["fishing_cancelled"] = {"reason": "Fishing cancelled."}
 		return out
+
+	refresh_kit_vitals()
 
 	if combat_timer > 0.0:
 		combat_timer = maxf(0.0, combat_timer - delta)
@@ -533,7 +909,8 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 	if class_config != null:
 		if not is_in_combat():
 			if hp < max_hp:
-				hp = minf(max_hp, hp + class_config.ooc_hp_regen_per_sec * delta)
+				var wf_regen: float = float(status_effects.get_well_fed_bonuses().get("ooc_hp_regen", 0.0))
+				hp = minf(max_hp, hp + (class_config.ooc_hp_regen_per_sec + wf_regen) * delta)
 			if class_config.uses_mana and mana < max_mana:
 				mana = minf(max_mana, mana + class_config.ooc_mana_regen_per_sec * delta)
 		elif class_config.uses_mana and mana < max_mana and class_config.in_combat_mana_regen_per_sec > 0.0:
@@ -562,6 +939,88 @@ func tick(delta: float, player: PlayerController) -> Dictionary:
 					"node_uid": done_uid,
 					"node_cfg": done_cfg,
 				}
+
+	# Check corpse skinning channel progress & interruption (identical rules to gathering).
+	if skin_mob_cfg != null:
+		var moved_skin: bool = player != null and (
+			player.global_position.distance_to(skin_start_pos) > 6.0
+			or not player.is_on_floor()
+			or player.current_state == PlayerController.MoveState.DODGE_ROLL
+		)
+		if moved_skin:
+			cancel_skin_channel()
+			out["skin_interrupted"] = "Skinning interrupted (moved)."
+		else:
+			skin_remaining -= delta
+			if skin_remaining <= 0.0:
+				var done_cuid: int = skin_corpse_uid
+				var done_mcfg: MobConfig = skin_mob_cfg
+				cancel_skin_channel()
+				out["completed_skin"] = {
+					"corpse_uid": done_cuid,
+					"mob_cfg": done_mcfg,
+				}
+
+	# Check subterranean fishing wait/bite state machine & movement cancellation.
+	if fishing_phase != FishingPhase.NONE and fishing_pool_cfg != null:
+		var moved_fish: bool = player != null and (
+			player.global_position.distance_to(fishing_start_pos) > 6.0
+			or not player.is_on_floor()
+			or player.current_state == PlayerController.MoveState.DODGE_ROLL
+		)
+		if moved_fish:
+			cancel_fishing()
+			out["fishing_cancelled"] = {"reason": "Fishing cancelled (moved)."}
+		else:
+			fishing_timer -= delta
+			if fishing_phase == FishingPhase.WAITING and fishing_timer <= 0.0:
+				fishing_phase = FishingPhase.BITE
+				fishing_bite_window_total = FISHING_BITE_WINDOW_SEC + fishing_bite_bonus_sec
+				fishing_timer = fishing_bite_window_total
+				out["fishing_bite_started"] = {
+					"pool_uid": fishing_pool_uid,
+					"bobber_pos": fishing_bobber_pos,
+					"bite_window": fishing_bite_window_total,
+				}
+			elif fishing_phase == FishingPhase.BITE and fishing_timer <= 0.0:
+				var missed_uid: String = fishing_pool_uid
+				cancel_fishing()
+				out["fishing_missed"] = {
+					"pool_uid": missed_uid,
+					"reason": "The fish got away!",
+				}
+
+	# Tick brief post-catch fishing reel celebration burst (clears immediately on move/airborne/dodge).
+	if fishing_reel_burst_timer > 0.0:
+		var burst_moved: bool = player != null and (
+			player.global_position.distance_to(fishing_reel_burst_pos) > 5.0
+			or not player.is_on_floor()
+			or player.current_state == PlayerController.MoveState.DODGE_ROLL
+		)
+		if burst_moved:
+			fishing_reel_burst_timer = 0.0
+		else:
+			fishing_reel_burst_timer = maxf(0.0, fishing_reel_burst_timer - delta)
+
+	# Check server-authoritative crafting channel progress & interruption (zero ingredients consumed until 100%).
+	if craft_recipe_cfg != null:
+		var moved_craft: bool = player != null and (
+			player.global_position.distance_to(craft_start_pos) > 6.0
+			or not player.is_on_floor()
+			or player.current_state == PlayerController.MoveState.DODGE_ROLL
+		)
+		if is_in_combat():
+			cancel_craft_channel()
+			out["craft_interrupted"] = "Crafting interrupted (entered combat)."
+		elif moved_craft:
+			cancel_craft_channel()
+			out["craft_interrupted"] = "Crafting interrupted (moved)."
+		else:
+			craft_remaining -= delta
+			if craft_remaining <= 0.0:
+				var done_rid: String = craft_recipe_id
+				cancel_craft_channel()
+				out["completed_craft"] = {"recipe_id": done_rid}
 
 	if casting_skill != null:
 		cast_remaining -= delta
@@ -627,8 +1086,12 @@ func try_trigger_skill(slot_index: int, aim_dir: Vector2, player: PlayerControll
 	if skill.can_cancel_recovery and player != null:
 		player.clear_attack_facing_lock()
 
-	# Using a skill cancels an active gathering channel cleanly.
+	# Using a skill cancels an active gathering, skinning, fishing, or crafting channel cleanly.
 	cancel_gather_channel()
+	cancel_skin_channel()
+	cancel_fishing()
+	cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
 
 	if class_config.uses_mana:
 		mana = maxf(0.0, mana - cost)
@@ -698,20 +1161,24 @@ func apply_incoming_damage(
 	if player.is_dodge_invulnerable:
 		return {"outcome": "dodge", "damage": 0.0, "absorbed": 0.0, "died": false, "gather_interrupted": false}
 
-	var interrupted_gather: bool = cancel_gather_channel()
+	var interrupted_gather: bool = cancel_gather_channel() or cancel_skin_channel()
+	var interrupted_fishing: bool = cancel_fishing()
+	var interrupted_craft: bool = cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
+	var total_def: float = get_total_defense()
 
 	var dir_to_source: float = source_pos.x - player.global_position.x
 	var from_front: bool = absf(dir_to_source) < 12.0 or (dir_to_source > 0.0 and block_facing > 0) or (dir_to_source < 0.0 and block_facing < 0)
 
 	if is_blocking() and from_front:
-		var reduced: float = roundf(maxf(0.0, raw_damage - equip_bonus_defense) * (1.0 - block_damage_reduction))
+		var reduced: float = roundf(maxf(0.0, raw_damage - total_def) * (1.0 - block_damage_reduction))
 		var abs_blk: float = _absorb_with_shield(reduced)
 		var rem_blk: float = reduced - abs_blk
 		hp = maxf(1.0 if god_mode else 0.0, hp - rem_blk)
 		enter_combat()
-		return {"outcome": "block", "damage": rem_blk, "absorbed": abs_blk, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather}
+		return {"outcome": "block", "damage": rem_blk, "absorbed": abs_blk, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather, "fishing_interrupted": interrupted_fishing, "craft_interrupted": interrupted_craft}
 
-	var mitigated: float = maxf(1.0, roundf(raw_damage - equip_bonus_defense))
+	var mitigated: float = maxf(1.0, roundf(raw_damage - total_def))
 	var absorbed: float = _absorb_with_shield(mitigated)
 	var hp_damage: float = mitigated - absorbed
 	hp = maxf(1.0 if god_mode else 0.0, hp - hp_damage)
@@ -725,7 +1192,7 @@ func apply_incoming_damage(
 		player.apply_combat_impulse(impulse, true)
 
 	var outcome_str: String = "absorb" if (absorbed > 0.0 and hp_damage <= 0.0) else "hit"
-	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather}
+	return {"outcome": outcome_str, "damage": hp_damage, "absorbed": absorbed, "died": (not god_mode and hp <= 0.0), "gather_interrupted": interrupted_gather, "fishing_interrupted": interrupted_fishing, "craft_interrupted": interrupted_craft}
 
 
 ## Applies a ticking hostile DoT (e.g. Shale Scorpion Venom): absorbs with Monk Spirit Barrier first,
@@ -733,7 +1200,10 @@ func apply_incoming_damage(
 func apply_dot_damage(raw_damage: float, player: PlayerController) -> Dictionary:
 	if player == null or player.is_ghost or raw_damage <= 0.0:
 		return {"outcome": "ignored", "damage": 0.0, "absorbed": 0.0, "died": false}
-	var interrupted_gather: bool = cancel_gather_channel()
+	var interrupted_gather: bool = cancel_gather_channel() or cancel_skin_channel()
+	var interrupted_fishing: bool = cancel_fishing()
+	var interrupted_craft: bool = cancel_craft_channel()
+	fishing_reel_burst_timer = 0.0
 	var dmg: float = maxf(1.0, roundf(raw_damage))
 	var absorbed: float = _absorb_with_shield(dmg)
 	var hp_damage: float = dmg - absorbed
@@ -748,6 +1218,8 @@ func apply_dot_damage(raw_damage: float, player: PlayerController) -> Dictionary
 		"absorbed": absorbed,
 		"died": (not god_mode and hp <= 0.0),
 		"gather_interrupted": interrupted_gather,
+		"fishing_interrupted": interrupted_fishing,
+		"craft_interrupted": interrupted_craft,
 	}
 
 

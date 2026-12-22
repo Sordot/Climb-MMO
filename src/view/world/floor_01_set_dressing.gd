@@ -48,11 +48,14 @@ func _ready() -> void:
 
 func _populate_sanctuary_hub() -> void:
 	for bx: float in [-496.0, -310.0, -168.0, -52.0]:
-		_add_static_prop(BANNER_PATH, Vector2(bx, -122.0), Vector2.ZERO, -2, false, Color(0.92, 0.92, 0.96, 1.0))
+		_add_static_prop(BANNER_PATH, Vector2(bx, -196.0), Vector2.ZERO, -2, false, Color(0.92, 0.92, 0.96, 1.0))
 
 	_add_static_prop(CRATES_PATH, Vector2(-412.0, 0.0), Vector2(0.0, -14.0), 0, true)
-	_add_static_prop(WEAPON_RACK_PATH, Vector2(-268.0, 0.0), Vector2(0.0, -16.0), 0, false)
+	_add_static_prop(WEAPON_RACK_PATH, Vector2(-252.0, 0.0), Vector2(0.0, -16.0), 0, false)
 	_add_static_prop(VAULT_CHAINS_PATH, Vector2(-72.0, 0.0), Vector2(0.0, -18.0), 0, false)
+	# Workshop Loft timber support brackets (Tinker's Bench now occupies the western -552 alcove).
+	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-566.0, -118.0), Vector2(0.0, 12.0), -1, false)
+	_add_static_prop(PLATFORM_BRACE_PATH, Vector2(-10.0, -118.0), Vector2(0.0, 12.0), -1, true)
 
 
 func _populate_west_quarries() -> void:

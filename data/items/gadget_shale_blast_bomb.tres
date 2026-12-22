@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/gadget_shale_blast_bomb.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "gadget_shale_blast_bomb"
+display_name = "Shale Blast Bomb"
+description = "Lobbed shale-iron charge. Deals 55 AoE damage (84 px) + 0.45s stagger on impact (260 px throw; 12s gadget CD; blocked in Safe Hubs)."
+rarity = 1
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 4
+gadget_kind = "shale_blast_bomb"
+targeting_mode = 1
+throw_range_px = 260.0
+effect_radius_px = 84.0
+buy_price = 0
+sell_value = 3
+max_stack = 10
+icon = ExtResource("2_icon")
+visual_color = Color(1.0, 0.56, 0.24, 1)

@@ -10,6 +10,7 @@ display_name = "Luminous Sporecap"
 short_label = "Sporecap"
 profession_id = "botany"
 floor_bracket_level = 4
+required_tool_tier = 1
 channel_duration = 2.0
 personal_respawn_sec = 22.0
 profession_xp_reward = 35

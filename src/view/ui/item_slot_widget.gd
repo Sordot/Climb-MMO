@@ -7,6 +7,7 @@ extends Panel
 ## stationary-cursor tooltip sync (with CanvasLayer visibility safety).
 
 signal right_clicked(slot: ItemSlotWidget)
+signal shift_right_clicked(slot: ItemSlotWidget)
 signal left_clicked(slot: ItemSlotWidget)
 signal item_dropped_on_slot(target_slot: ItemSlotWidget, instance_uid: int)
 
@@ -18,6 +19,7 @@ const SLOT_WATERMARK_PATHS: Dictionary = {
 	"boots": "res://assets/icons/items/slots/slot_boots.png",
 	"weapon": "res://assets/icons/items/slots/slot_weapon.png",
 	"offhand": "res://assets/icons/items/slots/slot_offhand.png",
+	"bag_pack": "res://assets/icons/items/slot_pack.png",
 }
 
 static var _styles_ready: bool = false
@@ -463,7 +465,10 @@ func _gui_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
 			accept_event()
 			if _cfg != null:
-				right_clicked.emit(self)
+				if mb.shift_pressed:
+					shift_right_clicked.emit(self)
+				else:
+					right_clicked.emit(self)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
 			accept_event()
 			if mb.shift_pressed:
@@ -477,21 +482,36 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if slot_index < 0 or _cfg == null or _inst == null or not _cfg.is_equippable():
+	if slot_index < 0 or _cfg == null or _inst == null or (not _cfg.is_equippable() and not _cfg.is_utility_quickslot_eligible()):
 		return null
 	if _cfg.icon != null:
+		var holder: Control = Control.new()
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var preview: TextureRect = TextureRect.new()
 		preview.texture = _cfg.icon
-		preview.custom_minimum_size = Vector2(32.0, 32.0)
+		preview.position = Vector2(-16.0, -16.0)
+		preview.size = Vector2(32.0, 32.0)
+		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		set_drag_preview(preview)
+		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(preview)
+		set_drag_preview(holder)
 	return {"type": "bag_item", "instance_uid": _inst.instance_uid, "item_id": _cfg.item_id}
 
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	if equip_slot_key.is_empty() or not (data is Dictionary):
 		return false
-	return str((data as Dictionary).get("type", "")) == "bag_item"
+	var d: Dictionary = data as Dictionary
+	if str(d.get("type", "")) != "bag_item":
+		return false
+	var iid: String = str(d.get("item_id", ""))
+	if not iid.is_empty():
+		var drag_cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if drag_cfg != null and not drag_cfg.is_equippable():
+			return false
+	return true
 
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:

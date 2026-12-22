@@ -103,6 +103,15 @@ enum MobAttackType {
 @export var gear_drop_chance: float = 0.0
 @export var loot_table: Array[LootDropEntry] = []
 
+@export_group("Corpse Skinning")
+@export var is_skinnable: bool = false
+@export var skin_yield_item_id: String = ""
+@export var skin_req_level: int = 1
+## Minimum passive skinning knife tier required in bag (0 = Worn Knife, 1 = Iron Knife, 2 = Obsidian Knife).
+@export var skin_required_tool_tier: int = 0
+@export var skin_prof_xp: int = 24
+@export var skin_char_xp: int = 12
+
 @export_group("Greybox Visuals")
 @export var body_color: Color = Color(0.45, 0.28, 0.54, 1.0)
 @export var telegraph_color: Color = Color(0.98, 0.58, 0.16, 1.0)

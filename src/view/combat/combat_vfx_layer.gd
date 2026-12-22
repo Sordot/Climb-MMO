@@ -733,6 +733,26 @@ func spawn_proj_impact_burst(
 func spawn_proj_trail_mote(world_pos: Vector2, vel_dir: Vector2, visual_kind: int, tint: Color) -> void:
 	if _disabled or _bot_lightweight:
 		return
+	if visual_kind == ProjectileBody.VisualKind.TINKER_BOMB:
+		if _sparks.size() < int(float(MAX_SPARKS) * 0.85):
+			var sp_b: SparkParticle = _alloc_spark()
+			sp_b.pos = world_pos + Vector2(randf_range(-3.0, 3.0), randf_range(-5.0, 1.0))
+			sp_b.vel = -vel_dir * randf_range(12.0, 32.0) + Vector2(randf_range(-26.0, 26.0), randf_range(-62.0, -24.0))
+			sp_b.color = Color(1.0, 0.94, 0.48, 1.0) if (randf() < 0.55) else Color(1.0, 0.48, 0.14, 1.0)
+			sp_b.size = randf_range(1.6, 2.4)
+			sp_b.duration = randf_range(0.11, 0.18)
+			_sparks.append(sp_b)
+			queue_redraw()
+		if _dusts.size() < int(float(MAX_DUSTS) * 0.80) and randf() < 0.45:
+			var d_b: DustParticle = _alloc_dust()
+			d_b.pos = world_pos + Vector2(randf_range(-3.0, 3.0), randf_range(-3.0, 3.0))
+			d_b.vel = -vel_dir * 12.0 + Vector2(randf_range(-10.0, 10.0), randf_range(-30.0, -8.0))
+			d_b.color = Color(0.28, 0.24, 0.26, 0.58)
+			d_b.size = 2.0
+			d_b.duration = 0.22
+			_dusts.append(d_b)
+			queue_redraw()
+		return
 	if visual_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL:
 		if _sparks.size() < int(float(MAX_SPARKS) * 0.85):
 			var sp: SparkParticle = _alloc_spark()
@@ -773,6 +793,58 @@ func spawn_proj_trail_mote(world_pos: Vector2, vel_dir: Vector2, visual_kind: in
 	mote.size = 1.9 if visual_kind == ProjectileBody.VisualKind.SOUL_SIPHON else 1.6
 	mote.duration = randf_range(0.11, 0.17)
 	_sparks.append(mote)
+	queue_redraw()
+
+
+## Pooled molten blast VFX for Shale Blast Bomb detonation (zero PointLight2D, zero allocations).
+func spawn_bomb_explosion(center: Vector2, radius: float, tint: Color = Color(1.0, 0.55, 0.16, 1.0)) -> void:
+	if _disabled:
+		return
+	if _vfx_items.size() < MAX_VFX_ITEMS:
+		var ring: VfxItem = _alloc_vfx()
+		ring.kind = "aoe_ring"
+		ring.style_tag = "molten_splash"
+		ring.pos = center
+		ring.color = tint
+		ring.duration = 0.34
+		ring.param_a = maxf(32.0, radius)
+		ring.is_heavy = true
+		_vfx_items.append(ring)
+	if not _bot_lightweight:
+		var spark_room: int = mini(14, MAX_SPARKS - _sparks.size())
+		for i: int in range(spark_room):
+			var sp: SparkParticle = _alloc_spark()
+			var ang: float = (TAU * float(i) / float(maxi(1, spark_room))) + randf_range(-0.22, 0.22)
+			sp.pos = center + Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+			sp.vel = Vector2.RIGHT.rotated(ang) * randf_range(110.0, 245.0) + Vector2(0.0, randf_range(-95.0, -20.0))
+			sp.color = Color(1.0, 0.92, 0.45, 1.0) if (i % 3 == 0) else (Color(1.0, 0.48, 0.14, 1.0) if (i % 3 == 1) else Color(0.92, 0.24, 0.12, 1.0))
+			sp.size = randf_range(2.2, 3.6)
+			sp.duration = randf_range(0.20, 0.36)
+			_sparks.append(sp)
+		var dust_room: int = mini(7, MAX_DUSTS - _dusts.size())
+		for j: int in range(dust_room):
+			var d: DustParticle = _alloc_dust()
+			d.pos = center + Vector2(randf_range(-12.0, 12.0), randf_range(-10.0, 4.0))
+			d.vel = Vector2(randf_range(-65.0, 65.0), randf_range(-78.0, -24.0))
+			d.color = Color(0.26, 0.22, 0.24, 0.72)
+			d.size = randf_range(2.5, 4.2)
+			d.duration = randf_range(0.28, 0.46)
+			_dusts.append(d)
+	queue_redraw()
+
+
+## Pooled short parabolic toss-arc VFX for ground-placed gadgets (Prism Signal Flare, Clockwork Decoy).
+func spawn_gadget_toss_arc(start_pos: Vector2, end_pos: Vector2, tint: Color = Color(0.55, 0.95, 1.0, 1.0)) -> void:
+	if _disabled or _vfx_items.size() >= MAX_VFX_ITEMS:
+		return
+	var item: VfxItem = _alloc_vfx()
+	item.kind = "gadget_toss"
+	item.pos = start_pos
+	item.pos_end = end_pos
+	item.color = tint
+	item.duration = 0.18
+	item.param_a = clampf(start_pos.distance_to(end_pos) * 0.20, 14.0, 38.0)
+	_vfx_items.append(item)
 	queue_redraw()
 
 
@@ -1486,6 +1558,16 @@ func _draw() -> void:
 			draw_line(item.pos, item.pos_end, Color(1.0, 1.0, 1.0, alpha * 0.9), 2.0)
 			var mid_orb: Vector2 = item.pos.lerp(item.pos_end, clampf(t * 1.4, 0.0, 1.0))
 			draw_circle(mid_orb, 4.5 * alpha, Color(1.0, 1.0, 1.0, alpha))
+		elif item.kind == "gadget_toss":
+			var arch_h: float = item.param_a
+			var cur_p: Vector2 = item.pos.lerp(item.pos_end, t)
+			cur_p.y -= 4.0 * arch_h * t * (1.0 - t)
+			var prev_t: float = maxf(0.0, t - 0.18)
+			var prev_p: Vector2 = item.pos.lerp(item.pos_end, prev_t)
+			prev_p.y -= 4.0 * arch_h * prev_t * (1.0 - prev_t)
+			draw_line(prev_p, cur_p, Color(item.color.r, item.color.g, item.color.b, 0.85), 2.4)
+			draw_circle(cur_p, 4.0, Color(item.color.r, item.color.g, item.color.b, 0.95))
+			draw_circle(cur_p, 2.0, Color(1.0, 1.0, 1.0, 0.95))
 
 	for sp: SparkParticle in _sparks:
 		var st: float = clampf(sp.elapsed / maxf(0.01, sp.duration), 0.0, 1.0)

@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishingPoolConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/fishing_pool_config.gd" id="1_fp"]
+
+[resource]
+script = ExtResource("1_fp")
+pool_id = "f1_cistern_pool"
+display_name = "Sanctuary Cistern"
+short_label = "Cistern Pool"
+floor_bracket_level = 1
+fish_1_item_id = "cave_minnow"
+fish_1_weight = 0.65
+fish_2_item_id = "stone_loach"
+fish_2_weight = 0.35
+profession_xp_reward = 24
+character_xp_reward = 12
+sunken_treasure_chance = 0.05
+sprite_sheet_path = "res://assets/sprites/props/pool_f1.png"
+shimmer_sheet_path = "res://assets/sprites/props/pool_f1_shimmer.png"
+pool_color = Color(0.28, 0.72, 0.88, 1)

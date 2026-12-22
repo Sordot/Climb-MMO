@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/petrified_recurve_bow.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "petrified_recurve_bow"
+display_name = "Petrified Recurve Bow"
+description = "High-tension petrified recurve backed with viper scales."
+rarity = 2
+item_type = 0
+equip_slot = 1
+bind_type = 1
+weapon_type = 7
+armor_weight = 0
+is_two_handed = true
+basic_attack_is_ranged = true
+projectile_speed = 655.0
+projectile_radius = 6.0
+projectile_tint = Color(0.78, 0.48, 1.0, 1)
+projectile_sfx = "bow_shot"
+bonus_hp = 10.0
+bonus_damage = 15.0
+bonus_defense = 0.0
+max_durability = 100
+sell_value = 8
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_bow.png"
+equip_tint = Color(0.68, 0.52, 0.92, 1)
+visual_color = Color(0.68, 0.52, 0.92, 1)

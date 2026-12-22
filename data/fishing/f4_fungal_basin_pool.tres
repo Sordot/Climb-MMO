@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="FishingPoolConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/fishing_pool_config.gd" id="1_fp"]
+
+[resource]
+script = ExtResource("1_fp")
+pool_id = "f4_fungal_basin_pool"
+display_name = "Bioluminescent Basin"
+short_label = "Fungal Basin"
+floor_bracket_level = 7
+required_tool_tier = 2
+fish_1_item_id = "glowfin_perch"
+fish_1_weight = 0.6
+fish_2_item_id = "spore_eel"
+fish_2_weight = 0.4
+profession_xp_reward = 42
+character_xp_reward = 24
+sunken_treasure_chance = 0.05
+sprite_sheet_path = "res://assets/sprites/props/pool_f4.png"
+shimmer_sheet_path = "res://assets/sprites/props/pool_f4_shimmer.png"
+pool_color = Color(0.32, 0.92, 0.72, 1)

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/matriarch_plated_cuirass.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "matriarch_plated_cuirass"
+display_name = "Matriarch-Plated Cuirass"
+description = "Masterwork cobalt cuirass layered with the Matriarch's dorsal scales."
+rarity = 3
+item_type = 1
+equip_slot = 4
+bind_type = 1
+weapon_type = 0
+armor_weight = 3
+is_two_handed = false
+bonus_hp = 56.0
+bonus_damage = 6.0
+bonus_defense = 9.0
+max_durability = 100
+sell_value = 14
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/chest_iron_cuirass.png"
+equip_tint = Color(0.74, 0.42, 0.92, 1)
+visual_color = Color(0.74, 0.42, 0.92, 1)

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/carapace_studded_leggings.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "carapace_studded_leggings"
+display_name = "Carapace-Studded Leggings"
+description = "Agile leather greaves studded with glowing beetle carapace."
+rarity = 2
+item_type = 1
+equip_slot = 5
+bind_type = 1
+weapon_type = 0
+armor_weight = 2
+is_two_handed = false
+bonus_hp = 28.0
+bonus_damage = 8.0
+bonus_defense = 4.0
+max_durability = 100
+sell_value = 8
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/legs_armor.png"
+equip_tint = Color(0.46, 0.88, 0.74, 1)
+visual_color = Color(0.46, 0.88, 0.74, 1)

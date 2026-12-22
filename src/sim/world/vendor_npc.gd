@@ -11,6 +11,11 @@ extends Node2D
 @export var interact_radius: float = 56.0
 @export var catalog_item_ids: Array[String] = [
 	"health_potion",
+	"tool_worn_pickaxe",
+	"tool_worn_hatchet",
+	"tool_worn_sickle",
+	"tool_worn_skinning_knife",
+	"tool_simple_fishing_rod",
 	"starter_blade",
 	"worn_dagger",
 	"training_nunchucks",
@@ -26,6 +31,9 @@ extends Node2D
 	"spider_silk_hood",
 	"boarhide_jerkin",
 	"iron_cuirass",
+	"scroll_cobalt_pickaxe",
+	"scroll_matriarch_spice_bisque",
+	"scroll_field_repair_kit",
 ]
 
 const SPRITE_SHEET_PATH: String = "res://assets/sprites/props/npc_quartermaster.png"

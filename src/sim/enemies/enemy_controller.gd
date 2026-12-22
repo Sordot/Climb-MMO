@@ -48,6 +48,10 @@ var taunt_target_peer_id: int = 0
 var taunt_timer: float = 0.0
 ## Unified data-driven status effects (slows, bleeds, curses, roots).
 var status_effects: StatusEffectContainer = StatusEffectContainer.new()
+## Slice 0.23 Clockwork Decoy aggro override (strictly boss-immune; cleared synchronously on decoy shatter/expiry).
+var decoy_target_uid: int = 0
+var decoy_target_pos: Vector2 = Vector2.ZERO
+var _decoy_hit_timer: float = 0.0
 
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
@@ -174,6 +178,24 @@ func clear_peer_threat(peer_id: int) -> void:
 		taunt_timer = 0.0
 	if target_peer_id == peer_id:
 		target_peer_id = 0
+
+
+func set_decoy_target(uid: int, pos: Vector2) -> bool:
+	if uid <= 0 or config == null or config.is_boss or ai_state == AIState.DEAD or ai_state == AIState.EVADE_RESET:
+		return false
+	decoy_target_uid = uid
+	decoy_target_pos = pos
+	if ai_state == AIState.IDLE_PATROL:
+		_enter_chase()
+	return true
+
+
+func clear_decoy_target(only_uid: int = 0) -> void:
+	if only_uid > 0 and decoy_target_uid != only_uid:
+		return
+	decoy_target_uid = 0
+	decoy_target_pos = Vector2.ZERO
+	_decoy_hit_timer = 0.0
 
 
 func apply_taunt(taunter_peer_id: int, duration_sec: float) -> bool:
@@ -363,8 +385,13 @@ func step_ai(
 
 	# Guardrail: Prevent West or East Wing mobs from ever chasing/charging inside the Central Safe Hub.
 	if hub_exclusion_enabled and global_position.x >= hub_min_x - 16.0 and global_position.x <= hub_max_x + 16.0:
+		clear_decoy_target()
 		_enter_evade_reset()
 		return {}
+
+	# Slice 0.23 Clockwork Decoy target override (strictly non-boss open-floor mobs).
+	if decoy_target_uid > 0 and not config.is_boss:
+		return _step_chase_decoy(delta)
 
 	var target: PlayerController = _resolve_target(players_by_peer, combat_states_by_peer)
 
@@ -403,6 +430,37 @@ func step_ai(
 
 		_:
 			return {}
+
+
+func _step_chase_decoy(delta: float) -> Dictionary:
+	var dx: float = decoy_target_pos.x - global_position.x
+	if absf(dx) > 4.0:
+		facing = 1 if dx > 0.0 else -1
+	var spd: float = config.chase_speed * status_effects.get_move_speed_multiplier()
+	if is_flying():
+		var to_d: Vector2 = (decoy_target_pos + Vector2(0.0, -24.0)) - global_position
+		if to_d.length() > 36.0:
+			velocity = to_d.normalized() * spd
+		else:
+			velocity = Vector2.ZERO
+	else:
+		if absf(dx) > 34.0:
+			velocity.x = float(facing) * spd
+		else:
+			velocity.x = 0.0
+		velocity.y = minf(velocity.y + config.gravity * delta, config.max_fall_speed)
+	move_and_slide()
+
+	if _decoy_hit_timer > 0.0:
+		_decoy_hit_timer = maxf(0.0, _decoy_hit_timer - delta)
+	if global_position.distance_to(decoy_target_pos) <= maxf(46.0, config.collider_size.x + 22.0) and _decoy_hit_timer <= 0.0:
+		_decoy_hit_timer = maxf(0.95, config.attack_cooldown_sec * 0.65)
+		return {
+			"type": "decoy_hit",
+			"decoy_uid": decoy_target_uid,
+			"damage": config.attack_damage,
+		}
+	return {}
 
 
 func _tick_timers(delta: float) -> void:
@@ -506,6 +564,7 @@ func _enter_evade_reset() -> void:
 	target_peer_id = 0
 	taunt_target_peer_id = 0
 	taunt_timer = 0.0
+	clear_decoy_target()
 	damage_by_peer.clear()
 	threat_by_peer.clear()
 	status_effects.clear()
@@ -525,6 +584,7 @@ func _enter_dead() -> void:
 	target_peer_id = 0
 	taunt_target_peer_id = 0
 	taunt_timer = 0.0
+	clear_decoy_target()
 	threat_by_peer.clear()
 	status_effects.clear()
 	hp = 0.0

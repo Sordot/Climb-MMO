@@ -12,6 +12,7 @@ enum VisualKind {
 	SOUL_SIPHON = 6,
 	ENEMY_VENOM = 7,
 	GROUND_WAVE = 8,
+	TINKER_BOMB = 9,
 }
 
 var proj_uid: int = 0
@@ -29,6 +30,12 @@ var radius: float = 7.0
 var hitbox_half_size: Vector2 = Vector2(7.0, 7.0)
 var max_travel: float = 420.0
 var traveled: float = 0.0
+## Gravity-curved ballistic fields (0.0 for all linear projectiles; 980.0 for Shale Blast Bomb).
+var gravity: float = 0.0
+var elapsed_time: float = 0.0
+var max_flight_time: float = 0.0
+var collide_one_way_descending: bool = false
+var detonate_as_bomb: bool = false
 
 var damage: float = 20.0
 var knockback: Vector2 = Vector2(120.0, -50.0)

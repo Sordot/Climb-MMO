@@ -68,6 +68,7 @@ var _pending_ui_action: String = ""
 var _pending_ui_action_msec: int = 0
 var _boss_slain_bound_world: ClientWorldController = null
 var _cached_quests_payload: Dictionary = {}
+var _last_inventory_payload: Dictionary = {}
 var _tracked_quest_ids: Array[String] = []
 var _known_active_quest_ids: Dictionary = {}
 
@@ -86,12 +87,15 @@ func _ready() -> void:
 	_session.local_boss_snapshot_updated.connect(_on_local_boss_snapshot_updated)
 	_session.local_god_mode_updated.connect(_on_local_god_mode_updated)
 	_session.local_inventory_updated.connect(_on_local_inventory_updated)
+	_session.local_utility_cooldowns_updated.connect(_on_local_utility_cooldowns_updated)
 	_session.local_professions_updated.connect(_on_local_professions_updated)
 	_session.local_talents_updated.connect(_on_local_talents_updated)
 	_session.local_fog_updated.connect(_on_local_fog_updated)
 	_session.local_party_pins_updated.connect(_on_local_party_pins_updated)
 	_session.vendor_opened.connect(_on_vendor_opened)
 	_session.vendor_closed.connect(_on_vendor_closed)
+	_session.crafting_station_opened.connect(_on_crafting_station_opened)
+	_session.local_nearby_stations_updated.connect(_on_local_nearby_stations_updated)
 	_session.bank_opened.connect(_on_bank_opened)
 	_session.bank_updated.connect(_on_bank_updated)
 	_session.bank_closed.connect(_on_bank_closed)
@@ -145,6 +149,9 @@ func _ready() -> void:
 		_combat_hud.toggle_crafting_requested.connect(_toggle_crafting_panel)
 		_combat_hud.toggle_talents_requested.connect(_toggle_talent_panel)
 		_combat_hud.toggle_quests_requested.connect(_toggle_quest_log_panel)
+		_combat_hud.utility_slot_activated.connect(_on_utility_slot_clicked)
+		_combat_hud.utility_item_pinned.connect(_on_utility_item_pinned)
+		_combat_hud.utility_slot_cleared.connect(_on_utility_slot_cleared)
 		_npc_dialogue_panel.service_requested.connect(_session.request_npc_service)
 		_npc_dialogue_panel.accept_quest_requested.connect(_on_ui_accept_quest_requested)
 		_npc_dialogue_panel.complete_quest_requested.connect(_on_ui_complete_quest_requested)
@@ -153,12 +160,19 @@ func _ready() -> void:
 		_inventory_panel.equip_requested.connect(_on_ui_equip_requested)
 		_inventory_panel.unequip_requested.connect(_on_ui_unequip_requested)
 		_inventory_panel.use_potion_requested.connect(_on_ui_potion_requested)
+		_inventory_panel.use_maintenance_kit_requested.connect(_on_ui_maintenance_kit_requested)
+		_inventory_panel.use_cooked_meal_requested.connect(_on_ui_cooked_meal_requested)
+		_inventory_panel.use_triage_requested.connect(_on_ui_triage_requested)
+		_inventory_panel.learn_scroll_requested.connect(_on_ui_learn_scroll_requested)
+		_inventory_panel.use_gadget_requested.connect(_on_ui_use_gadget_requested)
+		_inventory_panel.pin_utility_item_requested.connect(_on_ui_pin_utility_item_requested)
 		_inventory_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
 		_vendor_panel.repair_all_requested.connect(_on_ui_vendor_repair_requested)
 		_vendor_panel.buy_item_requested.connect(_on_ui_vendor_buy_requested)
 		_vendor_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
 		_vendor_panel.closed.connect(_on_vendor_panel_ui_closed)
 		_crafting_panel.craft_requested.connect(_on_ui_craft_requested)
+		_crafting_panel.cancel_craft_requested.connect(_session.request_cancel_craft)
 		_talent_panel.learn_talent_requested.connect(_session.request_learn_talent)
 		_talent_panel.reset_talents_requested.connect(_session.request_reset_talents)
 		_map_overlay.bind_session(_session)
@@ -243,7 +257,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 					return
 
-	if event.is_action_pressed(&"peer_interact"):
+	if event.is_action_pressed(&"use_utility_item"):
+		_on_use_utility_key_pressed()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"peer_interact"):
 		_open_nearest_peer_menu()
 	elif event.is_action_pressed(&"toggle_inventory"):
 		_toggle_inventory_panel()
@@ -257,12 +274,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_quest_log_panel()
 	elif event.is_action_pressed(&"ui_cancel"):
 		TooltipOverlay.hide_now()
-		if is_instance_valid(_peer_context_menu) and _peer_context_menu.visible:
+		# Slice 0.25 Esc priority: cancel active item targeting -> close open UI panel -> cancel craft/gather/fishing channel -> open SystemMenu.
+		var cw_esc: ClientWorldController = _session.get_client_world()
+		if cw_esc != null and cw_esc.is_item_targeting_active():
+			cw_esc.cancel_item_targeting()
+			get_viewport().set_input_as_handled()
+		elif is_instance_valid(_peer_context_menu) and _peer_context_menu.visible:
 			_peer_context_menu.visible = false
 		elif _any_gameplay_panel_open():
 			_close_gameplay_panels()
 		else:
-			_toggle_system_menu()
+			if cw_esc != null and cw_esc.is_local_channeling_activity():
+				_session.request_cancel_activity()
+			else:
+				_toggle_system_menu()
 
 
 func _is_trade_active() -> bool:
@@ -419,6 +444,7 @@ func _toggle_crafting_panel() -> void:
 		var next_open: bool = not _crafting_panel.visible
 		if next_open:
 			_close_competing_center_panels(_crafting_panel, false)
+			_crafting_panel.set_nearby_stations(_session.get_local_nearby_stations())
 		_crafting_panel.visible = next_open
 
 
@@ -629,6 +655,7 @@ func _on_client_connected(peer_id: int) -> void:
 	_talents_seeded = false
 	_known_talent_total = 0
 	_cached_quests_payload.clear()
+	_last_inventory_payload.clear()
 	_tracked_quest_ids.clear()
 	_known_active_quest_ids.clear()
 	if is_instance_valid(_quest_tracker_hud):
@@ -650,6 +677,7 @@ func _on_client_disconnected(reason: String) -> void:
 	_talents_seeded = false
 	_known_talent_total = 0
 	_cached_quests_payload.clear()
+	_last_inventory_payload.clear()
 	_tracked_quest_ids.clear()
 	_known_active_quest_ids.clear()
 	_boss_slain_bound_world = null
@@ -703,6 +731,12 @@ func _bind_client_world_signals() -> void:
 		_boss_slain_bound_world = cw
 		if not cw.boss_slain.is_connected(_on_boss_slain):
 			cw.boss_slain.connect(_on_boss_slain)
+		if not cw.item_targeting_changed.is_connected(_on_item_targeting_changed):
+			cw.item_targeting_changed.connect(_on_item_targeting_changed)
+		if not cw.targeted_item_confirmed.is_connected(_on_targeted_item_confirmed):
+			cw.targeted_item_confirmed.connect(_on_targeted_item_confirmed)
+		if not cw.targeted_item_rejected.is_connected(_on_targeted_item_rejected):
+			cw.targeted_item_rejected.connect(_on_targeted_item_rejected)
 
 
 func _on_boss_slain(boss_name: String) -> void:
@@ -736,9 +770,227 @@ func _on_ui_unequip_requested(slot_key: String) -> void:
 	_session.request_unequip_slot(slot_key)
 
 
-func _on_ui_potion_requested() -> void:
+func _on_ui_potion_requested(preferred_uid: int = 0) -> void:
 	_mark_ui_action("potion")
-	_session.request_use_potion()
+	_session.request_use_potion(preferred_uid)
+
+
+func _on_ui_maintenance_kit_requested(instance_uid: int) -> void:
+	_mark_ui_action("potion")
+	_session.request_use_maintenance_kit(instance_uid)
+
+
+func _on_ui_cooked_meal_requested(instance_uid: int) -> void:
+	_mark_ui_action("potion")
+	_session.request_use_cooked_meal(instance_uid)
+
+
+func _on_ui_triage_requested(instance_uid: int) -> void:
+	_mark_ui_action("potion")
+	_session.request_use_first_aid_triage(instance_uid)
+
+
+func _on_ui_learn_scroll_requested(instance_uid: int) -> void:
+	_mark_ui_action("quest_accept")
+	_session.request_learn_recipe_scroll(instance_uid)
+
+
+func _find_live_bag_stack_for_item(item_id: String) -> Dictionary:
+	var bag_arr: Array = _last_inventory_payload.get("bag", []) as Array
+	for item_val: Variant in bag_arr:
+		var d: Dictionary = item_val as Dictionary
+		var qty_val: int = int(d.get("qty", d.get("quantity", 1)))
+		if str(d.get("item_id", "")) == item_id and qty_val > 0:
+			return d
+	return {}
+
+
+func _find_bag_entry_by_uid(instance_uid: int) -> Dictionary:
+	var bag_arr: Array = _last_inventory_payload.get("bag", []) as Array
+	for item_val: Variant in bag_arr:
+		var d: Dictionary = item_val as Dictionary
+		var uid_val: int = int(d.get("uid", d.get("instance_uid", 0)))
+		if uid_val == instance_uid:
+			return d
+	return {}
+
+
+func _on_local_utility_cooldowns_updated(gadget_cd: float, triage_cd: float) -> void:
+	if not _is_headless and is_instance_valid(_combat_hud):
+		_combat_hud.set_utility_cooldowns(gadget_cd, triage_cd)
+
+
+func _on_ui_pin_utility_item_requested(item_id: String) -> void:
+	if _is_headless or not is_instance_valid(_combat_hud):
+		return
+	if _combat_hud.pin_utility_item(item_id, true):
+		_combat_hud.update_inventory_counts(_last_inventory_payload.get("bag", []) as Array)
+
+
+func _on_utility_item_pinned(item_id: String) -> void:
+	# Always sync live bag count immediately (covers both Drag-and-Drop and Shift+R-Click pinning!).
+	if is_instance_valid(_combat_hud):
+		_combat_hud.update_inventory_counts(_last_inventory_payload.get("bag", []) as Array)
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg != null and is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice("Pinned %s to [G] Utility Slot." % cfg.display_name, false)
+
+
+func _on_utility_slot_cleared() -> void:
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw != null and cw.is_item_targeting_active():
+		cw.cancel_item_targeting()
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice("Cleared [G] Utility Slot.", false)
+
+
+func _on_item_targeting_changed(active: bool, _item_id: String) -> void:
+	if is_instance_valid(_combat_hud):
+		_combat_hud.set_utility_targeting_active(active)
+
+
+func _on_targeted_item_confirmed(item_id: String, target_pos: Vector2) -> void:
+	var stack_dict: Dictionary = _find_live_bag_stack_for_item(item_id)
+	var uid: int = int(stack_dict.get("uid", stack_dict.get("instance_uid", 0)))
+	if uid <= 0:
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Out of %s." % item_id, true)
+		return
+	_mark_ui_action("craft")
+	_session.request_use_gadget_targeted(uid, target_pos)
+
+
+func _on_targeted_item_rejected(reason: String) -> void:
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice(reason, true)
+
+
+func _on_use_utility_key_pressed() -> void:
+	if _is_trade_active() or (is_instance_valid(_system_menu) and _system_menu.visible):
+		return
+	# If only the standalone Backpack is open (e.g., right after dragging/pinning), close it cleanly so [G] works right away!
+	if _any_gameplay_panel_open():
+		var only_inv_open: bool = (
+			is_instance_valid(_inventory_panel)
+			and _inventory_panel.visible
+			and not _inventory_panel.is_vendor_sell_mode()
+			and not (is_instance_valid(_vendor_panel) and _vendor_panel.visible)
+			and not (is_instance_valid(_bank_panel) and _bank_panel.visible)
+			and not (is_instance_valid(_crafting_panel) and _crafting_panel.visible)
+			and not (is_instance_valid(_map_overlay) and _map_overlay.visible)
+			and not (is_instance_valid(_talent_panel) and _talent_panel.visible)
+			and not (is_instance_valid(_npc_dialogue_panel) and _npc_dialogue_panel.visible)
+			and not (is_instance_valid(_quest_log_panel) and _quest_log_panel.visible)
+			and not (is_instance_valid(_inspect_panel) and _inspect_panel.visible)
+			and not (is_instance_valid(_peer_context_menu) and _peer_context_menu.visible)
+		)
+		if not only_inv_open:
+			return
+		_inventory_panel.visible = false
+		_sync_ui_combat_block()
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw != null and cw.is_item_targeting_active():
+		# Pressing [G] a second time confirms the throw/placement at the current cursor position.
+		cw.confirm_item_targeting_at_cursor()
+		return
+	_trigger_utility_quickslot(false)
+
+
+func _on_utility_slot_clicked() -> void:
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw != null and cw.is_item_targeting_active():
+		# Guardrail #1: Clicking the HUD UtilitySlot while already targeting cleanly cancels/toggles Targeting Mode.
+		cw.cancel_item_targeting()
+		return
+	if _is_trade_active() or _any_gameplay_panel_open() or (is_instance_valid(_system_menu) and _system_menu.visible):
+		return
+	_trigger_utility_quickslot(true)
+
+
+func _can_enter_world_targeting(cfg: ItemConfig) -> Dictionary:
+	var cw: ClientWorldController = _session.get_client_world()
+	if cw == null:
+		return {"ok": false, "reason": "Not in world."}
+	if cw.is_local_ghost():
+		return {"ok": false, "reason": "Cannot use %s while a Ghost." % cfg.display_name}
+	if _is_trade_active():
+		return {"ok": false, "reason": "Finish or cancel your active trade first."}
+	# Guardrail #2: Pre-Target Cooldown & Safe-Hub Feedback before opening reticle.
+	if is_instance_valid(_combat_hud) and cfg.is_gadget():
+		var cd_rem: float = _combat_hud.get_gadget_cooldown_remaining()
+		if cd_rem > 0.05:
+			return {"ok": false, "reason": "Tinkering Gadget cooldown: %.1fs remaining." % cd_rem}
+	if cw.is_local_in_safe_hub():
+		return {"ok": false, "reason": "Cannot deploy %s inside a Safe Zone Hub." % cfg.display_name}
+	return {"ok": true, "reason": ""}
+
+
+func _trigger_utility_quickslot(_from_hud_click: bool) -> void:
+	if not is_instance_valid(_combat_hud):
+		return
+	var pinned_id: String = _combat_hud.get_pinned_utility_item_id()
+	if pinned_id.is_empty():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("No Utility item pinned — Drag or Shift+R-Click a Gadget/Consumable onto [G].", false)
+		return
+	var cfg: ItemConfig = ItemRegistry.get_item(pinned_id)
+	if cfg == null:
+		return
+	# Guardrail #4: Always resolve a live bag stack by item_id so moving/sorting stacks never breaks [G].
+	var stack_dict: Dictionary = _find_live_bag_stack_for_item(pinned_id)
+	var live_uid: int = int(stack_dict.get("uid", stack_dict.get("instance_uid", 0)))
+	if live_uid <= 0:
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Out of %s." % cfg.display_name, true)
+		return
+
+	if cfg.uses_world_targeting():
+		var chk: Dictionary = _can_enter_world_targeting(cfg)
+		if not bool(chk.get("ok", false)):
+			if is_instance_valid(_debug_overlay):
+				_debug_overlay.show_notice(str(chk.get("reason", "Unavailable.")), true)
+			return
+		var cw: ClientWorldController = _session.get_client_world()
+		if cw != null:
+			cw.begin_item_targeting(cfg.item_id, false)
+		return
+
+	# Instant-self utility items execute immediately via their existing server handlers.
+	if cfg.is_gadget():
+		_mark_ui_action("craft")
+		_session.request_use_gadget(live_uid)
+	elif cfg.is_first_aid_triage():
+		_mark_ui_action("potion")
+		_session.request_use_first_aid_triage(live_uid)
+	elif cfg.is_cooked_meal():
+		_mark_ui_action("potion")
+		_session.request_use_cooked_meal(live_uid)
+	elif cfg.is_maintenance_kit():
+		_mark_ui_action("potion")
+		_session.request_use_maintenance_kit(live_uid)
+
+
+func _on_ui_use_gadget_requested(instance_uid: int) -> void:
+	var entry: Dictionary = _find_bag_entry_by_uid(instance_uid)
+	var iid: String = str(entry.get("item_id", ""))
+	var cfg: ItemConfig = ItemRegistry.get_item(iid) if not iid.is_empty() else null
+	if cfg != null and cfg.uses_world_targeting():
+		# Confirmation #2 + Guardrails #1 & #2: Validate cooldown/Safe Hub first, then close Backpack & enter Targeting Mode with RMB latch!
+		var chk: Dictionary = _can_enter_world_targeting(cfg)
+		if not bool(chk.get("ok", false)):
+			if is_instance_valid(_debug_overlay):
+				_debug_overlay.show_notice(str(chk.get("reason", "Unavailable.")), true)
+			return
+		if is_instance_valid(_inventory_panel):
+			_inventory_panel.set_vendor_sell_mode(false)
+			_inventory_panel.visible = false
+		_sync_ui_combat_block()
+		var cw: ClientWorldController = _session.get_client_world()
+		if cw != null:
+			cw.begin_item_targeting(cfg.item_id, true)
+		return
+	_mark_ui_action("craft")
+	_session.request_use_gadget(instance_uid)
 
 
 func _on_ui_vendor_buy_requested(item_id: String) -> void:
@@ -757,7 +1009,6 @@ func _on_ui_vendor_repair_requested() -> void:
 
 
 func _on_ui_craft_requested(recipe_id: String) -> void:
-	_mark_ui_action("craft")
 	_session.request_craft_recipe(recipe_id)
 
 
@@ -812,6 +1063,13 @@ func _on_local_combat_snapshot_updated(snap: PlayerSnapshot) -> void:
 		_combat_hud.apply_snapshot(snap)
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.update_combat_stats(snap, _session.get_class_config(snap.class_id))
+	if is_instance_valid(_crafting_panel):
+		var is_crafting_now: bool = (
+			not snap.is_ghost
+			and snap.cast_progress > 0.001
+			and snap.activity_kind >= PlayerCombatState.ActivityKind.CRAFT_SMITH
+		)
+		_crafting_panel.update_craft_channel(is_crafting_now, snap.cast_progress, snap.channel_label)
 
 
 func _on_local_boss_snapshot_updated(boss_snap: EnemySnapshot) -> void:
@@ -856,6 +1114,7 @@ func _sync_dev_status_to_menu() -> void:
 func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 	if _is_headless:
 		return
+	_last_inventory_payload = payload
 	if is_instance_valid(_inventory_panel):
 		_inventory_panel.update_inventory(payload)
 	if is_instance_valid(_vendor_panel):
@@ -866,8 +1125,16 @@ func _on_local_inventory_updated(payload: Dictionary, repair_cost: int) -> void:
 		_trade_panel.update_inventory(payload)
 	if is_instance_valid(_bank_panel):
 		_bank_panel.update_inventory(payload)
+	var bag_arr_t: Array = payload.get("bag", []) as Array
+	var cw_inv: ClientWorldController = _session.get_client_world()
+	if cw_inv != null:
+		cw_inv.set_local_tool_tiers(InventoryService.get_all_tool_tiers_from_payload(bag_arr_t))
+		# Cancel active targeting immediately if the player ran out of the currently targeted item.
+		if cw_inv.is_item_targeting_active() and _find_live_bag_stack_for_item(cw_inv.get_targeting_item_id()).is_empty():
+			cw_inv.cancel_item_targeting()
 	_process_inventory_feedback(payload)
 	if is_instance_valid(_combat_hud):
+		_combat_hud.update_inventory_counts(bag_arr_t)
 		var cur_cls: String = _combat_hud.get_active_class_id()
 		var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
 		var bonuses: Dictionary = InventoryService.compute_equipped_payload_bonuses(eq_dict, cur_cls)
@@ -887,7 +1154,7 @@ func _process_inventory_feedback(payload: Dictionary) -> void:
 	for item_val: Variant in bag_arr:
 		var d: Dictionary = item_val as Dictionary
 		var iid: String = str(d.get("item_id", ""))
-		var qty: int = maxi(1, int(d.get("quantity", 1)))
+		var qty: int = maxi(1, int(d.get("qty", d.get("quantity", 1))))
 		if not iid.is_empty():
 			new_owned[iid] = int(new_owned.get(iid, 0)) + qty
 	var eq_dict: Dictionary = payload.get("equipped", {}) as Dictionary
@@ -982,8 +1249,12 @@ func _process_inventory_feedback(payload: Dictionary) -> void:
 
 
 func _on_local_professions_updated(payload: Dictionary) -> void:
-	if not _is_headless and is_instance_valid(_crafting_panel):
+	if _is_headless:
+		return
+	if is_instance_valid(_crafting_panel):
 		_crafting_panel.update_professions(payload)
+	if is_instance_valid(_inventory_panel):
+		_inventory_panel.set_learned_recipes(payload.get("learned_recipes", []) as Array)
 
 
 func _on_local_talents_updated(payload: Dictionary) -> void:
@@ -1026,6 +1297,19 @@ func _on_vendor_closed() -> void:
 		_vendor_panel.close_panel()
 	if not _is_headless and is_instance_valid(_inventory_panel):
 		_inventory_panel.close_vendor_sell_dock()
+
+
+func _on_crafting_station_opened(profession_id: String, station_id: String) -> void:
+	if _is_headless or not is_instance_valid(_crafting_panel) or _is_trade_active():
+		return
+	_close_competing_center_panels(_crafting_panel, false)
+	_crafting_panel.set_nearby_stations(_session.get_local_nearby_stations())
+	_crafting_panel.open_for_profession(profession_id, station_id)
+
+
+func _on_local_nearby_stations_updated(station_ids: PackedStringArray) -> void:
+	if not _is_headless and is_instance_valid(_crafting_panel):
+		_crafting_panel.set_nearby_stations(station_ids)
 
 
 func _on_vendor_panel_ui_closed() -> void:

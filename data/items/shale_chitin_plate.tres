@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/shale_chitin_plate.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "shale_chitin_plate"
+display_name = "Shale Chitin Plate"
+description = "Layered slate-hard carapace plates skinned from shale scorpions."
+rarity = 1
+item_type = 3
+equip_slot = 0
+bind_type = 0
+sell_value = 2
+max_stack = 20
+icon = ExtResource("icon_tex")
+visual_color = Color(0.48, 0.58, 0.56, 1)

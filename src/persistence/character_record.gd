@@ -6,10 +6,44 @@ extends RefCounted
 
 const MAX_PHASE_0_LEVEL: int = 10
 const DEFAULT_BAG_CAPACITY: int = 16
+const MAX_BAG_CAPACITY: int = 26
 const DEFAULT_BANK_CAPACITY: int = 24
 const MAX_PROFESSION_LEVEL: int = 99
 const TALENT_RESET_GOLD_COST: int = 2
 const MAX_ACTIVE_QUESTS: int = 10
+
+const GATHERING_PROFESSIONS: Array[String] = [
+	"mining",
+	"logging",
+	"botany",
+	"skinning",
+	"fishing",
+]
+const CRAFTING_PROFESSIONS: Array[String] = [
+	"smithing",
+	"leathercraft",
+	"tailoring",
+	"carpentry",
+	"tinkering",
+	"cooking",
+	"alchemy",
+	"first_aid",
+]
+const ALL_PROFESSIONS: Array[String] = [
+	"mining",
+	"logging",
+	"botany",
+	"skinning",
+	"fishing",
+	"smithing",
+	"leathercraft",
+	"tailoring",
+	"carpentry",
+	"tinkering",
+	"cooking",
+	"alchemy",
+	"first_aid",
+]
 
 var character_id: String = ""
 var race_id: String = "human"
@@ -41,6 +75,7 @@ var explored_chunks_by_floor: Dictionary = {}
 # Independent 1-99 Professions: prof_id -> Dictionary{ "level": int, "xp": int }
 var professions: Dictionary = {}
 var discovered_recipes: Array[String] = []
+var learned_recipes: Array[String] = []
 
 # Talent ranks: talent_id -> int rank
 var talent_ranks: Dictionary = {}
@@ -104,6 +139,17 @@ func ensure_profession(prof_id: String) -> Dictionary:
 	return professions[prof_id] as Dictionary
 
 
+func recompute_bag_capacity() -> int:
+	var bonus: int = 0
+	var pack_inst: ItemInstance = equipped.get("bag_pack", null) as ItemInstance
+	if pack_inst != null:
+		var pack_cfg: ItemConfig = ItemRegistry.get_item(pack_inst.item_id)
+		if pack_cfg != null and pack_cfg.equip_slot == ItemConfig.EquipSlot.BAG_PACK:
+			bonus = maxi(0, pack_cfg.bag_bonus_slots)
+	bag_capacity = clampi(DEFAULT_BAG_CAPACITY + bonus, DEFAULT_BAG_CAPACITY, MAX_BAG_CAPACITY)
+	return bag_capacity
+
+
 func duplicate_record() -> CharacterRecord:
 	var copy: CharacterRecord = CharacterRecord.new()
 	copy.character_id = character_id
@@ -142,6 +188,7 @@ func duplicate_record() -> CharacterRecord:
 		copy.professions[pid] = (professions[pid] as Dictionary).duplicate()
 
 	copy.discovered_recipes = discovered_recipes.duplicate()
+	copy.learned_recipes = learned_recipes.duplicate()
 	copy.talent_ranks = talent_ranks.duplicate()
 	copy.dungeon_lockouts = dungeon_lockouts.duplicate()
 	for qid_val: Variant in active_quests.keys():
@@ -207,7 +254,7 @@ func export_bank_payload() -> Dictionary:
 
 func export_professions_payload() -> Dictionary:
 	var prof_copy: Dictionary = {}
-	for pid: String in ["botany", "mining", "alchemy", "first_aid"]:
+	for pid: String in ALL_PROFESSIONS:
 		var entry: Dictionary = ensure_profession(pid)
 		var lv: int = int(entry["level"])
 		prof_copy[pid] = {
@@ -218,9 +265,13 @@ func export_professions_payload() -> Dictionary:
 	var disc_arr: Array = []
 	for rid: String in discovered_recipes:
 		disc_arr.append(rid)
+	var learned_arr: Array = []
+	for lrid: String in learned_recipes:
+		learned_arr.append(lrid)
 	return {
 		"professions": prof_copy,
 		"discovered_recipes": disc_arr,
+		"learned_recipes": learned_arr,
 	}
 
 

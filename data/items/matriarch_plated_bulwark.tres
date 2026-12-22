@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/matriarch_plated_bulwark.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "matriarch_plated_bulwark"
+display_name = "Matriarch-Plated Bulwark"
+description = "Tradeable masterwork tower shield forged from Stoneback Matriarch dorsal scales and cobalt rivets."
+rarity = 3
+item_type = 0
+equip_slot = 2
+bind_type = 1
+is_bop = false
+weapon_type = 10
+armor_weight = 0
+bonus_hp = 44.0
+bonus_damage = 3.0
+bonus_defense = 6.0
+max_durability = 135
+buy_price = 0
+sell_value = 22
+max_stack = 1
+icon = ExtResource("2_icon")
+equip_sheet_path = "res://assets/sprites/characters/sheets/offhand_wooden_buckler.png"
+equip_tint = Color(0.58, 0.38, 0.88, 1)
+visual_color = Color(0.68, 0.38, 0.96, 1)

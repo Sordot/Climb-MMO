@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/viper_scale_satchel.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "leather_viper_scale_satchel"
+display_name = "Viper-Scale Satchel"
+profession_id = "leathercraft"
+required_prof_level = 4
+requires_station = true
+required_station_id = "tanning_rack"
+requires_unlock = true
+ingredient_1_item_id = "obsidian_viper_scale"
+ingredient_1_qty = 5
+ingredient_2_item_id = "spider_silk_thread"
+ingredient_2_qty = 3
+output_item = ExtResource("2_out")
+output_qty = 1
+profession_xp_reward = 70
+first_craft_char_xp = 75

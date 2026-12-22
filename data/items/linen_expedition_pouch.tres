@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/linen_expedition_pouch.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "linen_expedition_pouch"
+display_name = "Linen Expedition Pouch"
+description = "Woven cave-silk side satchel that adds +4 Backpack slots (20 total)."
+rarity = 1
+item_type = 1
+equip_slot = 7
+bind_type = 1
+armor_weight = 0
+bag_bonus_slots = 4
+max_durability = 0
+sell_value = 4
+max_stack = 1
+icon = ExtResource("icon_tex")
+visual_color = Color(0.84, 0.76, 0.58, 1)

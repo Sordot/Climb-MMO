@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="GatheringNodeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/gathering_node_config.gd" id="1_node"]
+[ext_resource type="Resource" path="res://data/items/petrified_wood.tres" id="2_item"]
+
+[resource]
+script = ExtResource("1_node")
+node_id = "petrified_wood_node"
+display_name = "Petrified Heartwood"
+short_label = "Petrified Wood"
+profession_id = "logging"
+floor_bracket_level = 5
+required_tool_tier = 1
+channel_duration = 2.0
+personal_respawn_sec = 20.0
+profession_xp_reward = 34
+character_xp_reward = 20
+yield_item = ExtResource("2_item")
+yield_min = 1
+yield_max = 2
+node_color = Color(0.56, 0.34, 0.78, 1)
+sprite_sheet_path = "res://assets/sprites/props/node_petrified_wood.png"

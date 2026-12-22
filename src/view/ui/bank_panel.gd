@@ -10,7 +10,7 @@ signal deposit_gold_requested(amount: int)
 signal withdraw_gold_requested(amount: int)
 signal closed()
 
-const BAG_GRID_SLOTS: int = 16
+const BAG_GRID_SLOTS: int = 28
 const BANK_GRID_SLOTS: int = 24
 
 var _inventory_payload: Dictionary = {}
@@ -32,7 +32,8 @@ var _viewer_class_id: String = ""
 @onready var _wd_gold_btn: Button = $Panel/VBox/GoldCard/GoldRow/WithdrawGoldButton
 @onready var _bag_card: PanelContainer = $Panel/VBox/Columns/BagCard
 @onready var _bag_header: Label = $Panel/VBox/Columns/BagCard/BagCol/BagHeader
-@onready var _bag_grid: GridContainer = $Panel/VBox/Columns/BagCard/BagCol/BagGrid
+@onready var _bag_scroll: ScrollContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll
+@onready var _bag_grid: GridContainer = $Panel/VBox/Columns/BagCard/BagCol/BagScroll/BagGrid
 @onready var _bank_card: PanelContainer = $Panel/VBox/Columns/BankCard
 @onready var _bank_header: Label = $Panel/VBox/Columns/BankCard/BankCol/BankHeader
 @onready var _bank_grid: GridContainer = $Panel/VBox/Columns/BankCard/BankCol/BankGrid
@@ -140,7 +141,7 @@ func _refresh() -> void:
 		_gold_summary_label.text = next_gold
 
 	var bag_arr: Array = _inventory_payload.get("bag", []) as Array
-	var bag_cap: int = int(_inventory_payload.get("bag_capacity", BAG_GRID_SLOTS))
+	var bag_cap: int = clampi(int(_inventory_payload.get("bag_capacity", CharacterRecord.DEFAULT_BAG_CAPACITY)), CharacterRecord.DEFAULT_BAG_CAPACITY, CharacterRecord.MAX_BAG_CAPACITY)
 	var next_bh: String = "Your Bag (%d / %d)  ·  R-Click: Deposit" % [bag_arr.size(), bag_cap]
 	if next_bh != _last_bag_header:
 		_last_bag_header = next_bh
@@ -154,7 +155,8 @@ func _refresh() -> void:
 		_bank_header.text = next_vh
 
 	for i: int in range(_bag_slots.size()):
-		if i < bag_arr.size():
+		_bag_slots[i].visible = (i < bag_cap)
+		if i < bag_arr.size() and i < bag_cap:
 			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 			var is_rest: bool = (not _viewer_class_id.is_empty() and cfg != null and cfg.is_equippable() and not bool(InventoryService.can_class_equip(_viewer_class_id, cfg).get("ok", false)))

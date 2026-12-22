@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="StatusEffectConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/status_effect_config.gd" id="1_se"]
+
+[resource]
+script = ExtResource("1_se")
+effect_id = "kit_cavesilk_spellthread"
+display_name = "Cave-Silk Spellthread"
+category = 0
+duration_sec = 1200.0
+boss_duration_multiplier = 1.0
+tick_interval_sec = 0.0
+tick_damage = 0.0
+tick_heal = 0.0
+move_speed_multiplier = 1.0
+damage_taken_multiplier = 1.0
+is_root = false
+is_stealth = false
+stealth_opener_bonus_pct = 0.0
+is_maintenance_kit = true
+bonus_spell_heal_power = 3.0
+bonus_max_mana = 15.0
+stack_policy = 0
+max_stacks = 1
+badge_code = "SPLT"
+badge_color = Color(0.68, 0.48, 0.98, 1)

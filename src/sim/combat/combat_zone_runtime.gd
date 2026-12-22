@@ -7,9 +7,50 @@ extends RefCounted
 const ENEMY_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/enemy_body.tscn")
 const BOSS_BODY_SCENE: PackedScene = preload("res://scenes/entities/enemies/boss_body.tscn")
 const LAYER_WORLD_SOLID_MASK: int = 1
+const LAYER_ONE_WAY_PLATFORM_MASK: int = 2
 const LAYER_TRAP_SURFACE_MASK: int = 3 # world_solid (1) | one_way_platform (2)
+const BOMB_GRAVITY: float = 980.0
+const BOMB_DEFAULT_RANGE_PX: float = 260.0
+const GROUND_PLACE_DEFAULT_RANGE_PX: float = 180.0
+const GROUND_PLACE_SNAP_MAX_DROP_PX: float = 160.0
 const TRAP_SNAP_MAX_DIST_PX: float = 160.0
+const CORPSE_GROUND_SNAP_MAX_DIST_PX: float = 360.0
+const SKINNABLE_CORPSE_LIFETIME_SEC: float = 28.0
+const SKINNABLE_CORPSE_INTERACT_RADIUS: float = 52.0
+const SKINNABLE_CORPSE_MAX_DY: float = 44.0
 const MAX_TRAPS_PER_OWNER: int = 3
+
+class SkinnableCorpse extends RefCounted:
+	var corpse_uid: int = 0
+	var mob_cfg: MobConfig = null
+	var position: Vector2 = Vector2.ZERO
+	var remaining_sec: float = SKINNABLE_CORPSE_LIFETIME_SEC
+	## peer_id -> true (all credited/tagged peers eligible to skin this corpse personally)
+	var eligible_peers: Dictionary = {}
+	## peer_id -> true (peers who already skinned their personal yield)
+	var skinned_by: Dictionary = {}
+
+
+class ActiveGadget extends RefCounted:
+	var gadget_uid: int = 0
+	## "flare" (15s +5% non-stacking damage aura, 160 px) or "decoy" (5s / 90 HP non-boss taunt, 200 px)
+	var kind: String = ""
+	var owner_peer_id: int = 0
+	var position: Vector2 = Vector2.ZERO
+	var remaining_sec: float = 15.0
+	var max_duration_sec: float = 15.0
+	var hp: float = 90.0
+	var max_hp: float = 90.0
+	var radius: float = 160.0
+
+const BLAST_BOMB_DAMAGE: float = 55.0
+const BLAST_BOMB_RADIUS_PX: float = 84.0
+const BLAST_BOMB_STAGGER_SEC: float = 0.45
+const PRISM_FLARE_DURATION_SEC: float = 15.0
+const PRISM_FLARE_RADIUS_PX: float = 160.0
+const CLOCKWORK_DECOY_DURATION_SEC: float = 5.0
+const CLOCKWORK_DECOY_HP: float = 90.0
+const CLOCKWORK_DECOY_TAUNT_RADIUS_PX: float = 200.0
 const BLINK_CLEARANCE_SIZE: Vector2 = Vector2(22.0, 44.0)
 const ARENA_SEAL_GRACE_SEC: float = 2.5
 const MELEE_BACK_OVERLAP_PX: float = 10.0
@@ -30,13 +71,21 @@ var boss_controller: BossController = null
 var enemies: Array[EnemyController] = []
 var projectiles: Array[ProjectileBody] = []
 var traps: Array[TrapBody] = []
+var skinnable_corpses: Array[SkinnableCorpse] = []
+var skinnable_corpses_dirty: bool = false
+var active_gadgets: Array[ActiveGadget] = []
+var active_gadgets_dirty: bool = false
 var pending_events: Array = []
 var pending_kills: Array[Dictionary] = []
 var pending_notices: Array[Dictionary] = []
+var pending_fishing_interrupts: Array[int] = []
+var pending_craft_interrupts: Array[int] = []
 
 var _next_mob_uid: int = 1
 var _next_proj_uid: int = 1
 var _next_trap_uid: int = 1
+var _next_corpse_uid: int = 1
+var _next_gadget_uid: int = 1
 var _ladders: Array[ClimbableLadder] = []
 var _seal_grace_timer: float = -1.0
 
@@ -95,6 +144,116 @@ func find_trap_ground_pos(feet_pos: Vector2) -> Variant:
 		min_x = maxf(min_x, floor_node.arena_barrier_x + 20.0)
 	hit_pos.x = clampf(hit_pos.x, min_x, bounds.y - 12.0)
 	return hit_pos
+
+
+## Raycasts downward onto world_solid | one_way_platform so flying mob corpses (e.g. Cavern Bat)
+## land cleanly on walkable terrain below their death position.
+func snap_corpse_to_ground(death_pos: Vector2) -> Vector2:
+	var snapped: Vector2 = death_pos
+	if is_instance_valid(floor_node) and floor_node.is_inside_tree() and floor_node.get_world_2d() != null:
+		var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+		var ray_from: Vector2 = death_pos + Vector2(0.0, -10.0)
+		var ray_to: Vector2 = death_pos + Vector2(0.0, CORPSE_GROUND_SNAP_MAX_DIST_PX)
+		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(ray_from, ray_to, LAYER_TRAP_SURFACE_MASK)
+		var hit: Dictionary = space_state.intersect_ray(ray)
+		if not hit.is_empty():
+			snapped = hit["position"] as Vector2
+		else:
+			snapped.y = minf(death_pos.y, 0.0)
+		var bounds: Vector2 = floor_node.get_horizontal_bounds()
+		var min_x: float = bounds.x + 16.0
+		if is_dungeon and arena_sealed and death_pos.x >= floor_node.arena_barrier_x:
+			min_x = maxf(min_x, floor_node.arena_barrier_x + 24.0)
+		snapped.x = clampf(snapped.x, min_x, bounds.y - 16.0)
+	return snapped
+
+
+func spawn_skinnable_corpse(mob_cfg: MobConfig, death_pos: Vector2, eligible_peer_ids: Array[int]) -> SkinnableCorpse:
+	if mob_cfg == null or not mob_cfg.is_skinnable or mob_cfg.skin_yield_item_id.is_empty() or eligible_peer_ids.is_empty():
+		return null
+	var corpse: SkinnableCorpse = SkinnableCorpse.new()
+	corpse.corpse_uid = _next_corpse_uid
+	_next_corpse_uid += 1
+	corpse.mob_cfg = mob_cfg
+	corpse.position = snap_corpse_to_ground(death_pos)
+	corpse.remaining_sec = SKINNABLE_CORPSE_LIFETIME_SEC
+	for pid: int in eligible_peer_ids:
+		corpse.eligible_peers[pid] = true
+	skinnable_corpses.append(corpse)
+	skinnable_corpses_dirty = true
+	return corpse
+
+
+func find_skinnable_corpse_for_peer(peer_id: int, feet_pos: Vector2) -> SkinnableCorpse:
+	var best: SkinnableCorpse = null
+	var best_d: float = INF
+	for corpse: SkinnableCorpse in skinnable_corpses:
+		if corpse == null or corpse.remaining_sec <= 0.0:
+			continue
+		if not corpse.eligible_peers.has(peer_id) or corpse.skinned_by.has(peer_id):
+			continue
+		if absf(feet_pos.x - corpse.position.x) <= SKINNABLE_CORPSE_INTERACT_RADIUS and absf(feet_pos.y - corpse.position.y) <= SKINNABLE_CORPSE_MAX_DY:
+			var d: float = feet_pos.distance_to(corpse.position)
+			if d < best_d:
+				best_d = d
+				best = corpse
+	return best
+
+
+func get_skinnable_corpse_by_uid(corpse_uid: int) -> SkinnableCorpse:
+	for corpse: SkinnableCorpse in skinnable_corpses:
+		if corpse != null and corpse.corpse_uid == corpse_uid:
+			return corpse
+	return null
+
+
+func mark_corpse_skinned(corpse_uid: int, peer_id: int) -> bool:
+	var corpse: SkinnableCorpse = get_skinnable_corpse_by_uid(corpse_uid)
+	if corpse == null or not corpse.eligible_peers.has(peer_id) or corpse.skinned_by.has(peer_id):
+		return false
+	corpse.skinned_by[peer_id] = true
+	skinnable_corpses_dirty = true
+	return true
+
+
+func export_skinnable_corpses_for_peer(peer_id: int) -> Array:
+	var out: Array = []
+	for corpse: SkinnableCorpse in skinnable_corpses:
+		if corpse == null or corpse.mob_cfg == null or corpse.remaining_sec <= 0.0:
+			continue
+		if not corpse.eligible_peers.has(peer_id) or corpse.skinned_by.has(peer_id):
+			continue
+		out.append([
+			corpse.corpse_uid,
+			corpse.mob_cfg.mob_id,
+			corpse.mob_cfg.display_name,
+			corpse.mob_cfg.skin_req_level,
+			corpse.position.x,
+			corpse.position.y,
+			corpse.remaining_sec,
+			corpse.mob_cfg.skin_required_tool_tier,
+		])
+	return out
+
+
+func _step_skinnable_corpses(delta: float) -> void:
+	if skinnable_corpses.is_empty():
+		return
+	var kept: Array[SkinnableCorpse] = []
+	var changed: bool = false
+	for corpse: SkinnableCorpse in skinnable_corpses:
+		if corpse == null:
+			changed = true
+			continue
+		corpse.remaining_sec -= delta
+		var all_skinned: bool = corpse.skinned_by.size() >= corpse.eligible_peers.size()
+		if corpse.remaining_sec <= 0.0 or all_skinned:
+			changed = true
+			continue
+		kept.append(corpse)
+	if changed:
+		skinnable_corpses = kept
+		skinnable_corpses_dirty = true
 
 
 func remove_traps_for_peer(peer_id: int) -> void:
@@ -1110,6 +1269,8 @@ func step_runtime(
 			_handle_boss_phase_2(enemy as BossController)
 		elif action_type == "cavern_tremor":
 			_execute_cavern_tremor(enemy as BossController, players_by_peer, combat_states_by_peer, defeated_peers)
+		elif action_type == "decoy_hit":
+			_damage_decoy(int(action.get("decoy_uid", 0)), float(action.get("damage", 10.0)))
 
 	# 2. Step player status effects (HoT heals, hostile Venom DoT ticks, stealth duration).
 	_step_player_statuses(delta, players_by_peer, combat_states_by_peer, defeated_peers)
@@ -1126,6 +1287,12 @@ func step_runtime(
 	# 6. Dungeon Boss Arena Seal (2.5s grace + gentle nudge) & Full Party Wipe Reset.
 	if is_dungeon and is_instance_valid(boss_controller) and boss_controller.is_alive():
 		_step_boss_arena_lifecycle(delta, players_by_peer, defeated_peers)
+
+	# 7. Step personal skinnable mob corpses (28s lifetime).
+	_step_skinnable_corpses(delta)
+
+	# 8. Step active Tinkering world gadgets (Prism Signal Flares & Clockwork Decoys).
+	_step_active_gadgets(delta, players_by_peer, combat_states_by_peer)
 
 	return defeated_peers
 
@@ -1188,6 +1355,7 @@ func _step_player_statuses(
 		if in_safe_hub:
 			cstate.status_effects.clear_hostile_dots()
 		var ticks: Array[Dictionary] = cstate.status_effects.tick(delta)
+		cstate.refresh_kit_vitals()
 		for tk: Dictionary in ticks:
 			var cfg: StatusEffectConfig = tk.get("config", null) as StatusEffectConfig
 			var heal_amt: float = float(tk.get("heal", 0.0))
@@ -1205,6 +1373,10 @@ func _step_player_statuses(
 			var dot_dmg: float = float(tk.get("damage", 0.0))
 			if dot_dmg > 0.0 and not in_safe_hub:
 				var dot_res: Dictionary = cstate.apply_dot_damage(dot_dmg, player)
+				if bool(dot_res.get("fishing_interrupted", false)) and not pending_fishing_interrupts.has(target_peer):
+					pending_fishing_interrupts.append(target_peer)
+				if bool(dot_res.get("craft_interrupted", false)) and not pending_craft_interrupts.has(target_peer):
+					pending_craft_interrupts.append(target_peer)
 				var dot_out: String = str(dot_res.get("outcome", ""))
 				if dot_out == "hit" or dot_out == "absorb":
 					var tick_col: Color = cfg.badge_color if cfg != null else Color(0.46, 0.96, 0.34, 1.0)
@@ -1506,7 +1678,11 @@ func _step_projectiles(
 			continue
 
 		var prev_pos: Vector2 = proj.position
-		var step_vec: Vector2 = proj.velocity * delta
+		var prev_vel: Vector2 = proj.velocity
+		if proj.gravity > 0.0:
+			proj.velocity.y += proj.gravity * delta
+			proj.elapsed_time += delta
+		var step_vec: Vector2 = ((prev_vel + proj.velocity) * 0.5 * delta) if proj.gravity > 0.0 else (proj.velocity * delta)
 		var next_pos: Vector2 = prev_pos + step_vec
 
 		# Solid terrain wall collision ray (hit_from_inside = true + leading edge check for ground waves).
@@ -1516,6 +1692,18 @@ func _step_projectiles(
 		var ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(prev_pos, probe_end, LAYER_WORLD_SOLID_MASK)
 		ray.hit_from_inside = true
 		var wall_hit: Dictionary = space_state.intersect_ray(ray)
+
+		# Descending ballistic bombs also detonate cleanly on top of one-way platforms (passing through while ascending!).
+		if proj.collide_one_way_descending and proj.velocity.y >= 0.0 and next_pos.y >= prev_pos.y:
+			var ow_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(prev_pos, next_pos, LAYER_ONE_WAY_PLATFORM_MASK)
+			ow_ray.hit_from_inside = false
+			var ow_hit: Dictionary = space_state.intersect_ray(ow_ray)
+			if not ow_hit.is_empty():
+				var ow_pos: Vector2 = ow_hit["position"] as Vector2
+				if prev_pos.y <= ow_pos.y + 3.0:
+					if wall_hit.is_empty() or prev_pos.distance_squared_to(ow_pos) < prev_pos.distance_squared_to(wall_hit["position"] as Vector2):
+						wall_hit = ow_hit
+
 		if not wall_hit.is_empty():
 			var hit_wall_pos: Vector2 = wall_hit["position"] as Vector2
 			if not proj.is_enemy:
@@ -1529,12 +1717,17 @@ func _step_projectiles(
 						continue
 					if hit_rect_w.intersects(enemy_w.get_world_aabb()):
 						proj.position = hit_wall_pos
-						_resolve_player_projectile_enemy_hit(proj, enemy_w, owner_player_w, owner_cstate_w, players_by_peer, combat_states_by_peer, party_service)
+						if proj.detonate_as_bomb:
+							detonate_shale_blast_bomb_at(proj.owner_peer_id, enemy_w.get_world_aabb().get_center(), owner_cstate_w)
+						else:
+							_resolve_player_projectile_enemy_hit(proj, enemy_w, owner_player_w, owner_cstate_w, players_by_peer, combat_states_by_peer, party_service)
 						hit_enemy_before_wall = true
 						break
 				if not hit_enemy_before_wall:
 					proj.position = hit_wall_pos
-					if proj.splash_radius > 0.0:
+					if proj.detonate_as_bomb:
+						detonate_shale_blast_bomb_at(proj.owner_peer_id, hit_wall_pos, owner_cstate_w)
+					elif proj.splash_radius > 0.0:
 						_trigger_projectile_splash(proj, players_by_peer, combat_states_by_peer)
 					else:
 						_queue_projectile_impact(proj, true)
@@ -1547,7 +1740,12 @@ func _step_projectiles(
 
 		proj.position = next_pos
 		proj.traveled += step_vec.length()
-		if proj.traveled >= proj.max_travel:
+		var expired_flight: bool = (proj.max_flight_time > 0.0 and proj.elapsed_time >= proj.max_flight_time)
+		var expired_travel: bool = (proj.max_flight_time <= 0.0 and proj.traveled >= proj.max_travel)
+		if expired_flight or expired_travel:
+			if proj.detonate_as_bomb:
+				var owner_cs_exp: PlayerCombatState = combat_states_by_peer.get(proj.owner_peer_id, null) as PlayerCombatState
+				detonate_shale_blast_bomb_at(proj.owner_peer_id, proj.position, owner_cs_exp)
 			proj.alive = false
 			continue
 
@@ -1578,7 +1776,10 @@ func _step_projectiles(
 				if not is_instance_valid(enemy) or not enemy.is_alive():
 					continue
 				if proj_rect.intersects(enemy.get_world_aabb()):
-					_resolve_player_projectile_enemy_hit(proj, enemy, owner_player, owner_cstate, players_by_peer, combat_states_by_peer, party_service)
+					if proj.detonate_as_bomb:
+						detonate_shale_blast_bomb_at(proj.owner_peer_id, proj.position, owner_cstate)
+					else:
+						_resolve_player_projectile_enemy_hit(proj, enemy, owner_player, owner_cstate, players_by_peer, combat_states_by_peer, party_service)
 					proj.alive = false
 					break
 
@@ -1802,6 +2003,10 @@ func _apply_enemy_hit_to_player(
 	apply_status_id: String = ""
 ) -> void:
 	var res: Dictionary = combat_state.apply_incoming_damage(raw_damage, source_pos, player, raw_knockback)
+	if bool(res.get("fishing_interrupted", false)) and not pending_fishing_interrupts.has(peer_id):
+		pending_fishing_interrupts.append(peer_id)
+	if bool(res.get("craft_interrupted", false)) and not pending_craft_interrupts.has(peer_id):
+		pending_craft_interrupts.append(peer_id)
 	var outcome: String = str(res.get("outcome", ""))
 	var text_pos: Vector2 = player.global_position + Vector2(0.0, -56.0)
 	var hit_center: Vector2 = player.global_position + Vector2(0.0, -24.0)
@@ -1886,6 +2091,376 @@ func consume_pending_notices() -> Array[Dictionary]:
 	var out: Array[Dictionary] = pending_notices.duplicate()
 	pending_notices.clear()
 	return out
+
+
+func consume_pending_fishing_interrupts() -> Array[int]:
+	var out: Array[int] = pending_fishing_interrupts.duplicate()
+	pending_fishing_interrupts.clear()
+	return out
+
+
+func consume_pending_craft_interrupts() -> Array[int]:
+	var out: Array[int] = pending_craft_interrupts.duplicate()
+	pending_craft_interrupts.clear()
+	return out
+
+
+## Shared pure static helper: true if world_pos sits inside a floor's central Safe Hub bounds.
+static func is_point_in_safe_hub(floor_scene: FloorBase, world_pos: Vector2, dungeon_mode: bool = false) -> bool:
+	if dungeon_mode or floor_scene == null or not floor_scene.has_central_hub:
+		return false
+	return floor_scene.is_in_hub_bounds(world_pos.x)
+
+
+## Shared deterministic parabolic launch solver used identically by client preview & server bomb spawn (Slice 0.25).
+## Guardrail #3: Resolves throw facing BEFORE computing throwing-hand launch origin.
+static func compute_ballistic_launch(
+	feet_pos: Vector2,
+	raw_target: Vector2,
+	max_range_px: float = BOMB_DEFAULT_RANGE_PX,
+	race_weapon_offset: Vector2i = Vector2i.ZERO,
+	default_facing: int = 1
+) -> Dictionary:
+	var dx: float = raw_target.x - feet_pos.x
+	var throw_facing: int = (1 if dx >= 0.0 else -1) if absf(dx) > 2.0 else (1 if default_facing >= 0 else -1)
+	var shoulder_pos: Vector2 = feet_pos + Vector2(0.0, -24.0 + float(race_weapon_offset.y))
+	var start_pos: Vector2 = feet_pos + Vector2(
+		float(throw_facing) * (12.0 + float(race_weapon_offset.x)),
+		-24.0 + float(race_weapon_offset.y)
+	)
+	var eff_range: float = max_range_px if max_range_px > 10.0 else BOMB_DEFAULT_RANGE_PX
+	var to_target: Vector2 = raw_target - shoulder_pos
+	var clamped_target: Vector2 = shoulder_pos + to_target.limit_length(eff_range)
+	var dist: float = start_pos.distance_to(clamped_target)
+	var flight_time: float = clampf(0.24 + dist / 520.0, 0.24, 0.68)
+	var vx: float = (clamped_target.x - start_pos.x) / flight_time
+	var vy: float = (clamped_target.y - start_pos.y - 0.5 * BOMB_GRAVITY * flight_time * flight_time) / flight_time
+	return {
+		"facing": throw_facing,
+		"shoulder_pos": shoulder_pos,
+		"start_pos": start_pos,
+		"target_pos": clamped_target,
+		"velocity": Vector2(vx, vy),
+		"flight_time": flight_time,
+	}
+
+
+## Shared client/server ground placement validator for Prism Signal Flare & Clockwork Decoy (Slice 0.25).
+## Checks range clamping, solid/one-way ground snap, solid-wall LOS, and Safe Hub exclusion.
+static func validate_ground_place_target(
+	floor_scene: FloorBase,
+	space_state: PhysicsDirectSpaceState2D,
+	feet_pos: Vector2,
+	raw_target: Vector2,
+	max_range_px: float = GROUND_PLACE_DEFAULT_RANGE_PX,
+	dungeon_mode: bool = false,
+	is_arena_sealed: bool = false,
+	default_facing: int = 1
+) -> Dictionary:
+	var dx: float = raw_target.x - feet_pos.x
+	var face_dir: int = (1 if dx >= 0.0 else -1) if absf(dx) > 2.0 else (1 if default_facing >= 0 else -1)
+	var origin_center: Vector2 = feet_pos + Vector2(0.0, -24.0)
+	var eff_range: float = max_range_px if max_range_px > 10.0 else GROUND_PLACE_DEFAULT_RANGE_PX
+	var clamped: Vector2 = origin_center + (raw_target - origin_center).limit_length(eff_range)
+	if floor_scene == null or space_state == null:
+		return {"ok": false, "position": clamped, "facing": face_dir, "reason": "Invalid zone"}
+
+	# Clamp inside horizontal floor bounds & sealed dungeon arena barrier.
+	var bounds: Vector2 = floor_scene.get_horizontal_bounds()
+	var min_x: float = bounds.x + 14.0
+	if dungeon_mode and is_arena_sealed and feet_pos.x >= floor_scene.arena_barrier_x:
+		min_x = maxf(min_x, floor_scene.arena_barrier_x + 20.0)
+	clamped.x = clampf(clamped.x, min_x, bounds.y - 14.0)
+
+	# Snap downward onto solid or one-way floor surface.
+	var snap_from: Vector2 = clamped + Vector2(0.0, -18.0)
+	var snap_to: Vector2 = clamped + Vector2(0.0, GROUND_PLACE_SNAP_MAX_DROP_PX)
+	var snap_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(snap_from, snap_to, LAYER_TRAP_SURFACE_MASK)
+	snap_ray.hit_from_inside = false
+	var snap_hit: Dictionary = space_state.intersect_ray(snap_ray)
+	if snap_hit.is_empty():
+		return {"ok": false, "position": clamped, "facing": face_dir, "reason": "No solid ground"}
+
+	var snapped: Vector2 = snap_hit["position"] as Vector2
+	snapped.x = clampf(snapped.x, min_x, bounds.y - 14.0)
+	if origin_center.distance_to(snapped) > eff_range + 48.0:
+		return {"ok": false, "position": snapped, "facing": face_dir, "reason": "Out of range"}
+
+	# Verify unobstructed line-of-sight against solid walls (one-way platforms OK).
+	var los_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(origin_center, snapped + Vector2(0.0, -10.0), LAYER_WORLD_SOLID_MASK)
+	los_ray.hit_from_inside = true
+	var los_hit: Dictionary = space_state.intersect_ray(los_ray)
+	if not los_hit.is_empty():
+		return {"ok": false, "position": snapped, "facing": face_dir, "reason": "Blocked by wall"}
+
+	# Reject placement if caster OR target sits inside a non-dungeon Safe Hub.
+	if is_point_in_safe_hub(floor_scene, feet_pos, dungeon_mode) or is_point_in_safe_hub(floor_scene, snapped, dungeon_mode):
+		return {"ok": false, "position": snapped, "facing": face_dir, "reason": "Safe Zone Hub"}
+
+	return {"ok": true, "position": snapped, "facing": face_dir, "reason": ""}
+
+
+## Authoritative parabolic Shale Blast Bomb launch (Slice 0.25).
+## Guardrail #3: Snaps facing before hand origin and guards shoulder->hand against flush thin walls.
+func launch_shale_blast_bomb(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	raw_target: Vector2,
+	max_range_px: float = BOMB_DEFAULT_RANGE_PX
+) -> ProjectileBody:
+	if player == null or cstate == null or floor_node == null:
+		return null
+	var race_cfg: RaceConfig = RaceRegistry.get_race(cstate.race_id)
+	var race_off: Vector2i = race_cfg.get_slot_offset("weapon") if race_cfg != null else Vector2i.ZERO
+	var launch: Dictionary = compute_ballistic_launch(player.global_position, raw_target, max_range_px, race_off, player.facing)
+	var throw_facing: int = int(launch["facing"])
+	var shoulder_pos: Vector2 = launch["shoulder_pos"] as Vector2
+	var start_pos: Vector2 = launch["start_pos"] as Vector2
+	var launch_vel: Vector2 = launch["velocity"] as Vector2
+	var flight_time: float = float(launch["flight_time"])
+
+	player.lock_attack_facing(throw_facing, 0.16)
+	_queue_rich_event("gadget_throw", start_pos, Color(1.0, 0.62, 0.24, 1.0), [peer_id, throw_facing])
+
+	# Guardrail #3: Thin-wall launch guard — if player stands flush against a 32 px solid wall,
+	# detonate cleanly on the wall face instead of spawning inside or tunneling through the wall.
+	var space_state: PhysicsDirectSpaceState2D = floor_node.get_world_2d().direct_space_state
+	var clear_ray: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(shoulder_pos, start_pos, LAYER_WORLD_SOLID_MASK)
+	clear_ray.hit_from_inside = true
+	var clear_hit: Dictionary = space_state.intersect_ray(clear_ray)
+	if not clear_hit.is_empty():
+		var impact_face: Vector2 = (clear_hit["position"] as Vector2) - Vector2(float(throw_facing) * 2.0, 0.0)
+		detonate_shale_blast_bomb_at(peer_id, impact_face, cstate)
+		return null
+
+	var proj: ProjectileBody = ProjectileBody.new()
+	proj.proj_uid = _next_proj_uid
+	_next_proj_uid += 1
+	proj.owner_peer_id = peer_id
+	proj.is_enemy = false
+	proj.is_ground_wave = false
+	proj.visual_kind = ProjectileBody.VisualKind.TINKER_BOMB
+	proj.position = start_pos
+	proj.spawn_origin = shoulder_pos
+	proj.velocity = launch_vel
+	proj.gravity = BOMB_GRAVITY
+	proj.elapsed_time = 0.0
+	proj.max_flight_time = flight_time + 0.04
+	proj.collide_one_way_descending = true
+	proj.detonate_as_bomb = true
+	proj.radius = 7.0
+	proj.hitbox_half_size = Vector2(7.0, 7.0)
+	proj.max_travel = 960.0
+	proj.damage = BLAST_BOMB_DAMAGE
+	proj.stagger_duration = BLAST_BOMB_STAGGER_SEC
+	proj.splash_radius = BLAST_BOMB_RADIUS_PX
+	proj.is_heavy = true
+	proj.tint_color = Color(1.0, 0.56, 0.22, 1.0)
+	projectiles.append(proj)
+	return proj
+
+
+func detonate_shale_blast_bomb_at(
+	peer_id: int,
+	center: Vector2,
+	cstate: PlayerCombatState
+) -> Dictionary:
+	if is_point_in_safe_hub(floor_node, center, is_dungeon):
+		_queue_rich_event("aoe_ring", center, Color(0.68, 0.72, 0.80, 0.75), [22.0, 0.22, peer_id, "mantle_scuff"])
+		return {"ok": false, "hits": 0, "safe_hub_dud": true}
+	_queue_rich_event("bomb_explosion", center, Color(1.0, 0.56, 0.22, 1.0), [BLAST_BOMB_RADIUS_PX, 0.34, peer_id, "bomb_pop"])
+	_queue_text("BLAST BOMB!", center + Vector2(0.0, -26.0), Color(1.0, 0.68, 0.28, 1.0), TEXT_STYLE_HEAVY)
+	var hits: int = 0
+	var threat_mult: float = cstate.get_threat_multiplier() if cstate != null else 1.0
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+			continue
+		if center.distance_to(enemy.get_world_aabb().get_center()) <= BLAST_BOMB_RADIUS_PX + 16.0:
+			var push_dir: float = 1.0 if enemy.global_position.x >= center.x else -1.0
+			var res: Dictionary = enemy.apply_hit(
+				BLAST_BOMB_DAMAGE,
+				Vector2(push_dir * 210.0, -105.0),
+				BLAST_BOMB_STAGGER_SEC,
+				1.0,
+				0.0,
+				peer_id,
+				center,
+				0.24,
+				threat_mult
+			)
+			if str(res.get("outcome", "")) == "hit":
+				hits += 1
+				if cstate != null:
+					cstate.enter_combat()
+				var epos: Vector2 = enemy.global_position + Vector2(0.0, -enemy.config.collider_size.y - 12.0)
+				_queue_text("%d" % int(roundf(float(res["damage"]))), epos, Color(1.0, 0.62, 0.24, 1.0), TEXT_STYLE_HEAVY)
+				if bool(res.get("staggered", false)):
+					_queue_text("STAGGERED!", epos + Vector2(0.0, -16.0), Color(1.0, 0.86, 0.34, 1.0), TEXT_STYLE_INFO)
+				if bool(res.get("killed", false)):
+					_record_enemy_kill(enemy)
+	return {"ok": true, "hits": hits}
+
+
+## Preserved direct detonation helper (called by Slice 0.23 regression test).
+func execute_shale_blast_bomb(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState
+) -> Dictionary:
+	if player == null or cstate == null:
+		return {"ok": false, "hits": 0}
+	var center: Vector2 = player.global_position + Vector2(float(player.facing) * 44.0, -20.0)
+	return detonate_shale_blast_bomb_at(peer_id, center, cstate)
+
+
+func deploy_prism_signal_flare(peer_id: int, feet_pos: Vector2, hand_origin: Vector2 = Vector2.ZERO, exact_pos: bool = false) -> ActiveGadget:
+	var g: ActiveGadget = ActiveGadget.new()
+	g.gadget_uid = _next_gadget_uid
+	_next_gadget_uid += 1
+	g.kind = "flare"
+	g.owner_peer_id = peer_id
+	g.position = feet_pos if exact_pos else snap_corpse_to_ground(feet_pos)
+	g.remaining_sec = PRISM_FLARE_DURATION_SEC
+	g.max_duration_sec = PRISM_FLARE_DURATION_SEC
+	g.hp = 1.0
+	g.max_hp = 1.0
+	g.radius = PRISM_FLARE_RADIUS_PX
+	active_gadgets.append(g)
+	active_gadgets_dirty = true
+	if hand_origin != Vector2.ZERO:
+		var throw_dir: int = 1 if g.position.x >= hand_origin.x else -1
+		_queue_rich_event("gadget_throw", hand_origin, Color(0.82, 0.56, 1.0, 1.0), [peer_id, throw_dir])
+		_queue_rich_event("gadget_toss", hand_origin, Color(0.82, 0.56, 1.0, 1.0), [g.position.x, g.position.y, peer_id])
+	_queue_rich_event("aoe_ring", g.position + Vector2(0.0, -12.0), Color(0.76, 0.48, 1.0, 1.0), [42.0, 0.32, peer_id, "barrier_chime"])
+	_queue_text("SIGNAL FLARE (+5% DMG)", g.position + Vector2(0.0, -40.0), Color(0.84, 0.62, 1.0, 1.0), TEXT_STYLE_INFO)
+	return g
+
+
+func deploy_clockwork_decoy(peer_id: int, feet_pos: Vector2, facing_dir: int = 1, hand_origin: Vector2 = Vector2.ZERO, exact_pos: bool = false) -> ActiveGadget:
+	var g: ActiveGadget = ActiveGadget.new()
+	g.gadget_uid = _next_gadget_uid
+	_next_gadget_uid += 1
+	g.kind = "decoy"
+	g.owner_peer_id = peer_id
+	g.position = feet_pos if exact_pos else snap_corpse_to_ground(feet_pos + Vector2(float(facing_dir) * 24.0, 0.0))
+	g.remaining_sec = CLOCKWORK_DECOY_DURATION_SEC
+	g.max_duration_sec = CLOCKWORK_DECOY_DURATION_SEC
+	g.hp = CLOCKWORK_DECOY_HP
+	g.max_hp = CLOCKWORK_DECOY_HP
+	g.radius = CLOCKWORK_DECOY_TAUNT_RADIUS_PX
+	active_gadgets.append(g)
+	active_gadgets_dirty = true
+	if hand_origin != Vector2.ZERO:
+		var throw_dir: int = 1 if g.position.x >= hand_origin.x else -1
+		_queue_rich_event("gadget_throw", hand_origin, Color(0.98, 0.76, 0.32, 1.0), [peer_id, throw_dir])
+		_queue_rich_event("gadget_toss", hand_origin, Color(0.98, 0.76, 0.32, 1.0), [g.position.x, g.position.y, peer_id])
+	_queue_rich_event("aoe_ring", g.position + Vector2(0.0, -16.0), Color(0.98, 0.76, 0.32, 1.0), [36.0, 0.28, peer_id, "trap_place"])
+	_queue_text("CLOCKWORK DECOY!", g.position + Vector2(0.0, -44.0), Color(1.0, 0.82, 0.36, 1.0), TEXT_STYLE_INFO)
+	_bind_enemies_to_decoy(g)
+	return g
+
+
+func _bind_enemies_to_decoy(decoy: ActiveGadget) -> int:
+	var bound: int = 0
+	for enemy: EnemyController in enemies:
+		if not is_instance_valid(enemy) or not enemy.is_alive() or enemy.is_evading():
+			continue
+		# Guardrail #4: Bosses are strictly immune to Clockwork Decoy!
+		if enemy.config == null or enemy.config.is_boss:
+			continue
+		if enemy.global_position.distance_to(decoy.position) <= decoy.radius:
+			if enemy.set_decoy_target(decoy.gadget_uid, decoy.position):
+				bound += 1
+	return bound
+
+
+func _clear_decoy_from_all_enemies(decoy_uid: int) -> void:
+	for enemy: EnemyController in enemies:
+		if is_instance_valid(enemy):
+			enemy.clear_decoy_target(decoy_uid)
+
+
+func _damage_decoy(decoy_uid: int, raw_damage: float) -> void:
+	for g: ActiveGadget in active_gadgets:
+		if g != null and g.kind == "decoy" and g.gadget_uid == decoy_uid and g.hp > 0.0:
+			var dmg: float = maxf(1.0, roundf(raw_damage))
+			g.hp = maxf(0.0, g.hp - dmg)
+			active_gadgets_dirty = true
+			_queue_text("-%d" % int(dmg), g.position + Vector2(0.0, -34.0), Color(0.96, 0.76, 0.36, 1.0), TEXT_STYLE_BASIC)
+			if g.hp <= 0.0:
+				_clear_decoy_from_all_enemies(g.gadget_uid)
+				_queue_rich_event("aoe_ring", g.position + Vector2(0.0, -14.0), Color(0.96, 0.62, 0.28, 1.0), [30.0, 0.24, g.owner_peer_id, "trap_snap"])
+				_queue_text("DECOY SHATTERED!", g.position + Vector2(0.0, -48.0), Color(0.98, 0.66, 0.32, 1.0), TEXT_STYLE_INFO)
+			break
+
+
+func _step_active_gadgets(
+	delta: float,
+	players_by_peer: Dictionary,
+	combat_states_by_peer: Dictionary
+) -> void:
+	# Strictly reset & recompute non-stacking Prism Signal Flare aura (+5% damage) every physics tick.
+	for cs_val: Variant in combat_states_by_peer.values():
+		var cs: PlayerCombatState = cs_val as PlayerCombatState
+		if cs != null:
+			cs.prism_flare_aura_active = false
+
+	if active_gadgets.is_empty():
+		return
+
+	var kept: Array[ActiveGadget] = []
+	var changed: bool = false
+	for g: ActiveGadget in active_gadgets:
+		if g == null:
+			changed = true
+			continue
+		g.remaining_sec -= delta
+		if g.remaining_sec <= 0.0 or (g.kind == "decoy" and g.hp <= 0.0):
+			if g.kind == "decoy":
+				_clear_decoy_from_all_enemies(g.gadget_uid)
+			changed = true
+			continue
+
+		if g.kind == "flare":
+			for pid_val: Variant in players_by_peer.keys():
+				var p: PlayerController = players_by_peer[pid_val] as PlayerController
+				var cs: PlayerCombatState = combat_states_by_peer.get(pid_val, null) as PlayerCombatState
+				if is_instance_valid(p) and not p.is_ghost and cs != null:
+					if p.global_position.distance_to(g.position) <= g.radius:
+						cs.prism_flare_aura_active = true
+		elif g.kind == "decoy":
+			_bind_enemies_to_decoy(g)
+		kept.append(g)
+
+	if changed:
+		active_gadgets = kept
+		active_gadgets_dirty = true
+
+
+func export_active_gadgets_packet() -> Array:
+	var out: Array = []
+	for g: ActiveGadget in active_gadgets:
+		if g == null or g.remaining_sec <= 0.0:
+			continue
+		if g.kind == "decoy" and g.hp <= 0.0:
+			continue
+		out.append([
+			g.gadget_uid,
+			g.kind,
+			g.position.x,
+			g.position.y,
+			g.remaining_sec,
+			g.max_duration_sec,
+			g.hp,
+			g.max_hp,
+			g.radius,
+		])
+	return out
+
+
+func queue_sfx_ring(world_pos: Vector2, color: Color, radius: float, duration: float, actor_peer_id: int, sfx_id: String) -> void:
+	_queue_rich_event("aoe_ring", world_pos, color, [radius, duration, actor_peer_id, sfx_id])
 
 
 func queue_floating_text(text: String, world_pos: Vector2, color: Color, style: int = TEXT_STYLE_INFO) -> void:

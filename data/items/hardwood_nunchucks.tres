@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/hardwood_nunchucks.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "hardwood_nunchucks"
+display_name = "Hardwood Nunchucks"
+description = "Weighted mine-timber nunchucks lashed with silk cord."
+rarity = 1
+item_type = 0
+equip_slot = 1
+bind_type = 1
+weapon_type = 1
+armor_weight = 0
+is_two_handed = false
+bonus_hp = 0.0
+bonus_damage = 7.0
+bonus_defense = 1.0
+max_durability = 100
+sell_value = 3
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_nunchucks.png"
+equip_tint = Color(0.94, 0.76, 0.52, 1)
+visual_color = Color(0.94, 0.76, 0.52, 1)

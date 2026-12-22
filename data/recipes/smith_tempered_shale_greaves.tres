@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/tempered_shale_greaves.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "smith_tempered_shale_greaves"
+display_name = "Tempered Shale Greaves"
+profession_id = "smithing"
+required_prof_level = 3
+requires_station = true
+required_station_id = "anvil"
+ingredient_1_item_id = "iron_ore"
+ingredient_1_qty = 3
+ingredient_2_item_id = "shale_chitin_plate"
+ingredient_2_qty = 2
+output_item = ExtResource("2_out")
+output_qty = 1
+profession_xp_reward = 42
+first_craft_char_xp = 45

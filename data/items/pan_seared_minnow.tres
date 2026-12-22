@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/pan_seared_minnow.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "pan_seared_minnow"
+display_name = "Pan-Seared Minnow"
+description = "Crispy cavern minnows seared with herbs. Out of Combat: Restores 40 HP and grants Well-Fed (+12 Max HP, +2.0 OOC HP/s) for 20 min."
+rarity = 0
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 1
+heal_amount = 40.0
+applies_status_effect_id = "well_fed_pan_seared_minnow"
+buy_price = 0
+sell_value = 1
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.96, 0.78, 0.42, 1)

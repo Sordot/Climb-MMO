@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/heartstone_elixir.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "heartstone_elixir"
+display_name = "Heartstone Elixir"
+description = "Masterwork subterranean combat tonic. Instantly restores 185 HP, 45 Mana, and cleanses hostile DoTs (3s [Q] CD)."
+rarity = 2
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 0
+heal_amount = 185.0
+restore_mana_amount = 45.0
+cleanses_hostile_dots = true
+buy_price = 0
+sell_value = 6
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.42, 0.96, 0.78, 1)

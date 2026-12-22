@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/viper_scale_satchel.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "viper_scale_satchel"
+display_name = "Viper-Scale Satchel"
+description = "Masterwork obsidian-scaled expedition satchel stitched with cave silk. Expands Backpack capacity to 26 slots."
+rarity = 2
+item_type = 1
+equip_slot = 7
+bind_type = 1
+bag_bonus_slots = 10
+buy_price = 0
+sell_value = 14
+max_stack = 1
+icon = ExtResource("2_icon")
+visual_color = Color(0.62, 0.36, 0.88, 1)

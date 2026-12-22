@@ -24,6 +24,8 @@ const NAMEPLATE_Y: float = -34.0
 var _personal_cd_remaining: float = 0.0
 var _last_cd_sec_int: int = -1
 var _last_ready: bool = true
+var _local_tool_tier: int = -1
+var _last_missing_tool: bool = false
 var _node_sprite: AnimatedSprite2D = null
 var _nameplate: WorldNameplate = null
 var _loaded_sheet_path: String = ""
@@ -145,18 +147,34 @@ func set_personal_cooldown(remaining: float) -> void:
 	_refresh_nameplate_title(false)
 
 
+func set_local_tool_tier(owned_tier: int) -> void:
+	if _local_tool_tier == owned_tier:
+		return
+	_local_tool_tier = owned_tier
+	if DisplayServer.get_name() == "headless":
+		return
+	_refresh_nameplate_title(false)
+
+
 func _refresh_nameplate_title(force: bool) -> void:
 	if _nameplate == null:
 		return
 	var ready_now: bool = _personal_cd_remaining <= 0.05
 	var cd_int: int = 0 if ready_now else int(ceilf(_personal_cd_remaining))
-	if not force and ready_now == _last_ready and cd_int == _last_cd_sec_int:
+	var req_tier: int = config.required_tool_tier if config != null else 0
+	var missing_tool: bool = _local_tool_tier < req_tier
+	if not force and ready_now == _last_ready and cd_int == _last_cd_sec_int and missing_tool == _last_missing_tool:
 		return
 	_last_ready = ready_now
 	_last_cd_sec_int = cd_int
+	_last_missing_tool = missing_tool
 	var short_name: String = get_overhead_title()
 	var title_txt: String = short_name if ready_now else "%s (%ds)" % [short_name, cd_int]
 	var col: Color = Color(0.86, 0.94, 0.88, 1.0) if ready_now else Color(0.64, 0.68, 0.74, 0.85)
+	if missing_tool and config != null:
+		var hint: String = ProfessionService.get_compact_tool_hint(config.profession_id, req_tier)
+		title_txt = "%s %s" % [title_txt, hint]
+		col = Color(0.95, 0.56, 0.48, 0.96)
 	_nameplate.set_title(title_txt, col)
 	_nameplate.set_show_key_when_focused(ready_now)
 

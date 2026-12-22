@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/spiced_loach_skewers.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "spiced_loach_skewers"
+display_name = "Spiced Loach Skewers"
+description = "Charred skewers of seasoned stone loach. Out of Combat: Restores 45 HP and grants Well-Fed (+2 DMG/Spell Power, +8 Max HP) for 20 min."
+rarity = 0
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 1
+heal_amount = 45.0
+applies_status_effect_id = "well_fed_spiced_loach_skewers"
+buy_price = 0
+sell_value = 2
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.96, 0.64, 0.36, 1)

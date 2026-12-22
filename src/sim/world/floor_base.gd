@@ -21,6 +21,8 @@ extends Node2D
 @onready var _nodes_container: Node2D = get_node_or_null("GatheringNodes") as Node2D
 @onready var _caches_container: Node2D = get_node_or_null("Caches") as Node2D
 @onready var _landmarks_container: Node2D = get_node_or_null("Landmarks") as Node2D
+@onready var _stations_container: Node2D = get_node_or_null("CraftingStations") as Node2D
+@onready var _fishing_pools_container: Node2D = get_node_or_null("FishingPools") as Node2D
 @onready var _visual_markers: Node2D = get_node_or_null("VisualMarkers") as Node2D
 @onready var _solid_tilemap: TileMapLayer = get_node_or_null("SolidTerrainLayer") as TileMapLayer
 @onready var _one_way_tilemap: TileMapLayer = get_node_or_null("OneWayPlatformsLayer") as TileMapLayer
@@ -35,6 +37,8 @@ var _quest_npcs_cache: Array[QuestNpc] = []
 var _gathering_nodes_cache: Array[GatheringNode] = []
 var _explorer_caches_cache: Array[ExplorerCache] = []
 var _lore_landmarks_cache: Array[LoreLandmark] = []
+var _stations_cache: Array[CraftingStation] = []
+var _fishing_pools_cache: Array[FishingPool] = []
 var _caches_built: bool = false
 
 
@@ -92,6 +96,18 @@ func rebuild_static_caches() -> void:
 		for child: Node in _landmarks_container.get_children():
 			if child is LoreLandmark:
 				_lore_landmarks_cache.append(child as LoreLandmark)
+
+	_stations_cache.clear()
+	if _stations_container != null:
+		for child: Node in _stations_container.get_children():
+			if child is CraftingStation:
+				_stations_cache.append(child as CraftingStation)
+
+	_fishing_pools_cache.clear()
+	if _fishing_pools_container != null:
+		for child: Node in _fishing_pools_container.get_children():
+			if child is FishingPool:
+				_fishing_pools_cache.append(child as FishingPool)
 
 	_caches_built = true
 
@@ -278,6 +294,47 @@ func get_lore_landmarks() -> Array[LoreLandmark]:
 	return _lore_landmarks_cache
 
 
+func get_crafting_stations() -> Array[CraftingStation]:
+	if not _caches_built:
+		rebuild_static_caches()
+	return _stations_cache
+
+
+func get_fishing_pools() -> Array[FishingPool]:
+	if not _caches_built:
+		rebuild_static_caches()
+	return _fishing_pools_cache
+
+
+func find_fishing_pool_at(feet_pos: Vector2) -> FishingPool:
+	var best: FishingPool = null
+	var best_d: float = INF
+	for pool: FishingPool in get_fishing_pools():
+		if pool.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(pool.global_position)
+			if d < best_d:
+				best_d = d
+				best = pool
+	return best
+
+
+## Strict 2D station proximity lookup (server & client crafting UI).
+## Also recognizes field station equivalents (e.g. Camp Chef Bramble on Floor 2 -> "hearth").
+func find_nearby_station_ids(feet_pos: Vector2, extra_radius: float = 28.0) -> PackedStringArray:
+	var ids: PackedStringArray = PackedStringArray()
+	for station: CraftingStation in get_crafting_stations():
+		if station.is_position_in_range(feet_pos, extra_radius) and not station.station_id.is_empty():
+			if not ids.has(station.station_id):
+				ids.append(station.station_id)
+	# Field station equivalence: Camp Chef Bramble's skillet on Floor 2 Arrival Camp acts as a Hearth Fire.
+	for qnpc: QuestNpc in get_quest_npcs():
+		if qnpc.get_npc_id() == "camp_chef_bramble":
+			if absf(feet_pos.x - qnpc.global_position.x) <= 76.0 and absf(feet_pos.y - qnpc.global_position.y) <= 48.0:
+				if not ids.has("hearth"):
+					ids.append("hearth")
+	return ids
+
+
 func find_lore_landmark_at(feet_pos: Vector2) -> LoreLandmark:
 	var best: LoreLandmark = null
 	var best_d: float = INF
@@ -328,6 +385,26 @@ func find_closest_interactable(feet_pos: Vector2, current_layer: String) -> Dict
 					best_kind = "npc"
 					best_node = bank
 					best_extra = bank.get_npc_id()
+
+	# Workshop Crafting Stations (strict 2D check: y = -128 loft never cross-triggers y = 0 NPCs).
+	for station: CraftingStation in get_crafting_stations():
+		if station.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(station.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_kind = "station"
+				best_node = station
+				best_extra = station.station_id
+
+	# Subterranean Fishing Pools (work in both Safe Hubs and quiet Wing alcoves).
+	for pool: FishingPool in get_fishing_pools():
+		if pool.is_position_in_range(feet_pos):
+			var d: float = feet_pos.distance_to(pool.global_position)
+			if d < best_dist:
+				best_dist = d
+				best_kind = "fishing_pool"
+				best_node = pool
+				best_extra = pool.pool_uid
 
 	# Lore Landmarks work in both Hub and Wing.
 	for lm: LoreLandmark in get_lore_landmarks():

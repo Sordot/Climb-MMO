@@ -300,7 +300,7 @@ func export_snapshot(
 		snap.xp_to_next = CharacterRecord.get_xp_for_next_level(record.level)
 		snap.gold = record.gold
 		snap.equipped_item_ids = InventoryService.get_equipped_visual_ids(record)
-		snap.potion_count = InventoryService.count_item_in_bag(record, "health_potion")
+		snap.potion_count = InventoryService.count_combat_potions_in_bag(record)
 	if combat_state != null:
 		snap.class_id = combat_state.class_config.class_id if combat_state.class_config != null else "knight"
 		snap.hp = combat_state.hp
@@ -317,6 +317,8 @@ func export_snapshot(
 		snap.chi_empowered = combat_state.is_chi_empowered()
 		snap.is_stealthed = combat_state.is_stealthed()
 		snap.statuses = combat_state.status_effects.export_packet()
+		snap.activity_kind = combat_state.get_active_activity_kind()
+		snap.activity_tool_tier = combat_state.get_active_activity_tool_tier()
 	else:
 		snap.in_combat = in_combat
 	return snap

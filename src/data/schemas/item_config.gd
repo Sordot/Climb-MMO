@@ -16,6 +16,7 @@ enum ItemType {
 	ARMOR,
 	CONSUMABLE,
 	MATERIAL,
+	RECIPE_SCROLL,
 }
 
 enum EquipSlot {
@@ -26,6 +27,7 @@ enum EquipSlot {
 	CHEST,
 	LEGS,
 	BOOTS,
+	BAG_PACK,
 }
 
 enum BindType {
@@ -54,6 +56,20 @@ enum ArmorWeight {
 	CLOTH,
 	LEATHER,
 	PLATE,
+}
+
+enum ConsumableKind {
+	POTION,
+	COOKED_MEAL,
+	FIRST_AID_TRIAGE,
+	MAINTENANCE_KIT,
+	GADGET,
+}
+
+enum TargetingMode {
+	INSTANT_SELF,
+	BALLISTIC_THROW,
+	GROUND_PLACE,
 }
 
 const DUAL_WIELD_OFFHAND_DMG_RATIO: float = 0.35
@@ -90,13 +106,28 @@ const OFFHAND_DAGGER_SHEET_PATH: String = "res://assets/sprites/characters/sheet
 @export var projectile_sfx: String = ""
 
 @export_group("Stats & Effects")
+@export var consumable_kind: ConsumableKind = ConsumableKind.POTION
 @export var bonus_hp: float = 0.0
 @export var bonus_damage: float = 0.0
 @export var bonus_defense: float = 0.0
 @export var heal_amount: float = 0.0
 @export var restore_mana_amount: float = 0.0
 @export var cleanses_hostile_dots: bool = false
+@export var bag_bonus_slots: int = 0
+@export var applies_status_effect_id: String = ""
 @export var max_durability: int = 0
+
+@export_group("Tools, Gadgets & Scrolls")
+@export var unlocks_recipe_id: String = ""
+@export var gadget_kind: String = ""
+@export var targeting_mode: TargetingMode = TargetingMode.INSTANT_SELF
+## Max cursor target radius (px) for BALLISTIC_THROW (~260) or GROUND_PLACE (~180) items.
+@export var throw_range_px: float = 0.0
+## AoE blast / aura / taunt preview radius (px) drawn on the targeting reticle.
+@export var effect_radius_px: float = 0.0
+@export var tool_profession_id: String = ""
+## Gathering tool tier: -1 = not a gathering tool, 0 = Vendor Baseline, 1 = Crafted Iron/Ashwood, 2 = Crafted Cobalt/Obsidian/Heartwood.
+@export var tool_tier: int = -1
 
 @export_group("Economy & Stacking")
 @export var buy_price: int = 0
@@ -117,7 +148,49 @@ const OFFHAND_DAGGER_SHEET_PATH: String = "res://assets/sprites/characters/sheet
 
 
 func is_equippable() -> bool:
-	return equip_slot != EquipSlot.NONE and (item_type == ItemType.WEAPON or item_type == ItemType.ARMOR)
+	return equip_slot != EquipSlot.NONE and (item_type == ItemType.WEAPON or item_type == ItemType.ARMOR or equip_slot == EquipSlot.BAG_PACK)
+
+
+func is_bag_pack() -> bool:
+	return equip_slot == EquipSlot.BAG_PACK and bag_bonus_slots > 0
+
+
+func is_combat_potion() -> bool:
+	return item_type == ItemType.CONSUMABLE and consumable_kind == ConsumableKind.POTION and (heal_amount > 0.0 or restore_mana_amount > 0.0 or cleanses_hostile_dots)
+
+
+func is_cooked_meal() -> bool:
+	return item_type == ItemType.CONSUMABLE and consumable_kind == ConsumableKind.COOKED_MEAL
+
+
+func is_first_aid_triage() -> bool:
+	return item_type == ItemType.CONSUMABLE and consumable_kind == ConsumableKind.FIRST_AID_TRIAGE
+
+
+func is_maintenance_kit() -> bool:
+	return item_type == ItemType.CONSUMABLE and consumable_kind == ConsumableKind.MAINTENANCE_KIT and not applies_status_effect_id.is_empty()
+
+
+func is_gadget() -> bool:
+	return item_type == ItemType.CONSUMABLE and consumable_kind == ConsumableKind.GADGET and not gadget_kind.is_empty()
+
+
+## Returns true if this item can be pinned to the HUD [G] Utility Quick-Use Slot
+## (any non-potion usable consumable: Gadgets, First Aid Triage, Cooked Meals, or Maintenance Kits).
+func is_utility_quickslot_eligible() -> bool:
+	return is_gadget() or is_first_aid_triage() or is_cooked_meal() or is_maintenance_kit()
+
+
+func uses_world_targeting() -> bool:
+	return targeting_mode == TargetingMode.BALLISTIC_THROW or targeting_mode == TargetingMode.GROUND_PLACE
+
+
+func is_recipe_scroll() -> bool:
+	return item_type == ItemType.RECIPE_SCROLL and not unlocks_recipe_id.is_empty()
+
+
+func is_gathering_tool() -> bool:
+	return not tool_profession_id.is_empty() and tool_tier >= 0
 
 
 func is_two_handed_weapon() -> bool:
@@ -282,6 +355,8 @@ static func slot_enum_to_key(slot: EquipSlot) -> String:
 			return "legs"
 		EquipSlot.BOOTS:
 			return "boots"
+		EquipSlot.BAG_PACK:
+			return "bag_pack"
 		_:
 			return ""
 

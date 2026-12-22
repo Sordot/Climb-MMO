@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_04_fungal_wilds.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/sprites/world/floor_02_tileset.tres" id="2_tileset"]
@@ -21,6 +21,11 @@
 [ext_resource type="Resource" path="res://data/landmarks/f4_fungal_monolith.tres" id="19_lm_monolith"]
 [ext_resource type="Resource" path="res://data/landmarks/f4_sunlit_root_rift.tres" id="20_lm_rift"]
 [ext_resource type="Resource" path="res://data/landmarks/f4_sealed_floor5_gate.tres" id="21_lm_gate"]
+[ext_resource type="Resource" path="res://data/gathering/fungal_heartwood_node.tres" id="22_log_cfg"]
+
+[ext_resource type="PackedScene" path="res://scenes/world/props/fishing_pool.tscn" id="fp_scene"]
+[ext_resource type="Resource" path="res://data/fishing/f4_fungal_basin_pool.tres" id="fp_cfg_1"]
+[ext_resource type="Resource" path="res://data/fishing/f4_senna_spring_pool.tres" id="fp_cfg_2"]
 
 [node name="Floor04FungalWilds" type="Node2D"]
 script = ExtResource("1_script")
@@ -270,6 +275,31 @@ position = Vector2(3776, -224)
 node_uid = "f4_spore_e4"
 config = ExtResource("13_spore_cfg")
 
+[node name="LoggingWest1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-1280, -192)
+node_uid = "f4_log_w1"
+config = ExtResource("22_log_cfg")
+
+[node name="LoggingWest2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(-4640, -192)
+node_uid = "f4_log_w2"
+config = ExtResource("22_log_cfg")
+
+[node name="LoggingEast1" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(640, -192)
+node_uid = "f4_log_e1"
+config = ExtResource("22_log_cfg")
+
+[node name="LoggingEast2" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(1952, -224)
+node_uid = "f4_log_e2"
+config = ExtResource("22_log_cfg")
+
+[node name="LoggingEast3" parent="GatheringNodes" instance=ExtResource("12_gather_node")]
+position = Vector2(3968, -224)
+node_uid = "f4_log_e3"
+config = ExtResource("22_log_cfg")
+
 [node name="Caches" type="Node2D" parent="."]
 z_index = -1
 
@@ -310,5 +340,20 @@ config = ExtResource("20_lm_rift")
 position = Vector2(4944, 0)
 landmark_id = "f4_sealed_floor5_gate"
 config = ExtResource("21_lm_gate")
+
+
+[node name="FishingPools" type="Node2D" parent="."]
+
+[node name="PoolFungalBasin" parent="FishingPools" instance=ExtResource("fp_scene")]
+position = Vector2(-192, 0)
+pool_uid = "f4_pool_fungal_basin"
+config = ExtResource("fp_cfg_1")
+interact_radius = 34.0
+
+[node name="PoolSennaSpring" parent="FishingPools" instance=ExtResource("fp_scene")]
+position = Vector2(-3312, -96)
+pool_uid = "f4_pool_senna_spring"
+config = ExtResource("fp_cfg_2")
+interact_radius = 44.0
 
 [node name="Entities" type="Node2D" parent="."]

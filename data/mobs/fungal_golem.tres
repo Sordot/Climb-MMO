@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=25 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -13,6 +13,8 @@
 [ext_resource type="Resource" path="res://data/items/iron_cuirass.tres" id="it_11_iron_cuirass"]
 [ext_resource type="Resource" path="res://data/items/iron_greaves.tres" id="it_12_iron_greaves"]
 [ext_resource type="Resource" path="res://data/items/stoneplate_sabatons.tres" id="it_13_stoneplate_sabatons"]
+
+[ext_resource type="Resource" path="res://data/items/scroll_heartstone_elixir.tres" id="it_scroll_scroll_heartstone_elixir"]
 
 [sub_resource type="Resource" id="Drop_3_fungal_heartstone"]
 script = ExtResource("2_entry")
@@ -91,6 +93,14 @@ drop_chance = 3.3
 min_quantity = 1
 max_quantity = 1
 
+
+[sub_resource type="Resource" id="Drop_scroll_scroll_heartstone_elixir"]
+script = ExtResource("2_entry")
+item = ExtResource("it_scroll_scroll_heartstone_elixir")
+drop_chance = 0.04
+min_quantity = 1
+max_quantity = 1
+
 [resource]
 script = ExtResource("1_mob")
 mob_id = "fungal_golem"
@@ -134,7 +144,7 @@ attack_applies_status_id = ""
 xp_reward = 142
 gold_min = 5
 gold_max = 8
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_fungal_heartstone"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_boar_tusk_cleaver"), SubResource("Drop_6_boarhide_jerkin"), SubResource("Drop_7_mycelial_warstaff"), SubResource("Drop_8_golem_stone_greathelm"), SubResource("Drop_9_mycelium_stalker_tunic"), SubResource("Drop_10_heartstone_scalemail"), SubResource("Drop_11_iron_cuirass"), SubResource("Drop_12_iron_greaves"), SubResource("Drop_13_stoneplate_sabatons")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_fungal_heartstone"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_boar_tusk_cleaver"), SubResource("Drop_6_boarhide_jerkin"), SubResource("Drop_7_mycelial_warstaff"), SubResource("Drop_8_golem_stone_greathelm"), SubResource("Drop_9_mycelium_stalker_tunic"), SubResource("Drop_10_heartstone_scalemail"), SubResource("Drop_11_iron_cuirass"), SubResource("Drop_12_iron_greaves"), SubResource("Drop_13_stoneplate_sabatons"), SubResource("Drop_scroll_scroll_heartstone_elixir")])
 body_color = Color(0.36, 0.44, 0.42, 1)
 telegraph_color = Color(1, 0.36, 0.16, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/fungal_golem.png"

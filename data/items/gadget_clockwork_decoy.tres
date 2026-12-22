@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/gadget_clockwork_decoy.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "gadget_clockwork_decoy"
+display_name = "Clockwork Decoy"
+description = "Wind-up armored dummy (5s, 90 HP) placed at target ground (180 px range) that taunts nearby non-boss monsters (200 px; boss-immune; blocked in Safe Hubs)."
+rarity = 2
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 4
+gadget_kind = "clockwork_decoy"
+targeting_mode = 2
+throw_range_px = 180.0
+effect_radius_px = 200.0
+buy_price = 0
+sell_value = 5
+max_stack = 10
+icon = ExtResource("2_icon")
+visual_color = Color(0.96, 0.72, 0.36, 1)

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/forged_iron_shortsword.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "forged_iron_shortsword"
+display_name = "Forged Iron Shortsword"
+description = "Balanced steel shortsword hammered at the Sanctuary Forge."
+rarity = 1
+item_type = 0
+equip_slot = 1
+bind_type = 1
+weapon_type = 3
+armor_weight = 0
+is_two_handed = false
+bonus_hp = 0.0
+bonus_damage = 7.0
+bonus_defense = 1.0
+max_durability = 100
+sell_value = 3
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/weapon_starter_blade.png"
+equip_tint = Color(0.86, 0.92, 1.0, 1)
+visual_color = Color(0.86, 0.92, 1.0, 1)

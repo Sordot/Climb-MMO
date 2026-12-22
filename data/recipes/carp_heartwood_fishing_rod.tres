@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/tool_heartwood_fishing_rod.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "carp_heartwood_fishing_rod"
+display_name = "Heartwood Fishing Rod"
+profession_id = "carpentry"
+required_prof_level = 3
+requires_station = true
+required_station_id = "workbench"
+requires_unlock = false
+ingredient_1_item_id = "fungal_heartwood"
+ingredient_1_qty = 3
+ingredient_2_item_id = "spider_silk_thread"
+ingredient_2_qty = 2
+output_item = ExtResource("2_out")
+output_qty = 1
+profession_xp_reward = 55
+first_craft_char_xp = 50

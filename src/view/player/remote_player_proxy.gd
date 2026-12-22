@@ -19,9 +19,10 @@ var _is_stealthed: bool = false
 var _last_move_state: int = -1
 var _last_vy: float = 0.0
 var _step_timer: float = 0.0
-var _is_gathering: bool = false
-var _gather_kind: String = "gather_herb"
-var _gather_timer: float = 0.0
+var _activity_kind: int = 0
+var _activity_facing: int = 1
+var _activity_timer: float = 0.0
+var _race_id: String = "human"
 
 @onready var _visuals: PlayerVisuals = $Visuals
 @onready var _name_label: Label = $NameLabel
@@ -116,6 +117,14 @@ func is_stealthed_peer() -> bool:
 	return _is_stealthed
 
 
+func get_race_id() -> String:
+	return _race_id
+
+
+func get_facing() -> int:
+	return _activity_facing
+
+
 func show_speech_bubble(text: String, cam_min_x: float = -99999.0, cam_max_x: float = 99999.0) -> void:
 	if _visuals != null:
 		_visuals.show_speech_bubble(text, cam_min_x, cam_max_x)
@@ -161,13 +170,12 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 	_last_move_state = snap.state
 	_last_vy = snap.velocity.y
 
-	var now_gathering: bool = not snap.is_ghost and snap.cast_progress > 0.001 and snap.channel_label.begins_with("Gathering ")
-	if now_gathering:
-		var lower_lbl: String = snap.channel_label.to_lower()
-		_gather_kind = "gather_mine" if (lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam")) else "gather_herb"
-		if not _is_gathering:
-			_gather_timer = 0.0
-	_is_gathering = now_gathering
+	var next_act: int = 0 if snap.is_ghost else snap.activity_kind
+	if next_act != _activity_kind:
+		_activity_kind = next_act
+		_activity_timer = 0.0
+	_activity_facing = 1 if snap.facing >= 0 else -1
+	_race_id = snap.race_id if not snap.race_id.is_empty() else "human"
 
 	if _visuals != null:
 		_visuals.apply_external_state(
@@ -186,6 +194,7 @@ func push_snapshot(snap: PlayerSnapshot) -> void:
 		_visuals.set_stealth_visual(snap.is_stealthed, _is_party_member)
 		_visuals.set_climb_moving(snap.state == int(PlayerController.MoveState.CLIMB) and absf(snap.velocity.y) > 10.0)
 		_visuals.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
+		_visuals.set_activity_state(next_act, snap.activity_tool_tier)
 
 
 func trigger_attack_anim(dir_x: int = 0) -> void:
@@ -230,11 +239,13 @@ func _process(delta: float) -> void:
 	else:
 		_step_timer = 0.12
 
-	if _is_gathering and not _is_ghost:
-		_gather_timer -= delta
-		if _gather_timer <= 0.0:
-			_gather_timer = 0.58
-			movement_feedback.emit(_gather_kind, global_position, 1.0)
+	if _activity_kind != 0 and not _is_ghost:
+		var act_evt: String = _activity_kind_to_feedback(_activity_kind)
+		if not act_evt.is_empty():
+			_activity_timer -= delta
+			if _activity_timer <= 0.0:
+				_activity_timer = 0.56
+				movement_feedback.emit(act_evt, global_position, float(_activity_facing))
 
 	var render_time: float = float(Time.get_ticks_msec()) * 0.001 - INTERPOLATION_DELAY_SEC
 
@@ -253,6 +264,28 @@ func _process(delta: float) -> void:
 	else:
 		var latest: PlayerSnapshot = _snapshots[0]["snap"] as PlayerSnapshot
 		global_position = global_position.lerp(latest.position, 1.0 - exp(-20.0 * delta))
+
+
+static func _activity_kind_to_feedback(kind: int) -> String:
+	match kind:
+		PlayerCombatState.ActivityKind.MINING:
+			return "act_mine"
+		PlayerCombatState.ActivityKind.LOGGING:
+			return "act_chop"
+		PlayerCombatState.ActivityKind.BOTANY:
+			return "act_botany"
+		PlayerCombatState.ActivityKind.SKINNING:
+			return "act_skin"
+		PlayerCombatState.ActivityKind.CRAFT_SMITH:
+			return "act_smith"
+		PlayerCombatState.ActivityKind.CRAFT_COOK:
+			return "act_cook"
+		PlayerCombatState.ActivityKind.CRAFT_ALCHEMY:
+			return "act_alchemy"
+		PlayerCombatState.ActivityKind.CRAFT_GENERAL:
+			return "act_general"
+		_:
+			return ""
 
 
 func _refresh_label() -> void:

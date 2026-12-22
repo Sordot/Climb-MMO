@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/gadget_field_repair_kit.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "gadget_field_repair_kit"
+display_name = "Field Repair Kit"
+description = "Compact tinkering toolkit restoring +35% durability across all damaged equipped gear anywhere (refuses if all gear is at 100%)."
+rarity = 2
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 4
+gadget_kind = "field_repair_kit"
+buy_price = 0
+sell_value = 5
+max_stack = 10
+icon = ExtResource("2_icon")
+visual_color = Color(0.92, 0.78, 0.42, 1)

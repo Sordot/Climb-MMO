@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/scroll_schematic.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "scroll_cobalt_pickaxe"
+display_name = "Schematic: Cobalt Pickaxe"
+description = "Teaches Smithing: Cobalt Pickaxe (Tier 2 Mining tool: -28% channel, +20% bonus yield)."
+rarity = 2
+item_type = 4
+equip_slot = 0
+bind_type = 0
+unlocks_recipe_id = "smith_cobalt_pickaxe"
+buy_price = 14
+sell_value = 3
+max_stack = 5
+icon = ExtResource("2_icon")
+visual_color = Color(0.42, 0.78, 1.0, 1)

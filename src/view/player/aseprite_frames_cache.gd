@@ -17,6 +17,16 @@ const LOOPING_TAGS: Dictionary = {
 	"move": true,
 	"flicker": true,
 	"ambient": true,
+	# Slice 0.24 gathering & crafting activity loops (fishing_reel intentionally omitted -> 3-frame one-shot).
+	"mining": true,
+	"logging": true,
+	"botany": true,
+	"skinning": true,
+	"fishing_hold": true,
+	"craft_smith": true,
+	"craft_cook": true,
+	"craft_alchemy": true,
+	"craft_general": true,
 }
 
 ## png_path -> SpriteFrames

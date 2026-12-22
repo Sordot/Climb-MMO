@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/viper_spiced_eel.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "viper_spiced_eel"
+display_name = "Viper-Spiced Eel"
+description = "Seared crystal eel infused with fiery obsidian viper spice. Out of Combat: Restores 85 HP and grants Well-Fed (+4 DMG/Spell Power, +18 Max HP) for 20 min."
+rarity = 2
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 1
+heal_amount = 85.0
+applies_status_effect_id = "well_fed_viper_spiced_eel"
+buy_price = 0
+sell_value = 4
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.96, 0.46, 0.42, 1)

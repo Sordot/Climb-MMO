@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/pan_seared_minnow.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "cook_pan_seared_minnow"
+display_name = "Pan-Seared Minnow"
+profession_id = "cooking"
+required_prof_level = 1
+requires_station = true
+required_station_id = "hearth"
+ingredient_1_item_id = "cave_minnow"
+ingredient_1_qty = 2
+ingredient_2_item_id = ""
+ingredient_2_qty = 0
+output_item = ExtResource("2_out")
+output_qty = 2
+profession_xp_reward = 30
+first_craft_char_xp = 25

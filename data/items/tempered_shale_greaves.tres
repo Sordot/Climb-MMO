@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/tempered_shale_greaves.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "tempered_shale_greaves"
+display_name = "Tempered Shale Greaves"
+description = "Reinforced plate greaves inlaid with shale chitin laminations."
+rarity = 2
+item_type = 1
+equip_slot = 5
+bind_type = 1
+weapon_type = 0
+armor_weight = 3
+is_two_handed = false
+bonus_hp = 26.0
+bonus_damage = 1.0
+bonus_defense = 4.0
+max_durability = 100
+sell_value = 6
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/legs_armor.png"
+equip_tint = Color(0.62, 0.72, 0.78, 1)
+visual_color = Color(0.62, 0.72, 0.78, 1)

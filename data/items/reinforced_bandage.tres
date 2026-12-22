@@ -1,21 +1,23 @@
 [gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
-[ext_resource type="Texture2D" path="res://assets/icons/items/reinforced_bandage.png" id="icon_tex"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/reinforced_bandage.png" id="2_icon"]
 
 [resource]
 script = ExtResource("1_item")
 item_id = "reinforced_bandage"
 display_name = "Reinforced Bandage"
-description = "Moss-infused linen bandage restoring 80 HP (3s cooldown)."
+description = "Silk-bound moss bandage. Field Triage: Heals 84 HP over 3s (28/tick, 6s separate cooldown)."
 rarity = 1
 item_type = 2
 equip_slot = 0
 bind_type = 0
-heal_amount = 80.0
-max_durability = 0
+consumable_kind = 2
+heal_amount = 0.0
+cleanses_hostile_dots = false
+applies_status_effect_id = "triage_reinforced_bandage"
 buy_price = 0
 sell_value = 2
 max_stack = 20
-visual_color = Color(0.75, 0.96, 0.78, 1)
-icon = ExtResource("icon_tex")
+icon = ExtResource("2_icon")
+visual_color = Color(0.62, 0.96, 0.74, 1)

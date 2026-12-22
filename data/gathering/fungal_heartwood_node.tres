@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="GatheringNodeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/gathering_node_config.gd" id="1_node"]
+[ext_resource type="Resource" path="res://data/items/fungal_heartwood.tres" id="2_item"]
+
+[resource]
+script = ExtResource("1_node")
+node_id = "fungal_heartwood_node"
+display_name = "Fungal Heartwood"
+short_label = "Heartwood"
+profession_id = "logging"
+floor_bracket_level = 7
+required_tool_tier = 2
+channel_duration = 2.0
+personal_respawn_sec = 20.0
+profession_xp_reward = 38
+character_xp_reward = 24
+yield_item = ExtResource("2_item")
+yield_min = 1
+yield_max = 2
+node_color = Color(0.32, 0.86, 0.72, 1)
+sprite_sheet_path = "res://assets/sprites/props/node_fungal_heartwood.png"

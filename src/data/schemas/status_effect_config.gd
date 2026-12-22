@@ -38,6 +38,21 @@ enum StackPolicy {
 ## Bonus damage multiplier fraction on opening attack breaking stealth (e.g. 0.50 = +50% Ambush).
 @export var stealth_opener_bonus_pct: float = 0.0
 
+@export_group("Maintenance Kit Buffs")
+@export var is_maintenance_kit: bool = false
+@export var bonus_melee_damage: float = 0.0
+@export var bonus_ranged_damage: float = 0.0
+@export var bonus_spell_heal_power: float = 0.0
+@export var bonus_defense: float = 0.0
+@export var bonus_max_hp: float = 0.0
+@export var bonus_max_mana: float = 0.0
+
+@export_group("Well-Fed & Triage Effects")
+@export var is_well_fed: bool = false
+@export var bonus_ooc_hp_regen: float = 0.0
+@export var bonus_all_damage: float = 0.0
+@export var is_triage_hot: bool = false
+
 @export_group("Stacking & Greybox Badge")
 @export var stack_policy: StackPolicy = StackPolicy.REFRESH
 @export var max_stacks: int = 1

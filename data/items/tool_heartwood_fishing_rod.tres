@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/tool_heartwood_fishing_rod.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "tool_heartwood_fishing_rod"
+display_name = "Heartwood Fishing Rod"
+description = "Passive Fishing Tool (Tier 2): Carry in bag for +0.45s bite reaction window and +20% double-catch chance."
+rarity = 2
+item_type = 3
+equip_slot = 0
+bind_type = 0
+tool_profession_id = "fishing"
+tool_tier = 2
+buy_price = 0
+sell_value = 10
+max_stack = 1
+icon = ExtResource("2_icon")
+visual_color = Color(0.44, 0.94, 0.74, 1)

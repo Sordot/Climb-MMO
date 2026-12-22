@@ -7,6 +7,7 @@ extends Node2D
 ## Strictly client-side: no-ops completely under --headless.
 
 const BODY_SHEET_PATH: String = "res://assets/sprites/characters/sheets/human_body.png"
+const ACTIVITY_TOOLS_SHEET_PATH: String = "res://assets/sprites/characters/sheets/activity_tools.png"
 const LAYER_ORDER: Array[String] = [
 	"back_accent",
 	"body",
@@ -25,6 +26,10 @@ const ATTACK_ANIM_DURATION_SEC: float = 0.27
 var _body_sprite: AnimatedSprite2D = null
 var _back_accent_sprite: AnimatedSprite2D = null
 var _head_accent_sprite: AnimatedSprite2D = null
+## Pre-allocated activity tool overlay (Slice 0.24 — zero queue_free churn, hidden during normal play/combat).
+var _activity_tool_sprite: AnimatedSprite2D = null
+var _activity_kind: int = 0
+var _activity_tool_tier: int = 0
 ## slot_key -> AnimatedSprite2D
 var _slot_sprites: Dictionary = {}
 ## Visible non-body sprites (accents + active gear) currently holding valid SpriteFrames.
@@ -104,6 +109,9 @@ func _apply_ui_preview_material() -> void:
 		if spr != null:
 			spr.material = mat
 			spr.light_mask = lmask
+	if _activity_tool_sprite != null:
+		_activity_tool_sprite.material = mat
+		_activity_tool_sprite.light_mask = lmask
 
 
 ## Pauses/resumes animation & processing when a paper-doll panel is hidden (zero background cost).
@@ -148,6 +156,16 @@ func _build_layer_stack() -> void:
 			_slot_sprites[layer_name] = spr
 			_slot_loaded_paths[layer_name] = ""
 			_slot_loaded_tints[layer_name] = Color.WHITE
+
+	_activity_tool_sprite = AnimatedSprite2D.new()
+	_activity_tool_sprite.name = "Layer_activity_tool"
+	_activity_tool_sprite.centered = true
+	_activity_tool_sprite.offset = SPRITE_OFFSET
+	_activity_tool_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_activity_tool_sprite.material = null
+	_activity_tool_sprite.light_mask = 1
+	_activity_tool_sprite.visible = false
+	add_child(_activity_tool_sprite)
 
 
 ## Swaps race body, racial accents, and per-slot integer gear offsets in place (zero queue_free churn).
@@ -236,6 +254,9 @@ func _apply_slot_offsets() -> void:
 			continue
 		var slot_off: Vector2i = _race_config.get_slot_offset(slot_key) if _race_config != null else Vector2i.ZERO
 		spr.offset = SPRITE_OFFSET + Vector2(float(slot_off.x) * dir_x, float(slot_off.y))
+	if _activity_tool_sprite != null:
+		var w_off: Vector2i = _race_config.get_slot_offset("weapon") if _race_config != null else Vector2i.ZERO
+		_activity_tool_sprite.offset = SPRITE_OFFSET + Vector2(float(w_off.x) * dir_x, float(w_off.y))
 
 
 ## Captures ordered SpriteFrames textures + exact flip_h & per-slot mirrored offsets for lightweight
@@ -320,7 +341,8 @@ func apply_equipped_items(equipped_ids: Dictionary) -> void:
 			else:
 				var sf: SpriteFrames = AsepriteFramesCache.get_frames(target_path)
 				spr.sprite_frames = sf
-				spr.visible = sf != null
+				var hide_for_act: bool = _activity_kind != 0 and (slot_key == "weapon" or slot_key == "offhand")
+				spr.visible = (sf != null) and not hide_for_act
 				spr.modulate = target_tint
 		elif not target_tint.is_equal_approx(current_tint):
 			_slot_loaded_tints[slot_key] = target_tint
@@ -340,6 +362,8 @@ func set_motion_state(anim_name: StringName, facing: int, climb_moving: bool) ->
 		return
 	var norm_facing: int = 1 if facing >= 0 else -1
 	var interrupted_attack: bool = _attack_timer > 0.0 and (anim_name == &"dodge" or anim_name == &"climb" or anim_name == &"cast")
+	if _activity_kind != 0 and (anim_name == &"dodge" or anim_name == &"climb"):
+		set_activity_state(0, 0)
 	if not interrupted_attack and _desired_anim == anim_name and _facing == norm_facing and _climb_moving == climb_moving:
 		return
 	var facing_changed: bool = (_facing != norm_facing)
@@ -378,6 +402,8 @@ func trigger_attack_anim(duration_sec: float = ATTACK_ANIM_DURATION_SEC) -> void
 		return
 	if _desired_anim == &"dodge" or _desired_anim == &"climb":
 		return
+	if _activity_kind != 0:
+		set_activity_state(0, 0)
 	var eff_dur: float = clampf(duration_sec, 0.18, 0.46)
 	_attack_timer = eff_dur
 	if _body_sprite.sprite_frames.has_animation(&"attack"):
@@ -387,6 +413,110 @@ func trigger_attack_anim(duration_sec: float = ATTACK_ANIM_DURATION_SEC) -> void
 		_body_sprite.frame_progress = 0.0
 		_body_sprite.play(&"attack")
 	_sync_all_gear_layers(true)
+
+
+## Drives dedicated gathering & crafting tool overlay animations (Slice 0.24).
+## Temporarily hides combat weapon + offhand layers and restores them immediately when activity_kind == 0.
+## Applies dynamic T0/T1/T2 tier tinting strictly to gathering tools; crafting tools stay neutral Color.WHITE.
+func set_activity_state(activity_kind: int, tool_tier: int) -> void:
+	if DisplayServer.get_name() == "headless" or _ui_preview_mode:
+		return
+	var eff_kind: int = activity_kind if (_desired_anim != &"dodge" and _desired_anim != &"climb") else 0
+	var eff_tier: int = clampi(tool_tier, 0, 2)
+	if eff_kind == _activity_kind and eff_tier == _activity_tool_tier:
+		return
+	var prev_kind: int = _activity_kind
+	_activity_kind = eff_kind
+	_activity_tool_tier = eff_tier
+	if _activity_tool_sprite == null:
+		return
+
+	var tag_name: StringName = _activity_kind_to_tag(_activity_kind)
+	if tag_name == &"":
+		_activity_tool_sprite.visible = false
+		if _activity_tool_sprite.is_playing():
+			_activity_tool_sprite.stop()
+		_restore_combat_hand_layers()
+		return
+
+	if _activity_tool_sprite.sprite_frames == null:
+		_activity_tool_sprite.sprite_frames = AsepriteFramesCache.get_frames(ACTIVITY_TOOLS_SHEET_PATH)
+	if _activity_tool_sprite.sprite_frames == null or not _activity_tool_sprite.sprite_frames.has_animation(tag_name):
+		_activity_tool_sprite.visible = false
+		_restore_combat_hand_layers()
+		return
+
+	for hand_slot: String in ["weapon", "offhand"]:
+		var hspr: AnimatedSprite2D = _slot_sprites.get(hand_slot, null) as AnimatedSprite2D
+		if hspr != null:
+			hspr.visible = false
+	_rebuild_active_sync_sprites()
+
+	_activity_tool_sprite.modulate = _get_activity_tool_tint(_activity_kind, _activity_tool_tier)
+	var eff_facing: int = _attack_locked_facing if _attack_facing_lock_timer > 0.0 else _facing
+	_activity_tool_sprite.flip_h = (eff_facing < 0)
+	_apply_slot_offsets()
+	_activity_tool_sprite.visible = true
+	if prev_kind != _activity_kind or _activity_tool_sprite.animation != tag_name:
+		_activity_tool_sprite.animation = tag_name
+		_activity_tool_sprite.frame = 0
+		_activity_tool_sprite.frame_progress = 0.0
+		_activity_tool_sprite.play(tag_name)
+	elif not _activity_tool_sprite.is_playing() and _activity_tool_sprite.sprite_frames.get_animation_loop(tag_name):
+		_activity_tool_sprite.play(tag_name)
+
+
+func _restore_combat_hand_layers() -> void:
+	for hand_slot: String in ["weapon", "offhand"]:
+		var hspr: AnimatedSprite2D = _slot_sprites.get(hand_slot, null) as AnimatedSprite2D
+		if hspr != null:
+			hspr.visible = (hspr.sprite_frames != null)
+	_rebuild_active_sync_sprites()
+	_sync_all_gear_layers(true)
+
+
+static func _activity_kind_to_tag(kind: int) -> StringName:
+	match kind:
+		PlayerCombatState.ActivityKind.MINING:
+			return &"mining"
+		PlayerCombatState.ActivityKind.LOGGING:
+			return &"logging"
+		PlayerCombatState.ActivityKind.BOTANY:
+			return &"botany"
+		PlayerCombatState.ActivityKind.SKINNING:
+			return &"skinning"
+		PlayerCombatState.ActivityKind.FISHING_WAIT:
+			return &"fishing_hold"
+		PlayerCombatState.ActivityKind.FISHING_REEL:
+			return &"fishing_reel"
+		PlayerCombatState.ActivityKind.CRAFT_SMITH:
+			return &"craft_smith"
+		PlayerCombatState.ActivityKind.CRAFT_COOK:
+			return &"craft_cook"
+		PlayerCombatState.ActivityKind.CRAFT_ALCHEMY:
+			return &"craft_alchemy"
+		PlayerCombatState.ActivityKind.CRAFT_GENERAL:
+			return &"craft_general"
+		_:
+			return &""
+
+
+static func _get_activity_tool_tint(kind: int, tool_tier: int) -> Color:
+	# Guardrail: Crafting tools ALWAYS render at neutral Color.WHITE to preserve natural hammer/ladle/flask colors.
+	if kind >= PlayerCombatState.ActivityKind.CRAFT_SMITH:
+		return Color.WHITE
+	if tool_tier <= 0:
+		return Color(0.82, 0.75, 0.68, 1.0) # Tier 0: weathered rustic iron/wood
+	if tool_tier == 1:
+		return Color(1.0, 1.0, 1.0, 1.0) # Tier 1: crisp forged iron / ashwood
+	# Tier 2: gleaming cobalt / obsidian / emerald heartwood per gathering discipline
+	match kind:
+		PlayerCombatState.ActivityKind.SKINNING:
+			return Color(0.86, 0.72, 1.0, 1.0) # Obsidian violet sheen
+		PlayerCombatState.ActivityKind.FISHING_WAIT, PlayerCombatState.ActivityKind.FISHING_REEL:
+			return Color(0.76, 1.0, 0.86, 1.0) # Fungal Heartwood sheen
+		_:
+			return Color(0.64, 0.86, 1.0, 1.0) # Deep Cobalt steel sheen
 
 
 ## Alpha-safe hit-flash: boosts brightness on the parent rig node so body, accents, and gear all flash together
@@ -434,6 +564,8 @@ func _apply_current_animation() -> void:
 	var flip_changed: bool = _body_sprite.flip_h != want_flip
 	if flip_changed:
 		_body_sprite.flip_h = want_flip
+		if _activity_tool_sprite != null and _activity_tool_sprite.visible:
+			_activity_tool_sprite.flip_h = want_flip
 
 	var anim_changed: bool = _body_sprite.animation != active_anim
 	if anim_changed:

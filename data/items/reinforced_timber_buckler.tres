@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/reinforced_timber_buckler.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "reinforced_timber_buckler"
+display_name = "Reinforced Timber Buckler"
+description = "Iron-banded timber buckler shaped at the Carpentry Workbench."
+rarity = 1
+item_type = 1
+equip_slot = 2
+bind_type = 1
+weapon_type = 10
+armor_weight = 0
+is_two_handed = false
+bonus_hp = 18.0
+bonus_damage = 0.0
+bonus_defense = 3.0
+max_durability = 100
+sell_value = 3
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/offhand_wooden_buckler.png"
+equip_tint = Color(0.92, 0.76, 0.56, 1)
+visual_color = Color(0.92, 0.76, 0.56, 1)

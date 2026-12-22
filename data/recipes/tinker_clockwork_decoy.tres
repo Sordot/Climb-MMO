@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/gadget_clockwork_decoy.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "tinker_clockwork_decoy"
+display_name = "Clockwork Decoy"
+profession_id = "tinkering"
+required_prof_level = 4
+requires_station = true
+required_station_id = "tinker_bench"
+requires_unlock = false
+ingredient_1_item_id = "cobalt_ore"
+ingredient_1_qty = 2
+ingredient_2_item_id = "petrified_wood"
+ingredient_2_qty = 2
+output_item = ExtResource("2_out")
+output_qty = 2
+profession_xp_reward = 60
+first_craft_char_xp = 55

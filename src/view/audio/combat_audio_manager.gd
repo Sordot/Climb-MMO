@@ -59,6 +59,12 @@ const SFX_PATHS: Dictionary = {
 	"portal_chime": "res://assets/audio/sfx/portal_chime.wav",
 	"gather_mine": "res://assets/audio/sfx/gather_mine.wav",
 	"gather_herb": "res://assets/audio/sfx/gather_herb.wav",
+	"gather_chop": "res://assets/audio/sfx/gather_chop.wav",
+	"gather_skin": "res://assets/audio/sfx/gather_skin.wav",
+	"craft_anvil_tap": "res://assets/audio/sfx/craft_anvil_tap.wav",
+	"craft_sizzle": "res://assets/audio/sfx/craft_sizzle.wav",
+	"craft_bubble": "res://assets/audio/sfx/craft_bubble.wav",
+	"craft_work": "res://assets/audio/sfx/craft_work.wav",
 	"footstep_moss": "res://assets/audio/sfx/footstep_moss.wav",
 	"enemy_dissolve": "res://assets/audio/sfx/enemy_dissolve.wav",
 	"boss_shatter": "res://assets/audio/sfx/boss_shatter.wav",
@@ -71,6 +77,10 @@ const SFX_PATHS: Dictionary = {
 	"ui_loot_epic": "res://assets/audio/sfx/ui_loot_epic.wav",
 	"ui_quest_accept": "res://assets/audio/sfx/ui_quest_accept.wav",
 	"ui_quest_complete": "res://assets/audio/sfx/ui_quest_complete.wav",
+	"fish_bite_chime": "res://assets/audio/sfx/fish_bite_chime.wav",
+	"water_splash": "res://assets/audio/sfx/water_splash.wav",
+	"fish_catch": "res://assets/audio/sfx/fish_catch.wav",
+	"bomb_pop": "res://assets/audio/sfx/bomb_pop.wav",
 }
 
 const AMBIENCE_PATHS: Dictionary = {

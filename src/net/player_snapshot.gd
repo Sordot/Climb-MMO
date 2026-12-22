@@ -48,6 +48,10 @@ var chi_empowered: bool = false
 var is_stealthed: bool = false
 var channel_label: String = ""
 var statuses: Array = []
+## Packed into flags bits 8..11 (0..15, PlayerCombatState.ActivityKind) — zero extra packet elements.
+var activity_kind: int = 0
+## Packed into flags bits 12..13 (0..3, gathering tool tier 0/1/2) — zero extra packet elements.
+var activity_tool_tier: int = 0
 
 
 func to_packet() -> Array:
@@ -68,6 +72,8 @@ func to_packet() -> Array:
 		flags |= 1 << 6
 	if is_stealthed:
 		flags |= 1 << 7
+	flags |= (clampi(activity_kind, 0, 15) & 0xF) << 8
+	flags |= (clampi(activity_tool_tier, 0, 3) & 0x3) << 12
 
 	return [
 		peer_id,
@@ -134,6 +140,8 @@ static func from_packet(data: Array) -> PlayerSnapshot:
 	snap.is_ghost = (flags & (1 << 5)) != 0
 	snap.chi_empowered = (flags & (1 << 6)) != 0
 	snap.is_stealthed = (flags & (1 << 7)) != 0
+	snap.activity_kind = (flags >> 8) & 0xF
+	snap.activity_tool_tier = (flags >> 12) & 0x3
 	snap.auto_run_timer = float(data[10])
 	snap.dodge_timer = float(data[11])
 	snap.dodge_cooldown = float(data[12])

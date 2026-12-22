@@ -7,6 +7,10 @@ signal vendor_range_exited()
 signal bank_range_exited()
 signal npc_dialogue_range_exited()
 signal boss_slain(boss_name: String)
+signal nearby_stations_changed(station_ids: PackedStringArray)
+signal item_targeting_changed(active: bool, item_id: String)
+signal targeted_item_confirmed(item_id: String, target_pos: Vector2)
+signal targeted_item_rejected(reason: String)
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/entities/player/player.tscn")
 const REMOTE_PROXY_SCENE: PackedScene = preload("res://scenes/entities/player/remote_player_proxy.tscn")
@@ -37,6 +41,8 @@ const PEER_NPC_OVERLAP_DX: float = 44.0
 const PEER_NPC_OVERLAP_DY: float = 40.0
 const SKILL_BUFFER_WINDOW_SEC: float = 0.14
 const SKILL_BUFFER_LEAD_SEC: float = 0.025
+const SKINNABLE_CORPSE_POOL_SIZE: int = 16
+const WORLD_GADGET_POOL_SIZE: int = 12
 
 var _floor_configs: Dictionary = {}
 var _floor_scenes: Dictionary = {}
@@ -55,7 +61,8 @@ var _has_loaded_initial_floor: bool = false
 var _local_step_timer: float = 0.0
 var _local_ladder_timer: float = 0.0
 var _local_gather_timer: float = 0.0
-var _was_local_gathering: bool = false
+var _last_local_activity_kind: int = 0
+var _cached_tool_tiers: Dictionary = {"mining": -1, "logging": -1, "botany": -1, "skinning": -1, "fishing": -1}
 var _was_local_stealthed: bool = false
 var _afterimage_remaining: int = 0
 var _afterimage_timer: float = 0.0
@@ -99,6 +106,24 @@ var _enemy_proxies: Dictionary = {}
 var _projectile_proxies: Dictionary = {}
 ## trap_uid -> TrapProxy
 var _trap_proxies: Dictionary = {}
+## Pre-pooled client SkinnableCorpseProxy instances (zero queue_free churn).
+var _skinnable_corpse_pool: Array[SkinnableCorpseProxy] = []
+var _world_gadget_pool: Array[WorldGadgetProxy] = []
+var _fishing_overlay: FishingLineOverlay = null
+var _targeting_overlay: TargetingReticleOverlay = null
+var _targeting_active: bool = false
+var _targeting_item_id: String = ""
+var _targeting_mode: int = int(ItemConfig.TargetingMode.INSTANT_SELF)
+var _targeting_range_px: float = 260.0
+var _targeting_effect_radius_px: float = 84.0
+var _targeting_accent_col: Color = Color.WHITE
+var _targeting_last_result: Dictionary = {}
+var _suppress_lmb_until_release: bool = false
+var _suppress_rmb_until_release: bool = false
+var _is_current_floor_dungeon: bool = false
+var _current_arena_sealed: bool = false
+var _cached_skinning_level: int = 1
+var _cached_nearby_stations: PackedStringArray = PackedStringArray()
 var _party_member_ids: Array[int] = []
 var _pending_movement_config: MovementConfig = null
 
@@ -126,6 +151,21 @@ func clear_world() -> void:
 	_enemy_proxies.clear()
 	_projectile_proxies.clear()
 	_trap_proxies.clear()
+	_skinnable_corpse_pool.clear()
+	_world_gadget_pool.clear()
+	if is_instance_valid(_fishing_overlay):
+		_fishing_overlay.clear_all()
+	_fishing_overlay = null
+	if _targeting_active:
+		cancel_item_targeting()
+	_targeting_overlay = null
+	_suppress_lmb_until_release = false
+	_suppress_rmb_until_release = false
+	_is_current_floor_dungeon = false
+	_current_arena_sealed = false
+	if not _cached_nearby_stations.is_empty():
+		_cached_nearby_stations = PackedStringArray()
+		nearby_stations_changed.emit(_cached_nearby_stations)
 	_local_player = null
 	_local_visuals = null
 	_camera = null
@@ -171,6 +211,8 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 	add_child(_current_floor)
 
 	var floor_cfg: FloorConfig = _floor_configs.get(floor_id, null) as FloorConfig
+	_is_current_floor_dungeon = floor_cfg != null and floor_cfg.is_dungeon
+	_current_arena_sealed = false
 	_current_atmosphere = floor_cfg.atmosphere if floor_cfg != null else null
 	if DisplayServer.get_name() != "headless" and _current_atmosphere != null:
 		_atmosphere_layer = FloorAtmosphereLayer.new()
@@ -184,6 +226,41 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 	_vfx_layer.name = "CombatVfxLayer"
 	_vfx_layer.set_bot_lightweight_mode(_bot_enabled)
 	_current_floor.add_child(_vfx_layer)
+
+	# Pre-pool SkinnableCorpseProxy instances for this floor (zero runtime queue_free churn).
+	_skinnable_corpse_pool.clear()
+	if DisplayServer.get_name() != "headless":
+		var corpse_root: Node2D = Node2D.new()
+		corpse_root.name = "SkinnableCorpses"
+		corpse_root.z_index = -1
+		_current_floor.add_child(corpse_root)
+		for _ci: int in range(SKINNABLE_CORPSE_POOL_SIZE):
+			var cproxy: SkinnableCorpseProxy = SkinnableCorpseProxy.new()
+			corpse_root.add_child(cproxy)
+			_skinnable_corpse_pool.append(cproxy)
+
+		_fishing_overlay = FishingLineOverlay.new()
+		_fishing_overlay.name = "FishingLineOverlay"
+		_fishing_overlay.local_peer_id = local_peer_id
+		_fishing_overlay.peer_pos_resolver = _resolve_peer_world_pos
+		_fishing_overlay.peer_facing_resolver = _resolve_peer_facing
+		_fishing_overlay.peer_race_resolver = _resolve_peer_race
+		_current_floor.add_child(_fishing_overlay)
+
+		_world_gadget_pool.clear()
+		var gadget_root: Node2D = Node2D.new()
+		gadget_root.name = "ActiveWorldGadgets"
+		gadget_root.z_index = 1
+		_current_floor.add_child(gadget_root)
+		for _gi: int in range(WORLD_GADGET_POOL_SIZE):
+			var gproxy: WorldGadgetProxy = WorldGadgetProxy.new()
+			gadget_root.add_child(gproxy)
+			_world_gadget_pool.append(gproxy)
+
+		if not _bot_enabled:
+			_targeting_overlay = TargetingReticleOverlay.new()
+			_targeting_overlay.name = "TargetingReticleOverlay"
+			_current_floor.add_child(_targeting_overlay)
 
 	_local_player = PLAYER_SCENE.instantiate() as PlayerController
 	_local_player.name = "LocalPlayer_%d" % local_peer_id
@@ -211,6 +288,7 @@ func load_floor(floor_id: String, spawn_pos: Vector2, local_peer_id: int, layer_
 
 	_sync_corpse_marker()
 	_refresh_gathering_node_visuals()
+	_refresh_fishing_pool_visuals()
 	_refresh_explorer_cache_visuals()
 	_refresh_lore_landmark_visuals()
 	_update_zone_ambience()
@@ -283,6 +361,151 @@ func on_phase_changed(new_layer_id: String = "") -> void:
 			tproxy.queue_free()
 	_trap_proxies.clear()
 
+	# Deactivate pooled skinnable corpses & world gadgets in place (zero queue_free churn).
+	for cproxy: SkinnableCorpseProxy in _skinnable_corpse_pool:
+		if is_instance_valid(cproxy):
+			cproxy.deactivate()
+	for gproxy: WorldGadgetProxy in _world_gadget_pool:
+		if is_instance_valid(gproxy):
+			gproxy.deactivate()
+	if is_instance_valid(_fishing_overlay):
+		_fishing_overlay.clear_all()
+
+
+func sync_active_gadgets(gadgets_data: Array) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var used: int = mini(gadgets_data.size(), _world_gadget_pool.size())
+	for i: int in range(used):
+		var gproxy: WorldGadgetProxy = _world_gadget_pool[i]
+		if not is_instance_valid(gproxy):
+			continue
+		var entry: Array = gadgets_data[i] as Array
+		if entry.size() < 9:
+			gproxy.deactivate()
+			continue
+		gproxy.configure_gadget(
+			int(entry[0]),
+			str(entry[1]),
+			Vector2(float(entry[2]), float(entry[3])),
+			float(entry[4]),
+			float(entry[5]),
+			float(entry[6]),
+			float(entry[7]),
+			float(entry[8])
+		)
+	for i: int in range(used, _world_gadget_pool.size()):
+		var gproxy: WorldGadgetProxy = _world_gadget_pool[i]
+		if is_instance_valid(gproxy) and gproxy.active:
+			gproxy.deactivate()
+
+
+func sync_fishing_state(peer_id: int, phase: int, _pool_uid: String, bobber_pos: Vector2, bite_window_sec: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if is_instance_valid(_fishing_overlay):
+		_fishing_overlay.set_peer_fishing(peer_id, phase, bobber_pos, bite_window_sec)
+
+
+func _resolve_peer_world_pos(peer_id: int) -> Vector2:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		return _local_player.global_position
+	var rproxy: RemotePlayerProxy = _remote_proxies.get(peer_id, null) as RemotePlayerProxy
+	if is_instance_valid(rproxy):
+		return rproxy.global_position
+	return Vector2.ZERO
+
+
+func _resolve_peer_facing(peer_id: int) -> int:
+	if peer_id == _local_peer_id and is_instance_valid(_local_player):
+		return _local_player.facing
+	var rproxy: RemotePlayerProxy = _remote_proxies.get(peer_id, null) as RemotePlayerProxy
+	if is_instance_valid(rproxy):
+		return rproxy.get_facing()
+	return 1
+
+
+func _resolve_peer_race(peer_id: int) -> String:
+	if peer_id == _local_peer_id:
+		if _last_local_snap != null and not _last_local_snap.race_id.is_empty():
+			return _last_local_snap.race_id
+		return "human"
+	var rproxy: RemotePlayerProxy = _remote_proxies.get(peer_id, null) as RemotePlayerProxy
+	if is_instance_valid(rproxy):
+		return rproxy.get_race_id()
+	return "human"
+
+
+func set_local_tool_tiers(tiers: Dictionary) -> void:
+	var changed: bool = false
+	for k: String in ["mining", "logging", "botany", "skinning", "fishing"]:
+		var next_v: int = int(tiers.get(k, -1))
+		if int(_cached_tool_tiers.get(k, -1)) != next_v:
+			_cached_tool_tiers[k] = next_v
+			changed = true
+	if not changed:
+		return
+	_refresh_gathering_node_visuals()
+	_refresh_fishing_pool_visuals()
+	var skin_tier: int = int(_cached_tool_tiers.get("skinning", -1))
+	for cproxy: SkinnableCorpseProxy in _skinnable_corpse_pool:
+		if is_instance_valid(cproxy):
+			cproxy.set_local_tool_tier(skin_tier)
+
+
+func is_local_channeling_activity() -> bool:
+	if is_instance_valid(_fishing_overlay) and _fishing_overlay.is_peer_fishing(_local_peer_id):
+		return true
+	if _last_local_snap == null or _last_local_snap.is_ghost:
+		return false
+	var act: int = _last_local_snap.activity_kind
+	return act != 0 and act != PlayerCombatState.ActivityKind.FISHING_REEL
+
+
+func sync_skinnable_corpses(corpses_data: Array) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var used_count: int = mini(corpses_data.size(), _skinnable_corpse_pool.size())
+	var skin_tier: int = int(_cached_tool_tiers.get("skinning", -1))
+	for i: int in range(used_count):
+		var cproxy: SkinnableCorpseProxy = _skinnable_corpse_pool[i]
+		if not is_instance_valid(cproxy):
+			continue
+		var entry: Array = corpses_data[i] as Array
+		if entry.size() < 7:
+			cproxy.deactivate()
+			continue
+		var req_tool_t: int = int(entry[7]) if entry.size() >= 8 else 0
+		cproxy.configure_corpse(
+			int(entry[0]),
+			str(entry[1]),
+			str(entry[2]),
+			int(entry[3]),
+			Vector2(float(entry[4]), float(entry[5])),
+			float(entry[6]),
+			_cached_skinning_level,
+			req_tool_t,
+			skin_tier
+		)
+	for i: int in range(used_count, _skinnable_corpse_pool.size()):
+		var cproxy: SkinnableCorpseProxy = _skinnable_corpse_pool[i]
+		if is_instance_valid(cproxy) and cproxy.active:
+			cproxy.deactivate()
+
+
+func set_local_skinning_level(skin_lv: int) -> void:
+	var clamped: int = maxi(1, skin_lv)
+	if clamped == _cached_skinning_level:
+		return
+	_cached_skinning_level = clamped
+	for cproxy: SkinnableCorpseProxy in _skinnable_corpse_pool:
+		if is_instance_valid(cproxy) and cproxy.active:
+			cproxy.refresh_skin_level(_cached_skinning_level)
+
+
+func get_nearby_station_ids() -> PackedStringArray:
+	return _cached_nearby_stations
+
 
 func set_party_members(member_ids: Array[int]) -> void:
 	_party_member_ids = member_ids.duplicate()
@@ -297,18 +520,172 @@ func set_ui_panel_blocks_skills(blocked: bool) -> void:
 	_ui_panel_blocks_skills = blocked
 	if blocked:
 		_clear_skill_buffer()
+		if _targeting_active:
+			cancel_item_targeting()
 
 
 func set_text_input_focused(focused: bool) -> void:
 	_text_input_focused = focused
 	if focused:
 		_clear_skill_buffer()
+		if _targeting_active:
+			cancel_item_targeting()
 
 
 func set_map_open(open: bool) -> void:
 	_map_overlay_open = open
 	if open:
 		_clear_skill_buffer()
+		if _targeting_active:
+			cancel_item_targeting()
+
+
+func is_item_targeting_active() -> bool:
+	return _targeting_active
+
+
+func get_targeting_item_id() -> String:
+	return _targeting_item_id
+
+
+func is_local_in_safe_hub() -> bool:
+	if not is_instance_valid(_current_floor) or not is_instance_valid(_local_player):
+		return _current_layer_id == "hub"
+	if _current_layer_id == "hub":
+		return true
+	return CombatZoneRuntime.is_point_in_safe_hub(_current_floor, _local_player.global_position, _is_current_floor_dungeon)
+
+
+func begin_item_targeting(item_id: String, latch_rmb_release: bool = false) -> bool:
+	if _bot_enabled or _is_ghost or not is_instance_valid(_local_player):
+		return false
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null or not cfg.uses_world_targeting():
+		return false
+	_targeting_active = true
+	_targeting_item_id = item_id
+	_targeting_mode = int(cfg.targeting_mode)
+	_targeting_range_px = cfg.throw_range_px if cfg.throw_range_px > 0.0 else (CombatZoneRuntime.BOMB_DEFAULT_RANGE_PX if cfg.targeting_mode == ItemConfig.TargetingMode.BALLISTIC_THROW else CombatZoneRuntime.GROUND_PLACE_DEFAULT_RANGE_PX)
+	_targeting_effect_radius_px = cfg.effect_radius_px if cfg.effect_radius_px > 0.0 else 84.0
+	if cfg.item_id == "gadget_prism_signal_flare":
+		_targeting_accent_col = Color(0.38, 0.96, 1.0, 0.92)
+	elif cfg.item_id == "gadget_clockwork_decoy":
+		_targeting_accent_col = Color(0.98, 0.80, 0.30, 0.92)
+	else:
+		_targeting_accent_col = Color(1.0, 0.72, 0.24, 0.92)
+	# Guardrail #1: Latch opening RMB (e.g., Bag right-click) until released so same-frame RMB never auto-cancels!
+	_suppress_rmb_until_release = latch_rmb_release or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	_clear_skill_buffer()
+	if is_instance_valid(_vfx_layer):
+		_vfx_layer.set_aim_reticle(false, Vector2.ZERO)
+	_update_targeting_overlay_now()
+	item_targeting_changed.emit(true, _targeting_item_id)
+	return true
+
+
+func cancel_item_targeting() -> void:
+	if not _targeting_active:
+		return
+	_targeting_active = false
+	_targeting_item_id = ""
+	_targeting_last_result = {}
+	if is_instance_valid(_targeting_overlay):
+		_targeting_overlay.hide_reticle()
+	item_targeting_changed.emit(false, "")
+
+
+func confirm_item_targeting_at_cursor() -> bool:
+	if not _targeting_active or not is_instance_valid(_local_player):
+		return false
+	_update_targeting_overlay_now()
+	var is_valid: bool = bool(_targeting_last_result.get("valid", false))
+	var tpos: Vector2 = _targeting_last_result.get("target_pos", _local_player.get_global_mouse_position()) as Vector2
+	var reason: String = str(_targeting_last_result.get("reason", ""))
+	if not is_valid:
+		# Guardrail #2: Crimson/blocked click refuses cleanly without consuming item or exiting Targeting Mode!
+		targeted_item_rejected.emit(reason if not reason.is_empty() else "Cannot place there.")
+		return false
+	var confirmed_id: String = _targeting_item_id
+	# Guardrail #1: 1-frame LMB release latch so confirming a throw never fires a stray basic weapon attack!
+	_suppress_lmb_until_release = true
+	cancel_item_targeting()
+	targeted_item_confirmed.emit(confirmed_id, tpos)
+	return true
+
+
+func _update_targeting_overlay_now() -> void:
+	if not _targeting_active or not is_instance_valid(_local_player):
+		return
+	var feet_pos: Vector2 = _local_player.global_position
+	var mouse_world: Vector2 = _local_player.get_global_mouse_position()
+	var race_id: String = _last_local_snap.race_id if _last_local_snap != null else "human"
+	var rcfg: RaceConfig = RaceRegistry.get_race(race_id)
+	var wep_off: Vector2i = rcfg.get_slot_offset("weapon") if rcfg != null else Vector2i.ZERO
+	if is_instance_valid(_targeting_overlay):
+		_targeting_last_result = _targeting_overlay.update_preview(
+			_targeting_mode,
+			feet_pos,
+			mouse_world,
+			_targeting_range_px,
+			_targeting_effect_radius_px,
+			_current_floor,
+			_is_current_floor_dungeon,
+			_current_arena_sealed,
+			wep_off,
+			_local_player.facing,
+			_targeting_accent_col
+		)
+	else:
+		# Headless fallback verdict for automated verification tests.
+		if _targeting_mode == int(ItemConfig.TargetingMode.BALLISTIC_THROW):
+			var launch: Dictionary = CombatZoneRuntime.compute_ballistic_launch(feet_pos, mouse_world, _targeting_range_px, wep_off, _local_player.facing)
+			var clamped_t: Vector2 = launch.get("target_pos", mouse_world) as Vector2
+			var ok_b: bool = not CombatZoneRuntime.is_point_in_safe_hub(_current_floor, feet_pos, _is_current_floor_dungeon) and not CombatZoneRuntime.is_point_in_safe_hub(_current_floor, clamped_t, _is_current_floor_dungeon)
+			_targeting_last_result = {"valid": ok_b, "target_pos": clamped_t, "reason": "" if ok_b else "Safe Zone Hub"}
+		else:
+			var space_st: PhysicsDirectSpaceState2D = _local_player.get_world_2d().direct_space_state if _local_player.is_inside_tree() and _local_player.get_world_2d() != null else null
+			var gp_chk: Dictionary = CombatZoneRuntime.validate_ground_place_target(
+				_current_floor,
+				space_st,
+				feet_pos,
+				mouse_world,
+				_targeting_range_px,
+				_is_current_floor_dungeon,
+				_current_arena_sealed,
+				_local_player.facing
+			)
+			_targeting_last_result = {
+				"valid": bool(gp_chk.get("ok", false)),
+				"target_pos": gp_chk.get("position", mouse_world) as Vector2,
+				"reason": str(gp_chk.get("reason", "")),
+			}
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _targeting_active:
+		return
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if not mb.pressed:
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				_suppress_lmb_until_release = false
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
+				_suppress_rmb_until_release = false
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT:
+			if _suppress_rmb_until_release:
+				get_viewport().set_input_as_handled()
+				return
+			cancel_item_targeting()
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			# Guardrail #1: Never fire a throw when clicking over interactive HUD controls!
+			if _is_pointer_over_interactive_ui():
+				return
+			confirm_item_targeting_at_cursor()
+			get_viewport().set_input_as_handled()
+			return
 
 
 func _get_camera_world_x_bounds() -> Vector2:
@@ -439,6 +816,7 @@ func apply_dungeon_state(arena_sealed: bool, boss_defeated: bool) -> void:
 	var newly_slain: bool = _dungeon_state_initialized and boss_defeated and not _boss_was_defeated
 	_dungeon_state_initialized = true
 	_boss_was_defeated = boss_defeated
+	_current_arena_sealed = arena_sealed
 	_current_floor.set_arena_sealed(arena_sealed)
 	_current_floor.set_boss_defeated(boss_defeated)
 
@@ -495,6 +873,16 @@ func _refresh_gathering_node_visuals() -> void:
 	for node: GatheringNode in _current_floor.get_gathering_nodes():
 		var rem: float = float(_personal_node_cooldowns.get(node.node_uid, 0.0))
 		node.set_personal_cooldown(rem)
+		if node.config != null:
+			node.set_local_tool_tier(int(_cached_tool_tiers.get(node.config.profession_id, -1)))
+
+
+func _refresh_fishing_pool_visuals() -> void:
+	if not is_instance_valid(_current_floor):
+		return
+	var rod_tier: int = int(_cached_tool_tiers.get("fishing", -1))
+	for pool: FishingPool in _current_floor.get_fishing_pools():
+		pool.set_local_tool_tier(rod_tier)
 
 
 func set_personal_cache_cooldowns(cooldowns_by_uid: Dictionary) -> void:
@@ -578,16 +966,40 @@ func sample_and_predict(delta: float) -> Array:
 			elif absf(move_input) > 0.1:
 				aim_dir = Vector2(signf(move_input), 0.0)
 
-		# Subtle client-only mouse-aim reticle for ranged weapons / casters (disabled on headless or when UI panels open).
+		# Subtle client-only mouse-aim reticle for ranged weapons / casters (disabled when item targeting or UI panels open).
 		if is_instance_valid(_vfx_layer):
-			var show_reticle: bool = is_ranged_aim_class and not _is_ghost and not _ui_panel_blocks_skills
+			var show_reticle: bool = is_ranged_aim_class and not _is_ghost and not _ui_panel_blocks_skills and not _targeting_active
 			_vfx_layer.set_aim_reticle(show_reticle, mouse_world)
 
+		# Clear mouse-button latches once physical buttons are released.
+		if _suppress_lmb_until_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_suppress_lmb_until_release = false
+		if _suppress_rmb_until_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			_suppress_rmb_until_release = false
+
 		# Suppress ALL combat skills while any UI panel (M, C, T, I, Vendor) is open,
-		# and suppress LMB/RMB whenever hovering interactive HUD/Dev Overlay buttons.
+		# and suppress LMB/RMB while Targeting Mode is active, LMB release latch is held, or hovering HUD buttons.
 		var allow_all_skills: bool = not _ui_panel_blocks_skills
-		var allow_mouse_skills: bool = allow_all_skills and not _is_pointer_over_interactive_ui()
+		var allow_mouse_skills: bool = (
+			allow_all_skills
+			and not _targeting_active
+			and not _suppress_lmb_until_release
+			and not _is_pointer_over_interactive_ui()
+		)
 		frame = PlayerInputFrame.sample_local(seq, aim_dir, allow_mouse_skills, allow_all_skills)
+
+		# Auto-cancel Targeting Mode cleanly on Dodge Roll, Ladder Climb, Ghost, or UI overlay.
+		if _targeting_active:
+			if (
+				_is_ghost
+				or _ui_panel_blocks_skills
+				or frame.dodge_just_pressed
+				or _local_player.current_state == PlayerController.MoveState.DODGE_ROLL
+				or _local_player.current_state == PlayerController.MoveState.CLIMB
+			):
+				cancel_item_targeting()
+			else:
+				_update_targeting_overlay_now()
 
 		# Buffer hygiene & 140 ms skill input buffer:
 		# Clear stale buffered attacks immediately on Dodge Roll, Ghost state, or defensive RMB cancel.
@@ -725,29 +1137,78 @@ func _step_local_movement_feedback(prev_state: PlayerController.MoveState, prev_
 	else:
 		_local_ladder_timer = 0.06
 
-	# Rhythmic gathering sounds & particle bursts (mining vs. herb harvesting).
-	var is_gathering_now: bool = (
-		_last_local_snap != null
-		and _last_local_snap.cast_progress > 0.001
-		and _last_local_snap.channel_label.begins_with("Gathering ")
+	# Rhythmic gathering & crafting activity sounds & pooled particle bursts (Slice 0.24).
+	var cur_act: int = 0
+	if _last_local_snap != null and not _last_local_snap.is_ghost:
+		cur_act = _last_local_snap.activity_kind
+	var has_rhythmic_beat: bool = (
+		cur_act == PlayerCombatState.ActivityKind.MINING
+		or cur_act == PlayerCombatState.ActivityKind.LOGGING
+		or cur_act == PlayerCombatState.ActivityKind.BOTANY
+		or cur_act == PlayerCombatState.ActivityKind.SKINNING
+		or cur_act == PlayerCombatState.ActivityKind.CRAFT_SMITH
+		or cur_act == PlayerCombatState.ActivityKind.CRAFT_COOK
+		or cur_act == PlayerCombatState.ActivityKind.CRAFT_ALCHEMY
+		or cur_act == PlayerCombatState.ActivityKind.CRAFT_GENERAL
 	)
-	if is_gathering_now:
-		var lower_lbl: String = _last_local_snap.channel_label.to_lower()
-		var is_mining: bool = lower_lbl.contains("iron") or lower_lbl.contains("ore") or lower_lbl.contains("seam") or lower_lbl.contains("cobalt") or lower_lbl.contains("vein")
-		if not _was_local_gathering:
+	if has_rhythmic_beat:
+		if cur_act != _last_local_activity_kind:
 			_local_gather_timer = 0.0
 		_local_gather_timer -= delta
 		if _local_gather_timer <= 0.0:
-			_local_gather_timer = 0.58
-			var sfx_id: String = "gather_mine" if is_mining else "gather_herb"
-			if _audio_manager != null:
-				_audio_manager.play_movement_sfx(sfx_id, feet_pos, feet_pos, true, -1.5)
-			if is_instance_valid(_vfx_layer):
-				var puff_col: Color = Color(1.0, 0.82, 0.45, 0.92) if is_mining else Color(0.36, 0.96, 0.72, 0.88)
-				_vfx_layer.spawn_dust_burst(feet_pos + Vector2(float(_local_player.facing) * 14.0, -14.0), 4, 52.0, 48.0, puff_col)
+			_local_gather_timer = 0.54
+			_emit_activity_feedback_beat(cur_act, feet_pos, float(_local_player.facing), true)
 	else:
 		_local_gather_timer = 0.0
-	_was_local_gathering = is_gathering_now
+	_last_local_activity_kind = cur_act
+
+
+func _emit_activity_feedback_beat(act_kind: int, feet_pos: Vector2, dir_x: float, is_local_actor: bool) -> void:
+	var sfx_id: String = ""
+	var puff_col: Color = Color(0.95, 0.88, 0.68, 0.88)
+	var puff_y: float = -16.0
+	var puff_cnt: int = 4 if is_local_actor else 3
+	match act_kind:
+		PlayerCombatState.ActivityKind.MINING:
+			sfx_id = "gather_mine"
+			puff_col = Color(1.0, 0.84, 0.44, 0.94)
+			puff_y = -12.0
+		PlayerCombatState.ActivityKind.LOGGING:
+			sfx_id = "gather_chop"
+			puff_col = Color(0.78, 0.56, 0.34, 0.92)
+			puff_y = -18.0
+		PlayerCombatState.ActivityKind.BOTANY:
+			sfx_id = "gather_herb"
+			puff_col = Color(0.36, 0.96, 0.72, 0.90)
+			puff_y = -10.0
+		PlayerCombatState.ActivityKind.SKINNING:
+			sfx_id = "gather_skin"
+			puff_col = Color(0.96, 0.82, 0.48, 0.90)
+			puff_y = -9.0
+		PlayerCombatState.ActivityKind.CRAFT_SMITH:
+			sfx_id = "craft_anvil_tap"
+			puff_col = Color(1.0, 0.68, 0.24, 0.95)
+			puff_y = -18.0
+		PlayerCombatState.ActivityKind.CRAFT_COOK:
+			sfx_id = "craft_sizzle"
+			puff_col = Color(0.94, 0.88, 0.74, 0.82)
+			puff_y = -20.0
+		PlayerCombatState.ActivityKind.CRAFT_ALCHEMY:
+			sfx_id = "craft_bubble"
+			puff_col = Color(0.42, 0.96, 0.88, 0.90)
+			puff_y = -22.0
+		PlayerCombatState.ActivityKind.CRAFT_GENERAL:
+			sfx_id = "craft_work"
+			puff_col = Color(0.92, 0.84, 0.64, 0.86)
+			puff_y = -18.0
+		_:
+			return
+	if _audio_manager != null and not sfx_id.is_empty():
+		var listener_pos: Vector2 = feet_pos if is_local_actor else get_local_player_position()
+		_audio_manager.play_movement_sfx(sfx_id, feet_pos, listener_pos, is_local_actor, -1.8 if is_local_actor else -2.6)
+	if is_instance_valid(_vfx_layer):
+		var sign_x: float = 1.0 if dir_x >= 0.0 else -1.0
+		_vfx_layer.spawn_dust_burst(feet_pos + Vector2(sign_x * 15.0, puff_y), puff_cnt, 48.0, 46.0, puff_col)
 
 
 func _on_remote_movement_feedback(kind: String, world_pos: Vector2, intensity: float) -> void:
@@ -765,12 +1226,27 @@ func _on_remote_movement_feedback(kind: String, world_pos: Vector2, intensity: f
 	elif kind == "mantle":
 		if _audio_manager != null:
 			_audio_manager.play_movement_sfx("mantle_scuff", world_pos, listener_pos, false, -3.0)
-	elif kind == "gather_mine" or kind == "gather_herb":
-		if _audio_manager != null:
-			_audio_manager.play_movement_sfx(kind, world_pos, listener_pos, false, -2.0)
-		if is_instance_valid(_vfx_layer):
-			var puff_col: Color = Color(1.0, 0.82, 0.45, 0.85) if kind == "gather_mine" else Color(0.36, 0.96, 0.72, 0.80)
-			_vfx_layer.spawn_dust_burst(world_pos + Vector2(0.0, -14.0), 3, 42.0, 38.0, puff_col)
+	elif kind.begins_with("act_"):
+		var r_act: int = 0
+		match kind:
+			"act_mine":
+				r_act = PlayerCombatState.ActivityKind.MINING
+			"act_chop":
+				r_act = PlayerCombatState.ActivityKind.LOGGING
+			"act_botany":
+				r_act = PlayerCombatState.ActivityKind.BOTANY
+			"act_skin":
+				r_act = PlayerCombatState.ActivityKind.SKINNING
+			"act_smith":
+				r_act = PlayerCombatState.ActivityKind.CRAFT_SMITH
+			"act_cook":
+				r_act = PlayerCombatState.ActivityKind.CRAFT_COOK
+			"act_alchemy":
+				r_act = PlayerCombatState.ActivityKind.CRAFT_ALCHEMY
+			"act_general":
+				r_act = PlayerCombatState.ActivityKind.CRAFT_GENERAL
+		if r_act != 0:
+			_emit_activity_feedback_beat(r_act, world_pos, intensity, false)
 	elif kind == "step_run" or kind == "step_walk":
 		if _audio_manager != null:
 			var r_step_sfx: String = "footstep_moss" if _current_floor_id == "floor_04" else "footstep_stone"
@@ -997,6 +1473,28 @@ func play_combat_events(events: Array) -> void:
 						_vfx_layer.spawn_directional_puff_burst(world_pos, 1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
 						_vfx_layer.spawn_directional_puff_burst(world_pos, -1.0, 6, 48.0, 110.0, -48.0, -8.0, Color(0.68, 0.72, 0.64, 0.88))
 
+		elif kind == "bomb_explosion":
+			var blast_r: float = float(ev[4]) if ev.size() >= 5 else 84.0
+			var actor_peer_b: int = int(ev[6]) if ev.size() >= 7 else 0
+			var sfx_b: String = str(ev[7]) if ev.size() >= 8 else "bomb_pop"
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_bomb_explosion(world_pos, blast_r, Color.hex(int(ev[3])))
+			if _audio_manager != null and not sfx_b.is_empty():
+				_audio_manager.play_sfx(sfx_b, world_pos, listener_pos, actor_peer_b == _local_peer_id)
+			if not _bot_enabled and is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 520.0:
+				_camera.add_trauma(0.32, Vector2(0.0, -0.75))
+
+		elif kind == "gadget_toss":
+			var end_p: Vector2 = Vector2(float(ev[4]), float(ev[5])) if ev.size() >= 6 else world_pos
+			if is_instance_valid(_vfx_layer):
+				_vfx_layer.spawn_gadget_toss_arc(world_pos, end_p, Color.hex(int(ev[3])))
+
+		elif kind == "gadget_throw":
+			var actor_peer_gt: int = int(ev[4]) if ev.size() >= 5 else 0
+			var dir_x_gt: int = int(roundf(float(ev[5]))) if ev.size() >= 6 else 1
+			if actor_peer_gt > 0:
+				_trigger_player_ranged_release(actor_peer_gt, 1 if dir_x_gt >= 0 else -1, false)
+
 		elif kind == "tremor_hit":
 			var trauma: float = float(ev[4])
 			if is_instance_valid(_camera) and listener_pos.distance_to(world_pos) <= 720.0:
@@ -1170,6 +1668,7 @@ func _reconcile_local_player(snap: PlayerSnapshot, fixed_delta: float) -> void:
 		pvis.set_chi_visual(snap.chi_empowered)
 		pvis.set_stealth_visual(snap.is_stealthed, true)
 		pvis.set_cast_progress(snap.cast_progress, snap.channel_label.begins_with("Casting"))
+		pvis.set_activity_state(snap.activity_kind, snap.activity_tool_tier)
 		pvis.apply_race(snap.race_id)
 		pvis.apply_equipped_visuals(snap.equipped_item_ids)
 
@@ -1417,6 +1916,20 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 	if not _is_ghost:
 		closest_e = _current_floor.find_closest_interactable(feet_pos, _current_layer_id)
 	var closest_e_node: Node2D = closest_e.get("node", null) as Node2D
+	var closest_e_dist: float = float(closest_e.get("dist", INF)) if not closest_e.is_empty() else INF
+	if not _is_ghost:
+		for cproxy: SkinnableCorpseProxy in _skinnable_corpse_pool:
+			if is_instance_valid(cproxy) and cproxy.is_position_in_range(feet_pos):
+				var cd: float = feet_pos.distance_to(cproxy.global_position)
+				if cd < closest_e_dist:
+					closest_e_dist = cd
+					closest_e_node = cproxy
+
+	# Emit nearby crafting station IDs ONLY when changed (strict 2D check).
+	var new_stations: PackedStringArray = PackedStringArray() if _is_ghost else _current_floor.find_nearby_station_ids(feet_pos)
+	if new_stations != _cached_nearby_stations:
+		_cached_nearby_stations = new_stations
+		nearby_stations_changed.emit(_cached_nearby_stations)
 
 	var cam_x: Vector2 = _get_camera_world_x_bounds()
 	if not skip_visual_nameplates and is_instance_valid(_local_visuals):
@@ -1560,6 +2073,51 @@ func _update_world_prompts(delta: float = 0.016) -> void:
 				qnpc.set_nameplate_state(0.0, false)
 			else:
 				near_nodes.append(qnpc)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for station: CraftingStation in _current_floor.get_crafting_stations():
+			if _is_ghost:
+				station.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(station.global_position)
+			var is_foc: bool = (station == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				station.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(station)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		var local_is_fishing: bool = is_instance_valid(_fishing_overlay) and _fishing_overlay.is_peer_fishing(_local_peer_id)
+		for fpool: FishingPool in _current_floor.get_fishing_pools():
+			if _is_ghost or local_is_fishing:
+				fpool.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(fpool.global_position)
+			var is_foc: bool = (fpool == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				fpool.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(fpool)
+				near_dists.append(0.0 if is_foc else d)
+				near_alphas.append(a)
+
+		for cproxy: SkinnableCorpseProxy in _skinnable_corpse_pool:
+			if not is_instance_valid(cproxy) or not cproxy.active:
+				continue
+			if _is_ghost:
+				cproxy.set_nameplate_state(0.0, false)
+				continue
+			var d: float = feet_pos.distance_to(cproxy.global_position)
+			var is_foc: bool = (cproxy == closest_e_node)
+			var a: float = 1.0 if is_foc else _compute_proximity_alpha(d)
+			if a <= 0.02:
+				cproxy.set_nameplate_state(0.0, false)
+			else:
+				near_nodes.append(cproxy)
 				near_dists.append(0.0 if is_foc else d)
 				near_alphas.append(a)
 

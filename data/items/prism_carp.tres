@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/prism_carp.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "prism_carp"
+display_name = "Prism Carp"
+description = "Plump crystalline carp from Floor 3 mineral basins. Used in Cooking."
+rarity = 1
+item_type = 3
+equip_slot = 0
+bind_type = 0
+buy_price = 0
+sell_value = 2
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.72, 0.44, 0.92, 1)

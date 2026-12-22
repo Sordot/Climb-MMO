@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/matriarch_spice_bisque.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "matriarch_spice_bisque"
+display_name = "Matriarch-Spice Bisque"
+description = "Quartermaster's prized expedition feast. Out of Combat: Restores 125 HP and grants Well-Fed (+45 Max HP, +22 Max MP, +5 DMG/Spell Power) for 20 min."
+rarity = 2
+item_type = 2
+equip_slot = 0
+bind_type = 0
+consumable_kind = 1
+heal_amount = 125.0
+applies_status_effect_id = "well_fed_matriarch_spice_bisque"
+buy_price = 0
+sell_value = 6
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.98, 0.52, 0.34, 1)

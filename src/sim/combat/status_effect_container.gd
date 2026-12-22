@@ -23,6 +23,19 @@ func clear() -> void:
 	_active.clear()
 
 
+## Clears transient combat effects (DoTs, HoTs, Stealth, debuffs, Well-Fed meals) on death/Ghost
+## while preserving long-duration Maintenance Kit buffs through corpse runs.
+func clear_combat_effects_preserve_kits() -> void:
+	var to_remove: Array[String] = []
+	for key_val: Variant in _active.keys():
+		var k: String = str(key_val)
+		var inst: ActiveStatus = _active[k] as ActiveStatus
+		if inst == null or inst.config == null or not inst.config.is_maintenance_kit:
+			to_remove.append(k)
+	for k: String in to_remove:
+		_active.erase(k)
+
+
 ## Removes hostile DOT effects cleanly (e.g. when retreating into a Central Safe Hub).
 func clear_hostile_dots() -> void:
 	var to_remove: Array[String] = []
@@ -43,6 +56,39 @@ func apply_effect(
 ) -> void:
 	if cfg == null or cfg.effect_id.is_empty():
 		return
+
+	# Guardrail (Slice 0.21): Strictly max 1 active Maintenance Kit buff — applying a new kit overwrites the previous one cleanly.
+	if cfg.is_maintenance_kit:
+		var prev_kits: Array[String] = []
+		for key_val: Variant in _active.keys():
+			var k: String = str(key_val)
+			var existing_k: ActiveStatus = _active[k] as ActiveStatus
+			if existing_k != null and existing_k.config != null and existing_k.config.is_maintenance_kit and existing_k.config.effect_id != cfg.effect_id:
+				prev_kits.append(k)
+		for k: String in prev_kits:
+			_active.erase(k)
+
+	# Guardrail (Slice 0.22): Strictly max 1 active Well-Fed meal buff — eating a new meal overwrites older Well-Fed cleanly without touching Kits.
+	if cfg.is_well_fed:
+		var prev_wf: Array[String] = []
+		for key_val: Variant in _active.keys():
+			var k: String = str(key_val)
+			var existing_wf: ActiveStatus = _active[k] as ActiveStatus
+			if existing_wf != null and existing_wf.config != null and existing_wf.config.is_well_fed and existing_wf.config.effect_id != cfg.effect_id:
+				prev_wf.append(k)
+		for k: String in prev_wf:
+			_active.erase(k)
+
+	# Guardrail (Slice 0.22): Strictly max 1 active First Aid Triage HoT on self.
+	if cfg.is_triage_hot:
+		var prev_tr: Array[String] = []
+		for key_val: Variant in _active.keys():
+			var k: String = str(key_val)
+			var existing_tr: ActiveStatus = _active[k] as ActiveStatus
+			if existing_tr != null and existing_tr.config != null and existing_tr.config.is_triage_hot and existing_tr.config.effect_id != cfg.effect_id:
+				prev_tr.append(k)
+		for k: String in prev_tr:
+			_active.erase(k)
 
 	var eff_dur: float = cfg.duration_sec * (cfg.boss_duration_multiplier if is_boss else 1.0)
 	if eff_dur <= 0.01:
@@ -176,6 +222,74 @@ func get_damage_taken_multiplier() -> float:
 		if inst.config != null and inst.config.damage_taken_multiplier > mult:
 			mult = inst.config.damage_taken_multiplier
 	return mult
+
+
+func get_maintenance_kit_bonuses() -> Dictionary:
+	for inst_val: Variant in _active.values():
+		var inst: ActiveStatus = inst_val as ActiveStatus
+		if inst != null and inst.config != null and inst.config.is_maintenance_kit:
+			return {
+				"effect_id": inst.config.effect_id,
+				"display_name": inst.config.display_name,
+				"remaining_sec": inst.remaining_sec,
+				"melee_damage": inst.config.bonus_melee_damage,
+				"ranged_damage": inst.config.bonus_ranged_damage,
+				"spell_heal_power": inst.config.bonus_spell_heal_power,
+				"defense": inst.config.bonus_defense,
+				"max_hp": inst.config.bonus_max_hp,
+				"max_mana": inst.config.bonus_max_mana,
+			}
+	return {
+		"effect_id": "",
+		"display_name": "",
+		"remaining_sec": 0.0,
+		"melee_damage": 0.0,
+		"ranged_damage": 0.0,
+		"spell_heal_power": 0.0,
+		"defense": 0.0,
+		"max_hp": 0.0,
+		"max_mana": 0.0,
+	}
+
+
+func has_active_maintenance_kit() -> bool:
+	for inst_val: Variant in _active.values():
+		var inst: ActiveStatus = inst_val as ActiveStatus
+		if inst != null and inst.config != null and inst.config.is_maintenance_kit:
+			return true
+	return false
+
+
+func get_well_fed_bonuses() -> Dictionary:
+	for inst_val: Variant in _active.values():
+		var inst: ActiveStatus = inst_val as ActiveStatus
+		if inst != null and inst.config != null and inst.config.is_well_fed:
+			return {
+				"effect_id": inst.config.effect_id,
+				"display_name": inst.config.display_name,
+				"remaining_sec": inst.remaining_sec,
+				"max_hp": inst.config.bonus_max_hp,
+				"max_mana": inst.config.bonus_max_mana,
+				"all_damage": inst.config.bonus_all_damage,
+				"ooc_hp_regen": inst.config.bonus_ooc_hp_regen,
+			}
+	return {
+		"effect_id": "",
+		"display_name": "",
+		"remaining_sec": 0.0,
+		"max_hp": 0.0,
+		"max_mana": 0.0,
+		"all_damage": 0.0,
+		"ooc_hp_regen": 0.0,
+	}
+
+
+func has_active_well_fed() -> bool:
+	for inst_val: Variant in _active.values():
+		var inst: ActiveStatus = inst_val as ActiveStatus
+		if inst != null and inst.config != null and inst.config.is_well_fed:
+			return true
+	return false
 
 
 ## Guardrail: reads stealth opener bonus BEFORE clearing stealth on opening attack.

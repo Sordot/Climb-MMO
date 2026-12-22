@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=16 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -9,6 +9,8 @@
 [ext_resource type="Resource" path="res://data/items/obsidian_venom_fang.tres" id="it_6_obsidian_venom_fang"]
 [ext_resource type="Resource" path="res://data/items/stoneheart_warbow.tres" id="it_7_stoneheart_warbow"]
 [ext_resource type="Resource" path="res://data/items/abyssal_spire_staff.tres" id="it_8_abyssal_spire_staff"]
+
+[ext_resource type="Resource" path="res://data/items/scroll_matriarch_plated_bulwark.tres" id="it_scroll_scroll_matriarch_plated_bulwark"]
 
 [sub_resource type="Resource" id="Drop_3_health_potion"]
 script = ExtResource("2_entry")
@@ -49,6 +51,14 @@ max_quantity = 1
 script = ExtResource("2_entry")
 item = ExtResource("it_8_abyssal_spire_staff")
 drop_chance = 1.0
+min_quantity = 1
+max_quantity = 1
+
+
+[sub_resource type="Resource" id="Drop_scroll_scroll_matriarch_plated_bulwark"]
+script = ExtResource("2_entry")
+item = ExtResource("it_scroll_scroll_matriarch_plated_bulwark")
+drop_chance = 0.25
 min_quantity = 1
 max_quantity = 1
 
@@ -99,7 +109,7 @@ phase_2_add_mob = ExtResource("5_spider_add")
 xp_reward = 650
 gold_min = 18
 gold_max = 28
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_health_potion"), SubResource("Drop_4_matriarchs_obsidian_greatsword"), SubResource("Drop_5_matriarchs_bulwark"), SubResource("Drop_6_obsidian_venom_fang"), SubResource("Drop_7_stoneheart_warbow"), SubResource("Drop_8_abyssal_spire_staff")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_health_potion"), SubResource("Drop_4_matriarchs_obsidian_greatsword"), SubResource("Drop_5_matriarchs_bulwark"), SubResource("Drop_6_obsidian_venom_fang"), SubResource("Drop_7_stoneheart_warbow"), SubResource("Drop_8_abyssal_spire_staff"), SubResource("Drop_scroll_scroll_matriarch_plated_bulwark")])
 body_color = Color(0.36, 0.16, 0.48, 1)
 telegraph_color = Color(0.98, 0.22, 0.42, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch.png"
@@ -107,3 +117,9 @@ emissive_sheet_path = "res://assets/sprites/enemies/stoneback_matriarch_emissive
 sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -38)
 gear_drop_chance = 0.0
+is_skinnable = true
+skin_yield_item_id = "matriarch_dorsal_scale"
+skin_req_level = 4
+skin_required_tool_tier = 1
+skin_prof_xp = 65
+skin_char_xp = 35

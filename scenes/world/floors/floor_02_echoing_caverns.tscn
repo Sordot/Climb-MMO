@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://src/sim/world/floor_02_echoing_caverns.gd" id="1_script"]
 [ext_resource type="TileSet" path="res://assets/sprites/world/echoing_caverns_tileset.tres" id="2_tileset"]
@@ -20,6 +20,11 @@
 [ext_resource type="Resource" path="res://data/landmarks/f2_guano_overlook.tres" id="18_lm_guano"]
 [ext_resource type="Resource" path="res://data/landmarks/f2_climbers_stretcher.tres" id="19_lm_stretcher"]
 [ext_resource type="Resource" path="res://data/landmarks/f2_whispering_fissure.tres" id="20_lm_fissure"]
+[ext_resource type="Resource" path="res://data/gathering/salvaged_timber_f2_node.tres" id="21_log_cfg"]
+
+[ext_resource type="PackedScene" path="res://scenes/world/props/fishing_pool.tscn" id="fp_scene"]
+[ext_resource type="Resource" path="res://data/fishing/f2_aquifer_pool.tres" id="fp_cfg_1"]
+[ext_resource type="Resource" path="res://data/fishing/f2_perch_spring_pool.tres" id="fp_cfg_2"]
 
 [node name="Floor02EchoingCaverns" type="Node2D"]
 script = ExtResource("1_script")
@@ -270,6 +275,26 @@ position = Vector2(3296, -224)
 node_uid = "f2_moss_e4"
 config = ExtResource("12_moss_cfg")
 
+[node name="LoggingW1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-1088, -128)
+node_uid = "f2_log_w1"
+config = ExtResource("21_log_cfg")
+
+[node name="LoggingW2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(-4640, -192)
+node_uid = "f2_log_w2"
+config = ExtResource("21_log_cfg")
+
+[node name="LoggingE1" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(480, -160)
+node_uid = "f2_log_e1"
+config = ExtResource("21_log_cfg")
+
+[node name="LoggingE2" parent="GatheringNodes" instance=ExtResource("11_gather_node")]
+position = Vector2(2560, -224)
+node_uid = "f2_log_e2"
+config = ExtResource("21_log_cfg")
+
 [node name="Caches" type="Node2D" parent="."]
 z_index = -1
 
@@ -301,5 +326,20 @@ config = ExtResource("19_lm_stretcher")
 [node name="LandmarkWhisperingFissure" parent="Landmarks" instance=ExtResource("16_landmark")]
 position = Vector2(4784, -64)
 config = ExtResource("20_lm_fissure")
+
+
+[node name="FishingPools" type="Node2D" parent="."]
+
+[node name="PoolAquifer" parent="FishingPools" instance=ExtResource("fp_scene")]
+position = Vector2(-264, 0)
+pool_uid = "f2_pool_aquifer"
+config = ExtResource("fp_cfg_1")
+interact_radius = 44.0
+
+[node name="PoolPerchSpring" parent="FishingPools" instance=ExtResource("fp_scene")]
+position = Vector2(-3376, -96)
+pool_uid = "f2_pool_perch_spring"
+config = ExtResource("fp_cfg_2")
+interact_radius = 44.0
 
 [node name="Entities" type="Node2D" parent="."]

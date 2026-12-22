@@ -7,14 +7,21 @@ extends CanvasLayer
 signal equip_requested(instance_uid: int, preferred_slot: String)
 signal unequip_requested(slot_key: String)
 signal use_potion_requested(instance_uid: int)
+signal use_maintenance_kit_requested(instance_uid: int)
+signal use_cooked_meal_requested(instance_uid: int)
+signal use_triage_requested(instance_uid: int)
+signal learn_scroll_requested(instance_uid: int)
+signal use_gadget_requested(instance_uid: int)
+signal pin_utility_item_requested(item_id: String)
 signal sell_item_requested(instance_uid: int)
 signal closed()
 
-const BAG_GRID_SLOTS: int = 16
+const BAG_GRID_SLOTS: int = 28
 
 var _last_payload: Dictionary = {}
 var _vendor_sell_mode: bool = false
 var _paper_doll: CharacterPaperDollWidget = null
+var _pack_slot: ItemSlotWidget = null
 var _bag_slots: Array[ItemSlotWidget] = []
 
 # Live combat stats for the Character Sheet summary (fed from local PlayerSnapshot)
@@ -30,14 +37,18 @@ var _char_max_mana: int = 0
 var _char_is_ghost: bool = false
 var _last_gold: int = -1
 var _last_bag_header: String = ""
+var _learned_recipes: Array = []
 
 @onready var _panel: PanelContainer = $Panel
 @onready var _title_label: Label = $Panel/VBox/Header/TitleLabel
 @onready var _close_button: Button = $Panel/VBox/Header/CloseButton
 @onready var _left_wing: VBoxContainer = $Panel/VBox/Wings/LeftWing
 @onready var _right_wing: PanelContainer = $Panel/VBox/Wings/RightWing
-@onready var _bag_header: Label = $Panel/VBox/Wings/RightWing/BagVBox/BagHeader
-@onready var _bag_grid: GridContainer = $Panel/VBox/Wings/RightWing/BagVBox/BagGrid
+@onready var _pack_slot_host: CenterContainer = $Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow/PackSlotHost
+@onready var _bag_header: Label = $Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow/BagTitleCol/BagHeader
+@onready var _pack_sub_label: Label = $Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow/BagTitleCol/PackSubLabel
+@onready var _bag_scroll: ScrollContainer = $Panel/VBox/Wings/RightWing/BagVBox/BagScroll
+@onready var _bag_grid: GridContainer = $Panel/VBox/Wings/RightWing/BagVBox/BagScroll/BagGrid
 @onready var _gold_icon: TextureRect = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/GoldIcon
 @onready var _gold_label: Label = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/GoldLabel
 @onready var _hint_label: Label = $Panel/VBox/Wings/RightWing/BagVBox/FooterRow/HintLabel
@@ -67,10 +78,27 @@ func _ready() -> void:
 	)
 	_left_wing.add_child(_paper_doll)
 
-	# Pre-allocate pooled 4x4 Backpack Grid slots (zero queue_free churn on updates).
+	# Dedicated Pack equipment slot (expands Backpack capacity 16 -> 20 -> 24).
+	if _pack_slot_host != null:
+		_pack_slot = ItemSlotWidget.new("bag_pack", -1)
+		_pack_slot.right_clicked.connect(func(s: ItemSlotWidget) -> void:
+			if s.has_item():
+				unequip_requested.emit("bag_pack")
+		)
+		_pack_slot.item_dropped_on_slot.connect(func(_s: ItemSlotWidget, uid: int) -> void:
+			if uid > 0:
+				equip_requested.emit(uid, "bag_pack")
+		)
+		_pack_slot_host.add_child(_pack_slot)
+
+	if _bag_scroll != null:
+		_bag_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	# Pre-allocate pooled 24-slot Backpack Grid (shows 0..bag_capacity-1; zero queue_free churn).
 	for i: int in range(BAG_GRID_SLOTS):
 		var slot: ItemSlotWidget = ItemSlotWidget.new("", i)
 		slot.right_clicked.connect(_on_bag_slot_right_clicked)
+		slot.shift_right_clicked.connect(_on_bag_slot_shift_right_clicked)
 		_bag_grid.add_child(slot)
 		_bag_slots.append(slot)
 
@@ -197,6 +225,12 @@ func update_combat_stats(snap: PlayerSnapshot, cls_cfg: ClassConfig) -> void:
 			_refresh_bag_grid()
 
 
+func set_learned_recipes(learned: Array) -> void:
+	_learned_recipes = learned.duplicate()
+	if not _last_payload.is_empty():
+		_refresh_bag_grid()
+
+
 func update_inventory(payload: Dictionary) -> void:
 	_last_payload = payload
 	if _gold_label == null:
@@ -239,16 +273,33 @@ func _refresh_paper_doll() -> void:
 
 
 func _refresh_bag_grid() -> void:
-	var bag_cap: int = int(_last_payload.get("bag_capacity", BAG_GRID_SLOTS))
+	var bag_cap: int = clampi(int(_last_payload.get("bag_capacity", CharacterRecord.DEFAULT_BAG_CAPACITY)), CharacterRecord.DEFAULT_BAG_CAPACITY, CharacterRecord.MAX_BAG_CAPACITY)
 	var bag_arr: Array = _last_payload.get("bag", []) as Array
+	var eq_dict: Dictionary = _last_payload.get("equipped", {}) as Dictionary
 	var next_header: String = "Backpack (%d / %d)" % [bag_arr.size(), bag_cap]
 	if next_header != _last_bag_header:
 		_last_bag_header = next_header
 		_bag_header.text = next_header
 
+	if _pack_slot != null:
+		var raw_pack: Variant = eq_dict.get("bag_pack", null)
+		if raw_pack is Dictionary and not (raw_pack as Dictionary).is_empty():
+			var p_inst: ItemInstance = ItemInstance.from_dict(raw_pack as Dictionary)
+			var p_cfg: ItemConfig = ItemRegistry.get_item(p_inst.item_id)
+			_pack_slot.set_slot_data(p_cfg, p_inst, "Right-click to unequip pack", false, "", Color.WHITE, false, _cls_id, false, "")
+			if _pack_sub_label != null and p_cfg != null:
+				_pack_sub_label.text = "%s (+%d)" % [p_cfg.display_name, p_cfg.bag_bonus_slots]
+				_pack_sub_label.modulate = ItemConfig.get_rarity_color(p_cfg.rarity)
+		else:
+			_pack_slot.clear_slot()
+			if _pack_sub_label != null:
+				_pack_sub_label.text = "Pack Slot (Equip Pouch/Pack)"
+				_pack_sub_label.modulate = UiThemeFactory.COL_TEXT_MUTED
+
 	for i: int in range(_bag_slots.size()):
 		var slot: ItemSlotWidget = _bag_slots[i]
-		if i < bag_arr.size():
+		slot.visible = (i < bag_cap)
+		if i < bag_arr.size() and i < bag_cap:
 			var inst: ItemInstance = ItemInstance.from_dict(bag_arr[i] as Dictionary)
 			var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 			var is_rest: bool = (cfg != null and cfg.is_equippable() and not bool(InventoryService.can_class_equip(_cls_id, cfg).get("ok", false)))
@@ -263,14 +314,32 @@ func _get_bag_action_hint(cfg: ItemConfig, is_restricted: bool = false) -> Strin
 		return ""
 	if _vendor_sell_mode:
 		return "Right-click to sell for %dg" % cfg.sell_value
+	if cfg.is_bag_pack():
+		return "Right-click to equip (+%d bag slots)" % cfg.bag_bonus_slots
 	if cfg.is_equippable():
 		if is_restricted:
 			return "Not usable by %s" % _cls_display_name
 		if cfg.weapon_type == ItemConfig.WeaponType.DAGGER and InventoryService.can_class_dual_wield_daggers(_cls_id):
 			return "R-Click: Equip (Auto Offhand) · Drag/Alt+R-Click: Offhand"
 		return "Right-click to equip"
-	if cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
-		return "Right-click to use"
+	if cfg.is_maintenance_kit():
+		return "R-Click: Apply (20m) · Shift+R-Click: Pin [G]"
+	if cfg.is_cooked_meal():
+		return "R-Click: Eat (OOC · 20m) · Shift+R-Click: Pin [G]"
+	if cfg.is_first_aid_triage():
+		return "R-Click: Bandage (6s CD) · Shift+R-Click: Pin [G]"
+	if cfg.is_recipe_scroll():
+		return "Already Learned" if _learned_recipes.has(cfg.unlocks_recipe_id) else "Right-click to learn recipe"
+	if cfg.is_gadget():
+		if cfg.targeting_mode == ItemConfig.TargetingMode.BALLISTIC_THROW:
+			return "R-Click: Aim & Throw · Shift+R-Click / Drag: Pin [G]"
+		if cfg.targeting_mode == ItemConfig.TargetingMode.GROUND_PLACE:
+			return "R-Click: Aim & Place · Shift+R-Click / Drag: Pin [G]"
+		return "R-Click: Use (12s CD) · Shift+R-Click / Drag: Pin [G]"
+	if cfg.is_gathering_tool():
+		return "Passive Tool — active while carried in Backpack"
+	if cfg.is_combat_potion():
+		return "Right-click or [Q] to drink (3s CD)"
 	return ""
 
 
@@ -284,12 +353,30 @@ func _on_bag_slot_right_clicked(slot: ItemSlotWidget) -> void:
 	if _vendor_sell_mode:
 		sell_item_requested.emit(inst.instance_uid)
 		return
-	# Guardrail: Right-clicking non-usable materials in standalone mode is a clean no-op (zero invalid RPCs).
+	# Guardrail: Right-clicking non-usable materials & passive gathering tools in standalone mode is a clean no-op.
 	if cfg.is_equippable():
 		var pref_slot: String = "offhand" if (cfg.weapon_type == ItemConfig.WeaponType.DAGGER and Input.is_key_pressed(KEY_ALT)) else ""
 		equip_requested.emit(inst.instance_uid, pref_slot)
-	elif cfg.item_type == ItemConfig.ItemType.CONSUMABLE and cfg.heal_amount > 0.0:
+	elif cfg.is_maintenance_kit():
+		use_maintenance_kit_requested.emit(inst.instance_uid)
+	elif cfg.is_cooked_meal():
+		use_cooked_meal_requested.emit(inst.instance_uid)
+	elif cfg.is_first_aid_triage():
+		use_triage_requested.emit(inst.instance_uid)
+	elif cfg.is_recipe_scroll():
+		learn_scroll_requested.emit(inst.instance_uid)
+	elif cfg.is_gadget():
+		use_gadget_requested.emit(inst.instance_uid)
+	elif cfg.is_combat_potion():
 		use_potion_requested.emit(inst.instance_uid)
+
+
+func _on_bag_slot_shift_right_clicked(slot: ItemSlotWidget) -> void:
+	if _vendor_sell_mode or not slot.has_item():
+		return
+	var cfg: ItemConfig = slot.get_item_config()
+	if cfg != null and cfg.is_utility_quickslot_eligible():
+		pin_utility_item_requested.emit(cfg.item_id)
 
 
 func _on_close_pressed() -> void:

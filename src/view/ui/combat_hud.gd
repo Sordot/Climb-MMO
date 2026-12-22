@@ -9,9 +9,68 @@ signal toggle_map_requested()
 signal toggle_crafting_requested()
 signal toggle_talents_requested()
 signal toggle_quests_requested()
+signal utility_item_pinned(item_id: String)
+signal utility_slot_activated()
+signal utility_slot_cleared()
 
 const SLOT_SIZE_PX: float = 36.0
 const STATUS_CHIP_POOL_SIZE: int = 6
+const SETTINGS_PATH: String = "user://client_settings.cfg"
+
+
+## Lightweight drag-and-drop + click catcher layered over the [G] Utility Quick-Use Slot.
+class UtilityDropArea extends Control:
+	signal item_dropped(item_id: String)
+	signal left_clicked()
+	signal right_clicked()
+	signal drag_highlight_changed(active: bool)
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		focus_mode = Control.FOCUS_NONE
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_BEGIN:
+			var data: Variant = get_viewport().gui_get_drag_data() if get_viewport() != null else null
+			if _is_valid_utility_drag(data):
+				drag_highlight_changed.emit(true)
+		elif what == NOTIFICATION_DRAG_END:
+			drag_highlight_changed.emit(false)
+
+	func _is_valid_utility_drag(data: Variant) -> bool:
+		if not (data is Dictionary):
+			return false
+		var d: Dictionary = data as Dictionary
+		if str(d.get("type", "")) != "bag_item":
+			return false
+		var iid: String = str(d.get("item_id", ""))
+		if iid.is_empty():
+			return false
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		return cfg != null and cfg.is_utility_quickslot_eligible()
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		return _is_valid_utility_drag(data)
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		if not (data is Dictionary):
+			return
+		var iid: String = str((data as Dictionary).get("item_id", ""))
+		if not iid.is_empty():
+			drag_highlight_changed.emit(false)
+			item_dropped.emit(iid)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if not mb.pressed:
+				return
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				accept_event()
+				left_clicked.emit()
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
+				accept_event()
+				right_clicked.emit()
 
 
 ## Subtle 10% tick notches over the XP bar (zero extra nodes or idle redraws).
@@ -73,8 +132,7 @@ class StatusChip extends PanelContainer:
 		vbox.add_child(track)
 
 		sweep_bar = ColorRect.new()
-		sweep_bar.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-		sweep_bar.size = Vector2(46.0, 2.0)
+		sweep_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
 		sweep_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		track.add_child(sweep_bar)
 
@@ -105,7 +163,10 @@ class StatusChip extends PanelContainer:
 			code_lbl.add_theme_color_override(&"font_color", col.lightened(0.18))
 			sweep_bar.color = col
 		code_lbl.text = "%sx%d" % [code, stacks] if stacks > 1 else code
-		time_lbl.text = "%.1fs" % rem_sec
+		if rem_sec >= 60.0:
+			time_lbl.text = "%dm" % int(ceilf(rem_sec / 60.0))
+		else:
+			time_lbl.text = "%.1fs" % rem_sec
 		var frac: float = clampf(rem_sec / maxf(0.1, dur), 0.0, 1.0)
 		sweep_bar.anchor_right = frac
 		visible = true
@@ -128,6 +189,19 @@ var _equipped_weapon: ItemConfig = null
 var _equipped_offhand_weapon: ItemConfig = null
 var _hovered_slot_idx: int = -1
 var _hovered_potion_slot: bool = false
+var _hovered_utility_slot: bool = false
+var _pinned_utility_item_id: String = ""
+var _utility_count: int = 0
+var _gadget_cd_rem: float = 0.0
+var _triage_cd_rem: float = 0.0
+var _utility_targeting_active: bool = false
+var _utility_drag_highlight: bool = false
+var _last_local_is_ghost: bool = false
+var _last_utility_cd_text: String = ""
+var _last_utility_count: int = -1
+var _last_utility_dim: int = -1
+var _last_utility_sb: StyleBoxFlat = null
+var _utility_drop_area: UtilityDropArea = null
 var _last_player_status_sig: String = ""
 var _last_boss_status_sig: String = ""
 
@@ -214,6 +288,12 @@ var _sb_pip_inactive: StyleBoxFlat = null
 @onready var _potion_key_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/KeyLabel
 @onready var _potion_count_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/CountLabel
 @onready var _potion_cd_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/PotionSlot/CooldownLabel
+@onready var _utility_slot: Panel = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot
+@onready var _utility_icon: TextureRect = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot/IconRect
+@onready var _utility_cd_fill: ColorRect = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot/CooldownFill
+@onready var _utility_key_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot/KeyLabel
+@onready var _utility_count_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot/CountLabel
+@onready var _utility_cd_lbl: Label = $BottomDock/CenterWrap/Panel/VBox/Hotbar/UtilitySlot/CooldownLabel
 
 var _slot_panels: Array[Panel] = []
 var _slot_icons: Array[TextureRect] = []
@@ -281,7 +361,9 @@ func _ready() -> void:
 
 	_cache_hotbar_nodes()
 	_setup_potion_slot()
+	_setup_utility_slot()
 	_init_status_pools()
+	set_process(false)
 
 
 func _style_unit_and_boss_frames() -> void:
@@ -499,6 +581,296 @@ func _setup_potion_slot() -> void:
 		_hovered_potion_slot = false
 		TooltipOverlay.hide_now()
 	)
+
+
+func _setup_utility_slot() -> void:
+	if _utility_slot == null:
+		return
+	_utility_slot.mouse_filter = Control.MOUSE_FILTER_PASS
+	_utility_slot.add_theme_stylebox_override(&"panel", _sb_normal)
+	_utility_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	for c: Control in [_utility_icon, _utility_cd_fill, _utility_key_lbl, _utility_count_lbl, _utility_cd_lbl]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	UiThemeFactory.apply_bold_font(_utility_key_lbl, 8)
+	UiThemeFactory.apply_hud_outline(_utility_key_lbl, 2)
+	_utility_key_lbl.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD)
+
+	UiThemeFactory.apply_bold_font(_utility_count_lbl, 9)
+	UiThemeFactory.apply_hud_outline(_utility_count_lbl, 2)
+
+	UiThemeFactory.apply_bold_font(_utility_cd_lbl, 13)
+	UiThemeFactory.apply_hud_outline(_utility_cd_lbl, 2)
+
+	_utility_drop_area = UtilityDropArea.new()
+	_utility_drop_area.name = "UtilityDropArea"
+	_utility_slot.add_child(_utility_drop_area)
+	_utility_drop_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_utility_drop_area.item_dropped.connect(func(iid: String) -> void:
+		pin_utility_item(iid, true)
+	)
+	_utility_drop_area.drag_highlight_changed.connect(func(active: bool) -> void:
+		if _utility_drag_highlight != active:
+			_utility_drag_highlight = active
+			_refresh_utility_slot_visuals()
+	)
+	_utility_drop_area.left_clicked.connect(func() -> void:
+		utility_slot_activated.emit()
+	)
+	_utility_drop_area.right_clicked.connect(func() -> void:
+		if not _pinned_utility_item_id.is_empty():
+			clear_utility_item(true)
+	)
+	_utility_drop_area.mouse_entered.connect(func() -> void:
+		_hovered_utility_slot = true
+		_refresh_utility_slot_visuals()
+		_show_utility_tooltip()
+	)
+	_utility_drop_area.mouse_exited.connect(func() -> void:
+		_hovered_utility_slot = false
+		_refresh_utility_slot_visuals()
+		TooltipOverlay.hide_now()
+	)
+
+	_load_pinned_utility_from_cfg()
+	_refresh_utility_slot_visuals()
+
+
+func _is_bot_cli() -> bool:
+	var args: PackedStringArray = OS.get_cmdline_args()
+	args.append_array(OS.get_cmdline_user_args())
+	for a: String in args:
+		if a.strip_edges() == "--bot":
+			return true
+	return false
+
+
+func _load_pinned_utility_from_cfg() -> void:
+	if DisplayServer.get_name() == "headless" or _is_bot_cli():
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	var saved_id: String = str(cfg.get_value("hud", "pinned_utility_item_id", ""))
+	if not saved_id.is_empty():
+		var item_cfg: ItemConfig = ItemRegistry.get_item(saved_id)
+		if item_cfg != null and item_cfg.is_utility_quickslot_eligible():
+			_pinned_utility_item_id = saved_id
+
+
+func _save_pinned_utility_to_cfg() -> void:
+	if DisplayServer.get_name() == "headless" or _is_bot_cli():
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("hud", "pinned_utility_item_id", _pinned_utility_item_id)
+	cfg.save(SETTINGS_PATH)
+
+
+func pin_utility_item(item_id: String, save_cfg: bool = true) -> bool:
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null or not cfg.is_utility_quickslot_eligible():
+		return false
+	_pinned_utility_item_id = item_id
+	_last_utility_count = -1
+	_last_utility_dim = -1
+	_last_utility_cd_text = ""
+	if save_cfg:
+		_save_pinned_utility_to_cfg()
+	_refresh_utility_slot_visuals()
+	if _hovered_utility_slot:
+		_show_utility_tooltip()
+	utility_item_pinned.emit(item_id)
+	return true
+
+
+func clear_utility_item(save_cfg: bool = true) -> void:
+	if _pinned_utility_item_id.is_empty():
+		return
+	_pinned_utility_item_id = ""
+	_utility_count = 0
+	_utility_targeting_active = false
+	_last_utility_count = -1
+	_last_utility_dim = -1
+	_last_utility_cd_text = ""
+	if save_cfg:
+		_save_pinned_utility_to_cfg()
+	_refresh_utility_slot_visuals()
+	if _hovered_utility_slot:
+		_show_utility_tooltip()
+	utility_slot_cleared.emit()
+
+
+func get_pinned_utility_item_id() -> String:
+	return _pinned_utility_item_id
+
+
+func get_utility_item_count() -> int:
+	return _utility_count
+
+
+func get_gadget_cooldown_remaining() -> float:
+	return maxf(0.0, _gadget_cd_rem)
+
+
+func get_triage_cooldown_remaining() -> float:
+	return maxf(0.0, _triage_cd_rem)
+
+
+func get_utility_cooldown_remaining() -> float:
+	if _pinned_utility_item_id.is_empty():
+		return 0.0
+	var cfg: ItemConfig = ItemRegistry.get_item(_pinned_utility_item_id)
+	if cfg == null:
+		return 0.0
+	if cfg.is_gadget():
+		return maxf(0.0, _gadget_cd_rem)
+	if cfg.is_first_aid_triage():
+		return maxf(0.0, _triage_cd_rem)
+	return 0.0
+
+
+func get_utility_cooldown_max() -> float:
+	if _pinned_utility_item_id.is_empty():
+		return 1.0
+	var cfg: ItemConfig = ItemRegistry.get_item(_pinned_utility_item_id)
+	if cfg == null:
+		return 1.0
+	if cfg.is_gadget():
+		return PlayerCombatState.GADGET_COOLDOWN_SEC
+	if cfg.is_first_aid_triage():
+		return PlayerCombatState.TRIAGE_COOLDOWN_SEC
+	return 1.0
+
+
+func set_utility_cooldowns(gadget_cd: float, triage_cd: float) -> void:
+	_gadget_cd_rem = maxf(0.0, gadget_cd)
+	_triage_cd_rem = maxf(0.0, triage_cd)
+	var needs_tick: bool = _gadget_cd_rem > 0.01 or _triage_cd_rem > 0.01
+	set_process(needs_tick)
+	_refresh_utility_slot_visuals()
+
+
+func set_utility_targeting_active(active: bool) -> void:
+	if _utility_targeting_active == active:
+		return
+	_utility_targeting_active = active
+	_refresh_utility_slot_visuals()
+
+
+func update_inventory_counts(bag_arr: Array) -> void:
+	if _pinned_utility_item_id.is_empty():
+		_utility_count = 0
+	else:
+		var total: int = 0
+		for item_val: Variant in bag_arr:
+			var d: Dictionary = item_val as Dictionary
+			if str(d.get("item_id", "")) == _pinned_utility_item_id:
+				var qty_val: int = int(d.get("qty", d.get("quantity", 1)))
+				total += maxi(1, qty_val)
+		_utility_count = total
+	_refresh_utility_slot_visuals()
+	if _hovered_utility_slot:
+		_show_utility_tooltip()
+
+
+func _process(delta: float) -> void:
+	if _gadget_cd_rem > 0.0:
+		_gadget_cd_rem = maxf(0.0, _gadget_cd_rem - delta)
+	if _triage_cd_rem > 0.0:
+		_triage_cd_rem = maxf(0.0, _triage_cd_rem - delta)
+	_refresh_utility_slot_visuals()
+	if _gadget_cd_rem <= 0.0 and _triage_cd_rem <= 0.0:
+		set_process(false)
+
+
+func _show_utility_tooltip() -> void:
+	if _pinned_utility_item_id.is_empty():
+		TooltipOverlay.show_rich(
+			"Utility Quick-Use Slot [G]",
+			UiThemeFactory.COL_GOLD,
+			"Quick-Use Slot  ·  Empty",
+			[],
+			["Drag or [b]Shift+Right-Click[/b] a Tinkering Gadget, Bandage, Cooked Meal, or Maintenance Kit from your Backpack to pin it here."],
+			"Press [G] or Left-Click to activate",
+			UiThemeFactory.COL_TEXT_MUTED,
+			UiThemeFactory.COL_GOLD
+		)
+		return
+	var cfg: ItemConfig = ItemRegistry.get_item(_pinned_utility_item_id)
+	if cfg == null:
+		TooltipOverlay.hide_now()
+		return
+	var hint: String = "[G] Aim & Throw/Place · R-Click: Unpin" if cfg.uses_world_targeting() else "[G] Use · R-Click: Unpin"
+	TooltipOverlay.show_item(cfg, null, hint)
+
+
+func _refresh_utility_slot_visuals() -> void:
+	if _utility_slot == null or DisplayServer.get_name() == "headless":
+		return
+	if _pinned_utility_item_id.is_empty():
+		if _utility_icon.visible:
+			_utility_icon.visible = false
+		if _utility_count_lbl.visible:
+			_utility_count_lbl.visible = false
+		if _utility_cd_fill.visible:
+			_utility_cd_fill.visible = false
+		if _utility_cd_lbl.visible:
+			_utility_cd_lbl.visible = false
+		var empty_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_highlight else (_sb_hover if _hovered_utility_slot else _sb_normal)
+		if _last_utility_sb != empty_sb:
+			_last_utility_sb = empty_sb
+			_utility_slot.add_theme_stylebox_override(&"panel", empty_sb)
+		return
+
+	var cfg: ItemConfig = ItemRegistry.get_item(_pinned_utility_item_id)
+	if cfg != null and cfg.icon != null:
+		if _utility_icon.texture != cfg.icon:
+			_utility_icon.texture = cfg.icon
+		if not _utility_icon.visible:
+			_utility_icon.visible = true
+	else:
+		_utility_icon.visible = false
+
+	var cd_rem: float = get_utility_cooldown_remaining()
+	var cd_max: float = maxf(0.1, get_utility_cooldown_max())
+	var on_cd: bool = cd_rem > 0.02
+	if _utility_cd_fill.visible != on_cd:
+		_utility_cd_fill.visible = on_cd
+	if on_cd:
+		var ratio: float = clampf(cd_rem / cd_max, 0.0, 1.0)
+		var uh: float = SLOT_SIZE_PX * ratio
+		_utility_cd_fill.size.y = uh
+		_utility_cd_fill.position.y = SLOT_SIZE_PX - uh
+
+	var show_cd_lbl: bool = cd_rem > 0.05
+	if _utility_cd_lbl.visible != show_cd_lbl:
+		_utility_cd_lbl.visible = show_cd_lbl
+	if show_cd_lbl:
+		var ucd_txt: String = "%.1f" % cd_rem
+		if ucd_txt != _last_utility_cd_text:
+			_last_utility_cd_text = ucd_txt
+			_utility_cd_lbl.text = ucd_txt
+
+	if not _utility_count_lbl.visible:
+		_utility_count_lbl.visible = true
+	if _utility_count != _last_utility_count:
+		_last_utility_count = _utility_count
+		_utility_count_lbl.text = "x%d" % _utility_count
+		_utility_count_lbl.add_theme_color_override(
+			&"font_color",
+			UiThemeFactory.COL_DANGER if _utility_count <= 0 else UiThemeFactory.COL_EMERALD
+		)
+
+	var util_dim: int = 1 if (_last_local_is_ghost or on_cd or _utility_count <= 0) else 0
+	if _last_utility_dim != util_dim:
+		_last_utility_dim = util_dim
+		_utility_icon.modulate = Color(0.42, 0.45, 0.54, 0.82) if util_dim == 1 else Color.WHITE
+
+	var util_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_highlight else (_sb_glow_ember if _utility_targeting_active else (_sb_hover if _hovered_utility_slot else _sb_normal))
+	if _last_utility_sb != util_sb:
+		_last_utility_sb = util_sb
+		_utility_slot.add_theme_stylebox_override(&"panel", util_sb)
 
 
 func _on_skill_slot_hovered(slot_idx: int) -> void:
@@ -729,6 +1101,10 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 			_last_potion_sb = pot_sb
 			_potion_slot.add_theme_stylebox_override(&"panel", pot_sb)
 
+	if _last_local_is_ghost != snap.is_ghost:
+		_last_local_is_ghost = snap.is_ghost
+		_refresh_utility_slot_visuals()
+
 	_refresh_status_pool(_player_status_row, _player_status_pool, snap.statuses, true)
 	if prof_t0 > 0:
 		DevDebugOverlay.record_hud_usec(Time.get_ticks_usec() - prof_t0)
@@ -846,7 +1222,9 @@ func _refresh_status_pool(row: HBoxContainer, pool: Array[StatusChip], statuses:
 	for i: int in range(count):
 		var arr: Array = statuses[i] as Array
 		if arr.size() >= 4:
-			sig_parts.append("%s:%.1f:%d" % [str(arr[0]), snappedf(float(arr[1]), 0.1), int(arr[3])])
+			var rem_val: float = float(arr[1])
+			var rem_key: String = "%dm" % int(ceilf(rem_val / 60.0)) if rem_val >= 60.0 else "%.1f" % snappedf(rem_val, 0.1)
+			sig_parts.append("%s:%s:%d" % [str(arr[0]), rem_key, int(arr[3])])
 	var sig: String = "|".join(sig_parts)
 	if is_player_row:
 		if sig == _last_player_status_sig:

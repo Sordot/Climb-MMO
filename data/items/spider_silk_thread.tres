@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/spider_silk_thread.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "spider_silk_thread"
+display_name = "Spider Silk Thread"
+description = "Tough, gossamer silk spooled from cave spider carcasses."
+rarity = 0
+item_type = 3
+equip_slot = 0
+bind_type = 0
+sell_value = 1
+max_stack = 20
+icon = ExtResource("icon_tex")
+visual_color = Color(0.86, 0.90, 0.96, 1)

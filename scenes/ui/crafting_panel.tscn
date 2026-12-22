@@ -12,10 +12,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -292.0
-offset_top = -245.0
-offset_right = 292.0
-offset_bottom = 143.0
+offset_left = -332.0
+offset_top = -268.0
+offset_right = 332.0
+offset_bottom = 176.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -53,9 +53,13 @@ layout_mode = 2
 
 [node name="ProfGrid" type="GridContainer" parent="Panel/VBox/ProfCard"]
 layout_mode = 2
-theme_override_constants/h_separation = 14
-theme_override_constants/v_separation = 3
-columns = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 2
+columns = 4
+
+[node name="FilterBar" type="HBoxContainer" parent="Panel/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
 
 [node name="BodySplit" type="HBoxContainer" parent="Panel/VBox"]
 layout_mode = 2
@@ -127,6 +131,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 10
 modulate = Color(1, 0.86, 0.34, 1)
 text = "+30 Prof XP · +50 1st Craft XP"
+
+[node name="StationLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/OutputRow/OutputInfo"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.34, 0.92, 0.58, 1)
+text = "Station: Field Craftable"
 
 [node name="Divider" type="HSeparator" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
 layout_mode = 2

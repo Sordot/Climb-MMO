@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/stone_loach.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "stone_loach"
+display_name = "Stone Loach"
+description = "Stout whiskered bottom-feeder from Floor 1 rock pools. Used in Cooking."
+rarity = 0
+item_type = 3
+equip_slot = 0
+bind_type = 0
+buy_price = 0
+sell_value = 1
+max_stack = 20
+icon = ExtResource("2_icon")
+visual_color = Color(0.68, 0.58, 0.44, 1)

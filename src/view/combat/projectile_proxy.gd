@@ -14,6 +14,7 @@ const PROJ_FIREBALL_PATH: String = "res://assets/sprites/vfx/proj_fireball.png"
 const PROJ_CURSE_HEX_PATH: String = "res://assets/sprites/vfx/proj_curse_hex.png"
 const PROJ_SOUL_SIPHON_PATH: String = "res://assets/sprites/vfx/proj_soul_siphon.png"
 const PROJ_ORB_PATH: String = "res://assets/sprites/vfx/proj_spirit_orb.png"
+const PROJ_SHALE_BOMB_PATH: String = "res://assets/sprites/vfx/proj_shale_bomb.png"
 
 const TRAIL_RING_SIZE: int = 7
 const TRAIL_SAMPLE_INTERVAL_SEC: float = 0.016
@@ -33,6 +34,8 @@ var _tint: Color = Color.WHITE
 var _configured_sig: String = ""
 var _sprite: Sprite2D = null
 var _rotates_with_vel: bool = false
+var _spins_in_flight: bool = false
+var _gravity: float = 0.0
 var _use_ribbon_trail: bool = false
 var _pulse_anim: bool = false
 var _base_scale: Vector2 = Vector2.ONE
@@ -136,6 +139,9 @@ func _update_orientation() -> void:
 		_sprite.flip_v = false
 		if absf(_velocity.x) > 1.0:
 			_sprite.flip_h = _velocity.x < 0.0
+	elif _spins_in_flight:
+		_sprite.flip_h = false
+		_sprite.flip_v = false
 	elif _rotates_with_vel and _velocity.length_squared() > 4.0:
 		var ang: float = _velocity.angle()
 		_sprite.flip_h = false
@@ -168,6 +174,8 @@ func _apply_sprite_kind() -> void:
 	var eff_kind: int = _resolve_effective_kind()
 	_use_ribbon_trail = false
 	_pulse_anim = false
+	_spins_in_flight = false
+	_gravity = 0.0
 	_base_scale = Vector2.ONE
 
 	match eff_kind:
@@ -220,6 +228,14 @@ func _apply_sprite_kind() -> void:
 			_sprite.texture = _get_tex(PROJ_SOUL_SIPHON_PATH)
 			_sprite.modulate = Color.WHITE
 			_base_scale = Vector2.ONE
+		ProjectileBody.VisualKind.TINKER_BOMB:
+			_rotates_with_vel = false
+			_spins_in_flight = true
+			_gravity = CombatZoneRuntime.BOMB_GRAVITY
+			_use_ribbon_trail = false
+			_sprite.texture = _get_tex(PROJ_SHALE_BOMB_PATH)
+			_sprite.modulate = Color.WHITE
+			_base_scale = Vector2.ONE
 		ProjectileBody.VisualKind.ENEMY_VENOM:
 			_rotates_with_vel = true
 			_sprite.texture = _get_tex(PROJ_ORB_PATH)
@@ -248,11 +264,20 @@ func _push_trail_point(pt: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	_target_pos += _velocity * delta
+	if _gravity > 0.0:
+		var half_vy: float = _velocity.y + 0.5 * _gravity * delta
+		_target_pos += Vector2(_velocity.x * delta, half_vy * delta)
+		_velocity.y += _gravity * delta
+	else:
+		_target_pos += _velocity * delta
 	global_position = global_position.lerp(_target_pos, 1.0 - exp(-24.0 * delta))
 
 	if _is_ground_wave or _visual_kind == ProjectileBody.VisualKind.GROUND_WAVE:
 		return
+
+	if _spins_in_flight and _sprite != null:
+		var spin_dir: float = 1.0 if _velocity.x >= 0.0 else -1.0
+		_sprite.rotation += spin_dir * 12.0 * delta
 
 	if _pulse_anim and _sprite != null:
 		_pulse_phase += delta * 18.0
@@ -275,6 +300,7 @@ func _process(delta: float) -> void:
 				var fast_motes: bool = (
 					eff_kind == ProjectileBody.VisualKind.PYROCLASM_FIREBALL
 					or eff_kind == ProjectileBody.VisualKind.SOUL_SIPHON
+					or eff_kind == ProjectileBody.VisualKind.TINKER_BOMB
 				)
 				_mote_timer = MOTE_CADENCE_FAST_SEC if fast_motes else MOTE_CADENCE_STD_SEC
 				var vdir: Vector2 = _velocity.normalized() if _velocity.length_squared() > 1.0 else Vector2.RIGHT

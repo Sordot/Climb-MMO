@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="RecipeConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/recipe_config.gd" id="1_recipe"]
+[ext_resource type="Resource" path="res://data/items/spore_glazed_eel.tres" id="2_out"]
+
+[resource]
+script = ExtResource("1_recipe")
+recipe_id = "cook_spore_glazed_eel"
+display_name = "Spore-Glazed Eel"
+profession_id = "cooking"
+required_prof_level = 4
+requires_station = true
+required_station_id = "hearth"
+ingredient_1_item_id = "spore_eel"
+ingredient_1_qty = 2
+ingredient_2_item_id = "luminous_sporecap"
+ingredient_2_qty = 1
+output_item = ExtResource("2_out")
+output_qty = 2
+profession_xp_reward = 58
+first_craft_char_xp = 55

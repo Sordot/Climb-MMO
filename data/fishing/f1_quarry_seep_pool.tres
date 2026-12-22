@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishingPoolConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/fishing_pool_config.gd" id="1_fp"]
+
+[resource]
+script = ExtResource("1_fp")
+pool_id = "f1_quarry_seep_pool"
+display_name = "Quarry Seep"
+short_label = "Quarry Seep"
+floor_bracket_level = 2
+fish_1_item_id = "cave_minnow"
+fish_1_weight = 0.5
+fish_2_item_id = "stone_loach"
+fish_2_weight = 0.5
+profession_xp_reward = 26
+character_xp_reward = 14
+sunken_treasure_chance = 0.05
+sprite_sheet_path = "res://assets/sprites/props/pool_f1.png"
+shimmer_sheet_path = "res://assets/sprites/props/pool_f1_shimmer.png"
+pool_color = Color(0.28, 0.72, 0.88, 1)

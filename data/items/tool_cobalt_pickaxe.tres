@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/tool_cobalt_pickaxe.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "tool_cobalt_pickaxe"
+display_name = "Cobalt Pickaxe"
+description = "Passive Mining Tool (Tier 2): Carry in bag for -28% Mining channel time and +20% bonus yield chance."
+rarity = 2
+item_type = 3
+equip_slot = 0
+bind_type = 0
+tool_profession_id = "mining"
+tool_tier = 2
+buy_price = 0
+sell_value = 10
+max_stack = 1
+icon = ExtResource("2_icon")
+visual_color = Color(0.42, 0.78, 1.0, 1)

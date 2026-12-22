@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="FishingPoolConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/fishing_pool_config.gd" id="1_fp"]
+
+[resource]
+script = ExtResource("1_fp")
+pool_id = "f2_aquifer_pool"
+display_name = "Echoing Aquifer"
+short_label = "Aquifer Pool"
+floor_bracket_level = 3
+fish_1_item_id = "eyeless_trout"
+fish_1_weight = 0.6
+fish_2_item_id = "shale_crab"
+fish_2_weight = 0.4
+profession_xp_reward = 30
+character_xp_reward = 16
+sunken_treasure_chance = 0.05
+sprite_sheet_path = "res://assets/sprites/props/pool_f2.png"
+shimmer_sheet_path = "res://assets/sprites/props/pool_f2_shimmer.png"
+pool_color = Color(0.26, 0.82, 0.80, 1)

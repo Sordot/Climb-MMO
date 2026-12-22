@@ -54,13 +54,41 @@ size_flags_vertical = 3
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="BagHeader" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+[node name="BagHeaderRow" type="HBoxContainer" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PackSlotHost" type="CenterContainer" parent="Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow"]
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+
+[node name="BagTitleCol" type="VBoxContainer" parent="Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 2
+
+[node name="BagHeader" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow/BagTitleCol"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 modulate = Color(0.74, 0.84, 0.96, 1)
 text = "Backpack (0 / 16)"
 
-[node name="BagGrid" type="GridContainer" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+[node name="PackSubLabel" type="Label" parent="Panel/VBox/Wings/RightWing/BagVBox/BagHeaderRow/BagTitleCol"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 10
+modulate = Color(0.68, 0.74, 0.84, 1)
+text = "Pack Slot (Equip Pouch/Pack)"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="BagScroll" type="ScrollContainer" parent="Panel/VBox/Wings/RightWing/BagVBox"]
+custom_minimum_size = Vector2(218, 214)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="BagGrid" type="GridContainer" parent="Panel/VBox/Wings/RightWing/BagVBox/BagScroll"]
 layout_mode = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6

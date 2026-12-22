@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="MobConfig" load_steps=31 format=3]
+[gd_resource type="Resource" script_class="MobConfig" load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://src/data/schemas/mob_config.gd" id="1_mob"]
 [ext_resource type="Script" path="res://src/data/schemas/loot_drop_entry.gd" id="2_entry"]
@@ -16,6 +16,8 @@
 [ext_resource type="Resource" path="res://data/items/chitin_stalker_leggings.tres" id="it_14_chitin_stalker_leggings"]
 [ext_resource type="Resource" path="res://data/items/stoneplate_sabatons.tres" id="it_15_stoneplate_sabatons"]
 [ext_resource type="Resource" path="res://data/items/obsidian_chain_nunchucks.tres" id="it_16_obsidian_chain_nunchucks"]
+
+[ext_resource type="Resource" path="res://data/items/scroll_viper_scale_satchel.tres" id="it_scroll_scroll_viper_scale_satchel"]
 
 [sub_resource type="Resource" id="Drop_3_obsidian_viper_fang"]
 script = ExtResource("2_entry")
@@ -115,6 +117,14 @@ drop_chance = 3.33
 min_quantity = 1
 max_quantity = 1
 
+
+[sub_resource type="Resource" id="Drop_scroll_scroll_viper_scale_satchel"]
+script = ExtResource("2_entry")
+item = ExtResource("it_scroll_scroll_viper_scale_satchel")
+drop_chance = 0.04
+min_quantity = 1
+max_quantity = 1
+
 [resource]
 script = ExtResource("1_mob")
 mob_id = "obsidian_viper"
@@ -162,7 +172,7 @@ attack_applies_status_id = ""
 xp_reward = 106
 gold_min = 3
 gold_max = 5
-loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_obsidian_viper_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_shale_ringmail_hauberk"), SubResource("Drop_6_batwing_vest"), SubResource("Drop_7_echo_threaded_sandals"), SubResource("Drop_8_quartz_tipped_wand"), SubResource("Drop_9_viper_scale_coif"), SubResource("Drop_10_obsidian_cleaver_greatsword"), SubResource("Drop_11_prism_stitched_leggings"), SubResource("Drop_12_viper_hide_treads"), SubResource("Drop_13_basalt_scale_boots"), SubResource("Drop_14_chitin_stalker_leggings"), SubResource("Drop_15_stoneplate_sabatons"), SubResource("Drop_16_obsidian_chain_nunchucks")])
+loot_table = Array[ExtResource("2_entry")]([SubResource("Drop_3_obsidian_viper_fang"), SubResource("Drop_4_health_potion"), SubResource("Drop_5_shale_ringmail_hauberk"), SubResource("Drop_6_batwing_vest"), SubResource("Drop_7_echo_threaded_sandals"), SubResource("Drop_8_quartz_tipped_wand"), SubResource("Drop_9_viper_scale_coif"), SubResource("Drop_10_obsidian_cleaver_greatsword"), SubResource("Drop_11_prism_stitched_leggings"), SubResource("Drop_12_viper_hide_treads"), SubResource("Drop_13_basalt_scale_boots"), SubResource("Drop_14_chitin_stalker_leggings"), SubResource("Drop_15_stoneplate_sabatons"), SubResource("Drop_16_obsidian_chain_nunchucks"), SubResource("Drop_scroll_scroll_viper_scale_satchel")])
 body_color = Color(0.28, 0.24, 0.42, 1)
 telegraph_color = Color(0.92, 0.32, 0.94, 1)
 sprite_sheet_path = "res://assets/sprites/enemies/obsidian_viper.png"
@@ -170,3 +180,9 @@ emissive_sheet_path = "res://assets/sprites/enemies/obsidian_viper_emissive.png"
 sprite_tint = Color(1, 1, 1, 1)
 sprite_offset = Vector2(0, -18)
 gear_drop_chance = 0.095
+is_skinnable = true
+skin_yield_item_id = "obsidian_viper_scale"
+skin_req_level = 4
+skin_required_tool_tier = 1
+skin_prof_xp = 38
+skin_char_xp = 20

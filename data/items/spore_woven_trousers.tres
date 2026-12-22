@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/spore_woven_trousers.png" id="icon_tex"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "spore_woven_trousers"
+display_name = "Spore-Woven Trousers"
+description = "Layered cave-silk trousers lined with supple bat pelt."
+rarity = 1
+item_type = 1
+equip_slot = 5
+bind_type = 1
+weapon_type = 0
+armor_weight = 1
+is_two_handed = false
+bonus_hp = 20.0
+bonus_damage = 5.0
+bonus_defense = 2.0
+max_durability = 100
+sell_value = 5
+max_stack = 1
+icon = ExtResource("icon_tex")
+equip_sheet_path = "res://assets/sprites/characters/sheets/legs_armor.png"
+equip_tint = Color(0.44, 0.86, 0.72, 1)
+visual_color = Color(0.44, 0.86, 0.72, 1)

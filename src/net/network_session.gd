@@ -37,6 +37,7 @@ signal local_party_updated(party_id: int, member_ids: Array[int])
 signal local_class_updated(class_id: String)
 signal local_race_updated(race_id: String)
 signal local_combat_snapshot_updated(snap: PlayerSnapshot)
+signal local_utility_cooldowns_updated(gadget_cd: float, triage_cd: float)
 signal local_boss_snapshot_updated(boss_snap: EnemySnapshot)
 signal local_god_mode_updated(enabled: bool)
 signal local_inventory_updated(payload: Dictionary, repair_cost: int)
@@ -47,6 +48,9 @@ signal local_party_pins_updated(floor_id: String, pins: Array)
 signal local_corpse_updated(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2)
 signal vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int)
 signal vendor_closed()
+signal crafting_station_opened(profession_id: String, station_id: String)
+signal local_nearby_stations_updated(station_ids: PackedStringArray)
+signal skinnable_corpses_synced(corpses_data: Array)
 signal bank_opened(bank_name: String, bank_payload: Dictionary)
 signal bank_updated(bank_payload: Dictionary)
 signal bank_closed()
@@ -234,6 +238,7 @@ func start_client(host: String = "127.0.0.1", port: int = DEFAULT_PORT) -> Error
 	_client_world.vendor_range_exited.connect(_on_client_vendor_range_exited)
 	_client_world.bank_range_exited.connect(_on_client_bank_range_exited)
 	_client_world.npc_dialogue_range_exited.connect(_on_client_npc_dialogue_range_exited)
+	_client_world.nearby_stations_changed.connect(_on_client_nearby_stations_changed)
 	add_child(_client_world)
 	return OK
 
@@ -304,7 +309,10 @@ func _server_physics_tick(delta: float) -> void:
 				var was_dodging: bool = player.current_state == PlayerController.MoveState.DODGE_ROLL
 				player.step_simulation(frame, delta)
 				if not was_dodging and player.current_state == PlayerController.MoveState.DODGE_ROLL:
+					var was_fish_dodge: bool = cstate.is_fishing()
 					var cancel_info: Dictionary = cstate.on_dodge_roll_started()
+					if was_fish_dodge:
+						_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
 					if inst.combat_runtime != null:
 						inst.combat_runtime.queue_dodge_feedback(peer_id, player)
 						if bool(cancel_info.get("cancelled", false)):
@@ -316,7 +324,10 @@ func _server_physics_tick(delta: float) -> void:
 					cstate.cast_aim_dir = frame.aim_dir.normalized()
 
 				if frame.skill_slot_pressed >= 0:
+					var was_fish_sk: bool = cstate.is_fishing()
 					_handle_server_skill_trigger(peer_id, player, cstate, inst, frame)
+					if was_fish_sk and not cstate.is_fishing():
+						_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
 
 				steps_processed += 1
 		elif _peer_last_frame.has(peer_id):
@@ -324,7 +335,10 @@ func _server_physics_tick(delta: float) -> void:
 			var was_dodging_held: bool = player.current_state == PlayerController.MoveState.DODGE_ROLL
 			player.step_simulation(held_frame, delta)
 			if not was_dodging_held and player.current_state == PlayerController.MoveState.DODGE_ROLL:
+				var was_fish_hd: bool = cstate.is_fishing()
 				cstate.on_dodge_roll_started()
+				if was_fish_hd:
+					_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
 				if inst.combat_runtime != null:
 					inst.combat_runtime.queue_dodge_feedback(peer_id, player)
 
@@ -347,6 +361,38 @@ func _server_physics_tick(delta: float) -> void:
 			var gather_info: Dictionary = tick_out["completed_gather"] as Dictionary
 			_complete_peer_gather(peer_id, player, cstate, inst, str(gather_info["node_uid"]), gather_info["node_cfg"] as GatheringNodeConfig)
 
+		if tick_out.has("skin_interrupted"):
+			_rpc_server_notice.rpc_id(peer_id, str(tick_out["skin_interrupted"]), true)
+
+		if tick_out.has("completed_skin"):
+			var skin_info: Dictionary = tick_out["completed_skin"] as Dictionary
+			_complete_peer_skin(peer_id, player, cstate, inst, int(skin_info["corpse_uid"]), skin_info["mob_cfg"] as MobConfig)
+
+		if tick_out.has("fishing_bite_started"):
+			var bite_info: Dictionary = tick_out["fishing_bite_started"] as Dictionary
+			var bpos: Vector2 = bite_info["bobber_pos"] as Vector2
+			var bwin: float = float(bite_info.get("bite_window", PlayerCombatState.FISHING_BITE_WINDOW_SEC))
+			_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.BITE), str(bite_info["pool_uid"]), bpos, bwin)
+			if inst.combat_runtime != null:
+				inst.combat_runtime.queue_sfx_ring(bpos, Color(0.62, 0.96, 1.0, 1.0), 22.0, 0.28, peer_id, "fish_bite_chime")
+
+		if tick_out.has("fishing_missed"):
+			var miss_info: Dictionary = tick_out["fishing_missed"] as Dictionary
+			_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+			_rpc_server_notice.rpc_id(peer_id, str(miss_info.get("reason", "The fish got away!")), true)
+
+		if tick_out.has("fishing_cancelled"):
+			var fcan: Dictionary = tick_out["fishing_cancelled"] as Dictionary
+			_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+			_rpc_server_notice.rpc_id(peer_id, str(fcan.get("reason", "Fishing cancelled.")), true)
+
+		if tick_out.has("craft_interrupted"):
+			_rpc_server_notice.rpc_id(peer_id, str(tick_out["craft_interrupted"]), true)
+
+		if tick_out.has("completed_craft"):
+			var craft_info: Dictionary = tick_out["completed_craft"] as Dictionary
+			_complete_peer_craft(peer_id, player, cstate, inst, str(craft_info["recipe_id"]))
+
 		# Update persistent Fog-of-War chunks as player explores.
 		_update_peer_fog_of_war(peer_id, inst.floor_id, player.global_position)
 
@@ -365,6 +411,15 @@ func _server_physics_tick(delta: float) -> void:
 			])
 			_rpc_phase_layer.rpc_id(peer_id, new_floor, new_layer)
 			_cancel_peer_trade(peer_id, "Trade cancelled (changed phase).")
+			cstate.cancel_skin_channel()
+			cstate.cancel_craft_channel()
+			if cstate.cancel_fishing():
+				_broadcast_fishing_state(inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+			var new_inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(peer_id)
+			var corpse_pkt: Array = new_inst.combat_runtime.export_skinnable_corpses_for_peer(peer_id) if (new_inst != null and new_inst.combat_runtime != null) else []
+			_rpc_sync_skinnable_corpses.rpc_id(peer_id, corpse_pkt)
+			var gadget_pkt: Array = new_inst.combat_runtime.export_active_gadgets_packet() if (new_inst != null and new_inst.combat_runtime != null) else []
+			_rpc_sync_active_gadgets.rpc_id(peer_id, gadget_pkt)
 			_emit_server_telemetry()
 
 	# 2. Step each active zone instance's CombatZoneRuntime (enemies, projectiles, bump damage, kill rewards).
@@ -404,6 +459,23 @@ func _server_physics_tick(delta: float) -> void:
 		if not events.is_empty():
 			for recipient_id: int in inst.peers:
 				_rpc_combat_events.rpc_id(recipient_id, inst.key, events)
+
+		if inst.combat_runtime.skinnable_corpses_dirty:
+			inst.combat_runtime.skinnable_corpses_dirty = false
+			_push_skinnable_corpses_for_instance(inst)
+
+		if inst.combat_runtime.active_gadgets_dirty:
+			inst.combat_runtime.active_gadgets_dirty = false
+			_push_active_gadgets_for_instance(inst)
+
+		var fish_ints: Array[int] = inst.combat_runtime.consume_pending_fishing_interrupts()
+		for fpid: int in fish_ints:
+			_broadcast_fishing_state(inst, fpid, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+			_rpc_server_notice.rpc_id(fpid, "Fishing interrupted (took damage).", true)
+
+		var craft_ints: Array[int] = inst.combat_runtime.consume_pending_craft_interrupts()
+		for cpid: int in craft_ints:
+			_rpc_server_notice.rpc_id(cpid, "Crafting interrupted (took damage).", true)
 
 	# 3. Handle defeated players -> Ghost corpse-run + 20% durability loss.
 	for dead_peer_id: int in all_defeated:
@@ -557,13 +629,15 @@ func _complete_peer_gather(
 	if rec == null or node_cfg == null:
 		return
 
-	var res: Dictionary = ProfessionService.resolve_gather(rec, node_cfg)
+	var res: Dictionary = ProfessionService.resolve_gather(rec, node_cfg, -1)
 	if not bool(res.get("ok", false)):
 		return
 
 	if not _peer_node_cooldowns.has(peer_id):
 		_peer_node_cooldowns[peer_id] = {}
 	(_peer_node_cooldowns[peer_id] as Dictionary)[node_uid] = node_cfg.personal_respawn_sec
+	if bool(res.get("bonus_yield", false)) and inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_floating_text("BONUS YIELD!", player.global_position + Vector2(0.0, -82.0), Color(1.0, 0.88, 0.36, 1.0))
 
 	if bool(res["char_leveled_up"]):
 		cstate.update_level(rec.level, true)
@@ -592,6 +666,140 @@ func _complete_peer_gather(
 	if inst.combat_runtime != null:
 		inst.combat_runtime.queue_floating_text("+%s" % str(res["item_name"]), player.global_position + Vector2(0.0, -56.0), node_cfg.node_color)
 	_rpc_server_notice.rpc_id(peer_id, " | ".join(parts), bool(res["bag_full"]))
+
+
+func _broadcast_fishing_state(
+	inst: ZoneInstanceManager.ZoneInstance,
+	angler_peer_id: int,
+	phase: int,
+	pool_uid: String,
+	bobber_pos: Vector2,
+	bite_window_sec: float
+) -> void:
+	if inst == null:
+		return
+	for recipient_id: int in inst.peers:
+		_rpc_sync_fishing_state.rpc_id(recipient_id, angler_peer_id, phase, pool_uid, bobber_pos, bite_window_sec)
+
+
+func _complete_peer_fishing_catch(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	inst: ZoneInstanceManager.ZoneInstance,
+	pool_cfg: FishingPoolConfig,
+	bobber_pos: Vector2
+) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or pool_cfg == null:
+		return
+
+	var res: Dictionary = ProfessionService.resolve_fishing_catch(rec, pool_cfg, -1)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(peer_id, str(res.get("reason", "Catch failed.")), true)
+		return
+
+	if bool(res["char_leveled_up"]):
+		cstate.update_level(rec.level, true)
+		_rpc_sync_player_meta.rpc_id(peer_id, rec.level, rec.class_id)
+		_push_talents_state(peer_id)
+		if inst != null and inst.combat_runtime != null:
+			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	var collect_changed: bool = QuestService.sync_collect_objectives(rec)
+	_repository.save(rec)
+	_push_inventory_state(peer_id, false)
+	_push_professions_state(peer_id)
+	if collect_changed or bool(res["char_leveled_up"]):
+		_push_quests_state(peer_id)
+
+	var parts: Array[String] = []
+	var added: int = int(res["added"])
+	if added > 0:
+		parts.append("Caught %s x%d" % [str(res["item_name"]), added])
+	if bool(res.get("bonus_yield", false)):
+		parts.append("Bonus Yield!")
+	if bool(res["bag_full"]):
+		parts.append("(Bag full!)")
+	parts.append("+%d Fishing XP" % int(res["prof_xp"]))
+	if int(res["char_xp"]) > 0:
+		parts.append("+%d Char XP" % int(res["char_xp"]))
+	var treas: String = str(res.get("treasure_label", ""))
+	if not treas.is_empty():
+		parts.append(treas)
+
+	if inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_sfx_ring(bobber_pos, Color(0.56, 0.96, 1.0, 1.0), 26.0, 0.30, peer_id, "fish_catch")
+		var catch_lbl: String = "+%d %s" % [added, str(res["item_name"])] if added > 0 else "BAG FULL"
+		inst.combat_runtime.queue_floating_text(catch_lbl, bobber_pos + Vector2(0.0, -24.0), Color(0.62, 0.96, 1.0, 1.0))
+		if bool(res.get("bonus_yield", false)):
+			inst.combat_runtime.queue_floating_text("BONUS YIELD!", bobber_pos + Vector2(0.0, -40.0), Color(1.0, 0.88, 0.36, 1.0))
+		if not treas.is_empty():
+			inst.combat_runtime.queue_floating_text(treas, bobber_pos + Vector2(0.0, -56.0), Color(1.0, 0.84, 0.28, 1.0))
+		if bool(res["prof_leveled_up"]):
+			inst.combat_runtime.queue_floating_text("FISHING LV %d!" % int(res["prof_level"]), player.global_position + Vector2(0.0, -68.0), Color(0.46, 0.96, 0.84, 1.0))
+
+	_rpc_server_notice.rpc_id(peer_id, " · ".join(parts), bool(res["bag_full"]))
+
+
+func _complete_peer_skin(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	inst: ZoneInstanceManager.ZoneInstance,
+	corpse_uid: int,
+	mob_cfg: MobConfig
+) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or mob_cfg == null or inst == null or inst.combat_runtime == null:
+		return
+
+	if not inst.combat_runtime.mark_corpse_skinned(corpse_uid, peer_id):
+		_rpc_server_notice.rpc_id(peer_id, "Corpse has already faded or been skinned.", true)
+		return
+
+	var res: Dictionary = ProfessionService.resolve_skin(rec, mob_cfg, -1)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(peer_id, str(res.get("reason", "Skinning failed.")), true)
+		return
+	if bool(res.get("bonus_yield", false)) and inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_floating_text("BONUS YIELD!", player.global_position + Vector2(0.0, -82.0), Color(1.0, 0.88, 0.36, 1.0))
+
+	if bool(res["char_leveled_up"]):
+		cstate.update_level(rec.level, true)
+		_rpc_sync_player_meta.rpc_id(peer_id, rec.level, rec.class_id)
+		_push_talents_state(peer_id)
+		inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	var collect_changed: bool = QuestService.sync_collect_objectives(rec)
+	_repository.save(rec)
+	_push_inventory_state(peer_id, false)
+	_push_professions_state(peer_id)
+	if collect_changed or bool(res["char_leveled_up"]):
+		_push_quests_state(peer_id)
+	_rpc_sync_skinnable_corpses.rpc_id(peer_id, inst.combat_runtime.export_skinnable_corpses_for_peer(peer_id))
+
+	var parts: Array[String] = []
+	var added: int = int(res["added"])
+	if added > 0:
+		parts.append("Skinned %s x%d" % [str(res["item_name"]), added])
+	if bool(res["bag_full"]):
+		parts.append("(Bag full!)")
+	parts.append("+%d Skinning XP" % int(res["prof_xp"]))
+	if bool(res["prof_leveled_up"]):
+		parts.append("Skinning Lv %d!" % int(res["prof_level"]))
+	if int(res["char_xp"]) > 0:
+		parts.append("+%d Char XP" % int(res["char_xp"]))
+
+	inst.combat_runtime.queue_floating_text("+%s" % str(res["item_name"]), player.global_position + Vector2(0.0, -56.0), Color(0.96, 0.84, 0.48, 1.0))
+	_rpc_server_notice.rpc_id(peer_id, " | ".join(parts), bool(res["bag_full"]))
+
+
+func _push_skinnable_corpses_for_instance(inst: ZoneInstanceManager.ZoneInstance) -> void:
+	if inst == null or inst.combat_runtime == null:
+		return
+	for pid: int in inst.peers:
+		_rpc_sync_skinnable_corpses.rpc_id(pid, inst.combat_runtime.export_skinnable_corpses_for_peer(pid))
 
 
 func _execute_skill_in_instance(
@@ -628,8 +836,10 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 		_party_service
 	)
 
+	var eligible_skin_peers: Array[int] = []
 	for entry: Dictionary in rewards:
 		var peer_id: int = int(entry["peer_id"])
+		eligible_skin_peers.append(peer_id)
 		var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
 		var cstate: PlayerCombatState = _peer_combat_states.get(peer_id, null) as PlayerCombatState
 		var player: PlayerController = _zone_manager.get_player(peer_id)
@@ -700,6 +910,10 @@ func _process_mob_kill(inst: ZoneInstanceManager.ZoneInstance, kill_info: Dictio
 			var is_warn: bool = not xp_void_reason.is_empty() or bag_full
 			_rpc_server_notice.rpc_id(peer_id, " | ".join(notice_parts), is_warn)
 
+	# Spawn personal 28s skinnable corpse for all credited peers (works in regular wings AND Sunken Den Boss!).
+	if mob_cfg != null and mob_cfg.is_skinnable and not eligible_skin_peers.is_empty() and inst.combat_runtime != null:
+		inst.combat_runtime.spawn_skinnable_corpse(mob_cfg, death_pos, eligible_skin_peers)
+
 	# Apply strict 8-hour dungeon lockout on Boss Kill for all participating peers in the instance.
 	if bool(kill_info.get("is_boss", false)):
 		var floor_cfg: FloorConfig = _zone_manager.get_floor_config(inst.floor_id)
@@ -753,6 +967,9 @@ func _handle_peer_death(peer_id: int) -> void:
 		return
 
 	_handle_peer_death_trade_cancel(peer_id)
+	var death_inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(peer_id)
+	if cstate.cancel_fishing():
+		_broadcast_fishing_state(death_inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
 	var current_floor: String = _zone_manager.get_peer_floor_id(peer_id)
 	if current_floor.is_empty():
 		current_floor = record.floor_id
@@ -768,6 +985,7 @@ func _handle_peer_death(peer_id: int) -> void:
 	player.is_ghost = true
 	cstate.clear_transient_combat()
 	cstate.hp = 1.0
+	_push_utility_cooldowns(peer_id)
 
 	var floor_cfg: FloorConfig = _zone_manager.get_floor_config(current_floor)
 	var is_in_dungeon: bool = floor_cfg != null and floor_cfg.is_dungeon
@@ -979,6 +1197,59 @@ func request_use_potion(preferred_uid: int = 0) -> void:
 		_rpc_request_use_potion.rpc_id(1, preferred_uid)
 
 
+func request_use_maintenance_kit(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_maintenance_kit.rpc_id(1, instance_uid)
+
+
+func request_use_cooked_meal(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_cooked_meal.rpc_id(1, instance_uid)
+
+
+func _push_active_gadgets_for_instance(inst: ZoneInstanceManager.ZoneInstance) -> void:
+	if inst == null or inst.combat_runtime == null:
+		return
+	var pkt: Array = inst.combat_runtime.export_active_gadgets_packet()
+	for pid: int in inst.peers:
+		_rpc_sync_active_gadgets.rpc_id(pid, pkt)
+
+
+func request_use_first_aid_triage(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_first_aid_triage.rpc_id(1, instance_uid)
+
+
+func request_learn_recipe_scroll(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_learn_recipe_scroll.rpc_id(1, instance_uid)
+
+
+func request_use_gadget(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_gadget.rpc_id(1, instance_uid)
+
+
+func request_use_gadget_targeted(instance_uid: int, target_pos: Vector2) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_gadget_targeted.rpc_id(1, instance_uid, target_pos)
+
+
+func _push_utility_cooldowns(peer_id: int) -> void:
+	if not is_server_mode:
+		return
+	var cs: PlayerCombatState = _peer_combat_states.get(peer_id, null) as PlayerCombatState
+	if cs == null:
+		return
+	_rpc_sync_utility_cooldowns.rpc_id(peer_id, cs.gadget_cooldown, cs.triage_cooldown)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_utility_cooldowns(gadget_cd: float, triage_cd: float) -> void:
+	if is_client_mode:
+		local_utility_cooldowns_updated.emit(maxf(0.0, gadget_cd), maxf(0.0, triage_cd))
+
+
 func request_vendor_repair() -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_vendor_repair.rpc_id(1)
@@ -997,6 +1268,16 @@ func request_vendor_sell(instance_uid: int) -> void:
 func request_craft_recipe(recipe_id: String) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_craft_recipe.rpc_id(1, recipe_id)
+
+
+func request_cancel_craft() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_cancel_craft.rpc_id(1)
+
+
+func request_cancel_activity() -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_cancel_activity.rpc_id(1)
 
 
 func request_learn_talent(talent_id: String) -> void:
@@ -1200,6 +1481,12 @@ func _on_peer_disconnected(peer_id: int) -> void:
 
 	print("[SERVER] Peer %d disconnected" % peer_id)
 	_cancel_peer_trade(peer_id, "Partner disconnected.")
+	var disc_inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(peer_id)
+	var disc_cs: PlayerCombatState = _peer_combat_states.get(peer_id, null) as PlayerCombatState
+	if disc_cs != null:
+		disc_cs.cancel_craft_channel()
+		if disc_cs.cancel_fishing():
+			_broadcast_fishing_state(disc_inst, peer_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
 	var affected_party_peers: Array[int] = _party_service.remove_peer(peer_id)
 	_zone_manager.remove_peer(peer_id)
 	_peer_records.erase(peer_id)
@@ -1244,6 +1531,16 @@ func _on_server_disconnected() -> void:
 
 func _on_client_vendor_range_exited() -> void:
 	vendor_closed.emit()
+
+
+func _on_client_nearby_stations_changed(station_ids: PackedStringArray) -> void:
+	local_nearby_stations_updated.emit(station_ids)
+
+
+func get_local_nearby_stations() -> PackedStringArray:
+	if is_instance_valid(_client_world):
+		return _client_world.get_nearby_station_ids()
+	return PackedStringArray()
 
 
 func _on_client_bank_range_exited() -> void:
@@ -1320,10 +1617,60 @@ func _rpc_request_interact() -> void:
 			_rpc_server_notice.rpc_id(sender_id, "You are a Ghost! Reclaim your corpse before interacting.", true)
 		return
 
+	# 1b. Active Fishing Reel / Early-Reel check: pressing [E] while fishing ALWAYS resolves the active cast!
+	if cstate.is_fishing():
+		var inst_f: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+		var reel_res: Dictionary = cstate.reel_fishing()
+		_broadcast_fishing_state(inst_f, sender_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+		var outcome_f: String = str(reel_res.get("outcome", ""))
+		if outcome_f == "catch":
+			cstate.trigger_fishing_reel_burst(int(reel_res.get("tool_tier", 0)), player.global_position)
+			_complete_peer_fishing_catch(
+				sender_id,
+				player,
+				cstate,
+				inst_f,
+				reel_res.get("pool_cfg", null) as FishingPoolConfig,
+				reel_res.get("bobber_pos", player.global_position) as Vector2
+			)
+		elif outcome_f == "early":
+			_rpc_server_notice.rpc_id(sender_id, str(reel_res.get("reason", "Reeled too early!")), true)
+		return
+
 	# 2. Guardrail: Resolve [E] to the single closest valid interactable in range
-	# (Hub & Field NPCs, Lore Landmarks, Explorer Caches, Gathering Nodes, and Zone Portals).
+	# (Hub & Field NPCs, Workshop Stations, Skinnable Corpses, Landmarks, Caches, Gathering Nodes, and Portals).
 	var current_layer: String = _zone_manager.get_peer_layer_id(sender_id)
 	var hit: Dictionary = floor_node.find_closest_interactable(player.global_position, current_layer)
+	var inst_int: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	var near_corpse: CombatZoneRuntime.SkinnableCorpse = null
+	var corpse_dist: float = INF
+	if inst_int != null and inst_int.combat_runtime != null:
+		near_corpse = inst_int.combat_runtime.find_skinnable_corpse_for_peer(sender_id, player.global_position)
+		if near_corpse != null:
+			corpse_dist = player.global_position.distance_to(near_corpse.position)
+
+	var best_world_dist: float = float(hit.get("dist", INF)) if not hit.is_empty() else INF
+	if near_corpse != null and corpse_dist < best_world_dist:
+		if cstate.is_channeling_interact():
+			return
+		var skin_entry: Dictionary = record.ensure_profession("skinning")
+		var skin_lv: int = int(skin_entry["level"])
+		if near_corpse.mob_cfg != null and skin_lv < near_corpse.mob_cfg.skin_req_level:
+			_rpc_server_notice.rpc_id(sender_id, "Requires Skinning Lv %d to skin %s." % [near_corpse.mob_cfg.skin_req_level, near_corpse.mob_cfg.display_name], true)
+			return
+		if not player.is_on_floor():
+			_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to skin.", true)
+			return
+		var skin_tool_tier: int = InventoryService.get_best_gathering_tool_tier(record, "skinning")
+		var skin_req_tier: int = near_corpse.mob_cfg.skin_required_tool_tier if near_corpse.mob_cfg != null else 0
+		var skin_name: String = near_corpse.mob_cfg.display_name if near_corpse.mob_cfg != null else "corpse"
+		var skin_tool_chk: Dictionary = ProfessionService.check_tool_requirement(skin_tool_tier, "skinning", skin_req_tier, "skin", skin_name)
+		if not bool(skin_tool_chk.get("ok", false)):
+			_rpc_server_notice.rpc_id(sender_id, str(skin_tool_chk.get("reason", "Requires a Skinning Knife.")), true)
+			return
+		cstate.start_skin_channel(near_corpse.corpse_uid, near_corpse.mob_cfg, player.global_position, skin_tool_tier)
+		return
+
 	if hit.is_empty():
 		return
 
@@ -1331,6 +1678,39 @@ func _rpc_request_interact() -> void:
 	if hit_kind == "npc":
 		var npc_id: String = str(hit["id"])
 		_open_npc_dialogue_for_peer(sender_id, record, npc_id)
+		return
+
+	if hit_kind == "station":
+		var station: CraftingStation = hit["node"] as CraftingStation
+		if station != null:
+			_rpc_open_crafting_station.rpc_id(sender_id, station.profession_id, station.station_id)
+		return
+
+	if hit_kind == "fishing_pool":
+		var fpool: FishingPool = hit["node"] as FishingPool
+		if fpool != null and fpool.config != null:
+			if cstate.is_channeling_interact():
+				return
+			if cstate.is_in_combat():
+				_rpc_server_notice.rpc_id(sender_id, "Cannot fish while in combat.", true)
+				return
+			if not player.is_on_floor():
+				_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to fish.", true)
+				return
+			var fish_tool_tier: int = InventoryService.get_best_gathering_tool_tier(record, "fishing")
+			var fish_tool_chk: Dictionary = ProfessionService.check_tool_requirement(fish_tool_tier, "fishing", fpool.config.required_tool_tier, "fish at", fpool.config.display_name)
+			if not bool(fish_tool_chk.get("ok", false)):
+				_rpc_server_notice.rpc_id(sender_id, str(fish_tool_chk.get("reason", "Requires a Fishing Rod.")), true)
+				return
+			var bob_pos: Vector2 = fpool.get_bobber_world_pos()
+			var face_dir: int = 1 if bob_pos.x >= player.global_position.x else -1
+			if absf(bob_pos.x - player.global_position.x) > 4.0:
+				player.set_facing_direct(face_dir)
+			var bite_bonus: float = ProfessionService.get_fishing_bite_bonus_sec(fish_tool_tier)
+			cstate.start_fishing(fpool.pool_uid, fpool.config, bob_pos, player.global_position, -1.0, bite_bonus, fish_tool_tier)
+			_broadcast_fishing_state(inst_int, sender_id, int(PlayerCombatState.FishingPhase.WAITING), fpool.pool_uid, bob_pos, cstate.fishing_bite_window_total)
+			if inst_int != null and inst_int.combat_runtime != null:
+				inst_int.combat_runtime.queue_sfx_ring(bob_pos, fpool.config.pool_color.lightened(0.35), 16.0, 0.25, sender_id, "water_splash")
 		return
 
 	if hit_kind == "landmark":
@@ -1353,12 +1733,18 @@ func _rpc_request_interact() -> void:
 			if rem_cd > 0.0:
 				_rpc_server_notice.rpc_id(sender_id, "%s respawning in %.0fs." % [gather_node.config.display_name, ceilf(rem_cd)], true)
 				return
-			if cstate.is_gathering():
+			if cstate.is_channeling_interact():
 				return
 			if not player.is_on_floor():
 				_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to gather.", true)
 				return
-			cstate.start_gather_channel(gather_node.node_uid, gather_node.config, player.global_position)
+			var g_tool_tier: int = InventoryService.get_best_gathering_tool_tier(record, gather_node.config.profession_id)
+			var gather_verb: String = "mine" if gather_node.config.profession_id == "mining" else ("chop" if gather_node.config.profession_id == "logging" else "harvest")
+			var g_tool_chk: Dictionary = ProfessionService.check_tool_requirement(g_tool_tier, gather_node.config.profession_id, gather_node.config.required_tool_tier, gather_verb, gather_node.config.display_name)
+			if not bool(g_tool_chk.get("ok", false)):
+				_rpc_server_notice.rpc_id(sender_id, str(g_tool_chk.get("reason", "Requires a gathering tool.")), true)
+				return
+			cstate.start_gather_channel(gather_node.node_uid, gather_node.config, player.global_position, g_tool_tier)
 		return
 
 	if hit_kind != "portal":
@@ -1408,6 +1794,9 @@ func _rpc_request_interact() -> void:
 
 	_cancel_peer_trade(sender_id, "Trade cancelled (changed zone).")
 	cstate.cancel_gather_channel()
+	cstate.cancel_skin_channel()
+	cstate.cancel_craft_channel()
+	cstate.cancel_fishing()
 	record.floor_id = str(result["floor_id"])
 	record.spawn_id = portal.target_spawn_id
 	_repository.save(record)
@@ -1424,6 +1813,11 @@ func _rpc_request_interact() -> void:
 	_update_peer_fog_of_war(sender_id, record.floor_id, spawn_pos)
 	_push_full_fog_for_floor(sender_id, record.floor_id)
 	_push_corpse_state(sender_id)
+	var post_inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	var post_corpses: Array = post_inst.combat_runtime.export_skinnable_corpses_for_peer(sender_id) if (post_inst != null and post_inst.combat_runtime != null) else []
+	_rpc_sync_skinnable_corpses.rpc_id(sender_id, post_corpses)
+	var post_gadgets: Array = post_inst.combat_runtime.export_active_gadgets_packet() if (post_inst != null and post_inst.combat_runtime != null) else []
+	_rpc_sync_active_gadgets.rpc_id(sender_id, post_gadgets)
 	_rpc_server_notice.rpc_id(sender_id, "Entered %s" % target_cfg.display_name, false)
 	_emit_server_telemetry()
 
@@ -1525,6 +1919,272 @@ func _rpc_request_use_potion(preferred_uid: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_maintenance_kit(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if rec == null or cstate == null or player == null:
+		return
+	if rec.is_ghost or player.is_ghost:
+		_rpc_server_notice.rpc_id(sender_id, "Cannot apply Maintenance Kits while a Ghost.", true)
+		return
+
+	var res: Dictionary = InventoryService.consume_maintenance_kit(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot use item.")), true)
+		return
+
+	var effect_cfg: StatusEffectConfig = res["effect_cfg"] as StatusEffectConfig
+	cstate.status_effects.apply_effect(effect_cfg, sender_id, false, 1.0)
+	cstate.refresh_kit_vitals()
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_floating_text("APPLIED: %s" % str(res["item_name"]), player.global_position + Vector2(0.0, -68.0), effect_cfg.badge_color)
+	_rpc_server_notice.rpc_id(sender_id, "Applied %s (20m buff — persists through death)." % str(res["item_name"]), false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_cooked_meal(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if rec == null or cstate == null or player == null:
+		return
+
+	var check: Dictionary = cstate.can_use_cooked_meal(player)
+	if not bool(check.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(check.get("reason", "Cannot eat right now.")), true)
+		return
+
+	var res: Dictionary = InventoryService.consume_cooked_meal(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot eat item.")), true)
+		return
+
+	var effect_cfg: StatusEffectConfig = res["effect_cfg"] as StatusEffectConfig
+	cstate.status_effects.apply_effect(effect_cfg, sender_id, false, 1.0)
+	cstate.refresh_kit_vitals()
+	var healed: float = cstate.apply_heal(float(res.get("heal_amount", 0.0)))
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if inst != null and inst.combat_runtime != null:
+		if healed > 0.5:
+			inst.combat_runtime.queue_floating_text("+%d HP" % int(roundf(healed)), player.global_position + Vector2(0.0, -56.0), Color(0.36, 0.96, 0.54, 1.0))
+		inst.combat_runtime.queue_floating_text("WELL-FED!", player.global_position + Vector2(0.0, -72.0), effect_cfg.badge_color)
+	_rpc_server_notice.rpc_id(sender_id, "Ate %s — %s (20m)." % [str(res["item_name"]), effect_cfg.display_name], false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_first_aid_triage(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if rec == null or cstate == null or player == null:
+		return
+
+	var check: Dictionary = cstate.can_use_triage(player)
+	if not bool(check.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(check.get("reason", "First Aid unavailable.")), true)
+		return
+
+	var res: Dictionary = InventoryService.consume_first_aid_triage(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot use First Aid item.")), true)
+		return
+
+	var effect_cfg: StatusEffectConfig = res["effect_cfg"] as StatusEffectConfig
+	cstate.status_effects.apply_effect(effect_cfg, sender_id, false, 1.0)
+	cstate.apply_triage_cooldown()
+	_push_utility_cooldowns(sender_id)
+	var cleansed: bool = false
+	if bool(res.get("cleanses_hostile_dots", false)):
+		cstate.status_effects.clear_hostile_dots()
+		cleansed = true
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_floating_text("TRIAGE (%ds)" % int(roundf(effect_cfg.duration_sec)), player.global_position + Vector2(0.0, -64.0), effect_cfg.badge_color)
+		if cleansed:
+			inst.combat_runtime.queue_floating_text("CLEANSED!", player.global_position + Vector2(0.0, -80.0), Color(0.54, 0.98, 0.84, 1.0))
+	_rpc_server_notice.rpc_id(sender_id, "Applied %s (3s HoT%s)." % [str(res["item_name"]), " + DoT cleanse" if cleansed else ""], false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_learn_recipe_scroll(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	if rec == null:
+		return
+	if rec.is_ghost:
+		_rpc_server_notice.rpc_id(sender_id, "Cannot study scrolls while a Ghost.", true)
+		return
+
+	var res: Dictionary = InventoryService.consume_recipe_scroll(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot learn scroll.")), true)
+		return
+
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	_push_professions_state(sender_id)
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if inst != null and inst.combat_runtime != null and player != null:
+		inst.combat_runtime.queue_floating_text("LEARNED: %s!" % str(res["recipe_name"]), player.global_position + Vector2(0.0, -72.0), Color(0.54, 0.94, 1.0, 1.0))
+	var prof_lbl: String = ProfessionService.get_profession_display_name(str(res["prof_id"]))
+	_rpc_server_notice.rpc_id(sender_id, "Learned %s recipe: %s!" % [prof_lbl, str(res["recipe_name"])], false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_gadget(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	var default_target: Vector2 = (player.global_position + Vector2(float(player.facing) * 64.0, 0.0)) if player != null else Vector2.ZERO
+	_execute_targeted_gadget_request(sender_id, instance_uid, default_target, false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_gadget_targeted(instance_uid: int, target_pos: Vector2) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_execute_targeted_gadget_request(sender_id, instance_uid, target_pos, true)
+
+
+func _execute_targeted_gadget_request(sender_id: int, instance_uid: int, target_pos: Vector2, has_explicit_target: bool) -> void:
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	var player: PlayerController = _zone_manager.get_player(sender_id)
+	var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+	if rec == null or cstate == null or player == null or inst == null or inst.combat_runtime == null:
+		return
+
+	var check: Dictionary = cstate.can_use_gadget(player)
+	if not bool(check.get("ok", false)):
+		_push_utility_cooldowns(sender_id)
+		_rpc_server_notice.rpc_id(sender_id, str(check.get("reason", "Gadget on cooldown.")), true)
+		return
+
+	# Inspect gadget kind BEFORE consuming so Safe Hub / wall / LOS rejections never waste an item!
+	var preview_cfg: ItemConfig = null
+	for b_inst: ItemInstance in rec.bag:
+		if b_inst.instance_uid == instance_uid:
+			preview_cfg = ItemRegistry.get_item(b_inst.item_id)
+			break
+	if preview_cfg == null or not preview_cfg.is_gadget():
+		_rpc_server_notice.rpc_id(sender_id, "Item is not a Tinkering Gadget.", true)
+		return
+
+	var rt: CombatZoneRuntime = inst.combat_runtime
+	var is_targeted_world_gadget: bool = (
+		preview_cfg.gadget_kind == "shale_blast_bomb"
+		or preview_cfg.gadget_kind == "prism_signal_flare"
+		or preview_cfg.gadget_kind == "clockwork_decoy"
+	)
+	var caster_in_safe_hub: bool = (
+		(inst.layer_id == "hub" and not rt.is_dungeon)
+		or CombatZoneRuntime.is_point_in_safe_hub(rt.floor_node, player.global_position, rt.is_dungeon)
+	)
+	if caster_in_safe_hub and is_targeted_world_gadget:
+		_rpc_server_notice.rpc_id(sender_id, "Cannot deploy %s inside a Safe Zone Hub." % preview_cfg.display_name, true)
+		return
+
+	var validated_ground_pos: Vector2 = player.global_position
+	var validated_facing: int = player.facing
+	if preview_cfg.targeting_mode == ItemConfig.TargetingMode.GROUND_PLACE:
+		var space_state: PhysicsDirectSpaceState2D = rt.floor_node.get_world_2d().direct_space_state if rt.floor_node != null else null
+		var place_target: Vector2 = target_pos if has_explicit_target else (player.global_position + Vector2(float(player.facing) * 24.0, 0.0))
+		var gcheck: Dictionary = CombatZoneRuntime.validate_ground_place_target(
+			rt.floor_node,
+			space_state,
+			player.global_position,
+			place_target,
+			preview_cfg.throw_range_px,
+			rt.is_dungeon,
+			rt.arena_sealed,
+			player.facing
+		)
+		if not bool(gcheck.get("ok", false)):
+			_rpc_server_notice.rpc_id(sender_id, "Cannot place %s here (%s)." % [preview_cfg.display_name, str(gcheck.get("reason", "blocked"))], true)
+			return
+		validated_ground_pos = gcheck["position"] as Vector2
+		validated_facing = int(gcheck["facing"])
+	elif preview_cfg.targeting_mode == ItemConfig.TargetingMode.BALLISTIC_THROW:
+		var launch_chk: Dictionary = CombatZoneRuntime.compute_ballistic_launch(
+			player.global_position,
+			target_pos,
+			preview_cfg.throw_range_px,
+			Vector2i.ZERO,
+			player.facing
+		)
+		if CombatZoneRuntime.is_point_in_safe_hub(rt.floor_node, launch_chk["target_pos"] as Vector2, rt.is_dungeon):
+			_rpc_server_notice.rpc_id(sender_id, "Cannot throw %s into a Safe Zone Hub." % preview_cfg.display_name, true)
+			return
+
+	var res: Dictionary = InventoryService.consume_gadget(rec, instance_uid)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot use gadget.")), true)
+		return
+
+	var gkind: String = str(res["gadget_kind"])
+	var hand_pos: Vector2 = player.global_position + Vector2(float(validated_facing) * 12.0, -24.0)
+	if gkind == "shale_blast_bomb":
+		rt.launch_shale_blast_bomb(sender_id, player, cstate, target_pos, preview_cfg.throw_range_px)
+		_rpc_server_notice.rpc_id(sender_id, "Threw Shale Blast Bomb!", false)
+	elif gkind == "prism_signal_flare":
+		player.lock_attack_facing(validated_facing, 0.16)
+		rt.deploy_prism_signal_flare(sender_id, validated_ground_pos, hand_pos, true)
+		_rpc_server_notice.rpc_id(sender_id, "Deployed Prism Signal Flare (+5% party damage aura for 15s).", false)
+	elif gkind == "field_repair_kit":
+		var rep: Dictionary = InventoryService.apply_field_repair_kit(rec, 0.35)
+		_refresh_peer_equipment_stats(sender_id)
+		rt.queue_floating_text("FIELD REPAIR (+35%)", player.global_position + Vector2(0.0, -68.0), Color(0.96, 0.84, 0.42, 1.0))
+		_rpc_server_notice.rpc_id(sender_id, "Field Repair Kit restored +35%% durability on %d item(s)." % int(rep["repaired_count"]), false)
+	elif gkind == "clockwork_decoy":
+		player.lock_attack_facing(validated_facing, 0.16)
+		rt.deploy_clockwork_decoy(sender_id, validated_ground_pos, validated_facing, hand_pos, true)
+		_rpc_server_notice.rpc_id(sender_id, "Deployed Clockwork Decoy (taunts nearby non-boss monsters for 5s).", false)
+
+	cstate.apply_gadget_cooldown()
+	_push_utility_cooldowns(sender_id)
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	if rt.active_gadgets_dirty:
+		rt.active_gadgets_dirty = false
+		_push_active_gadgets_for_instance(inst)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_request_craft_recipe(recipe_id: String) -> void:
 	if not is_server_mode:
 		return
@@ -1534,39 +2194,109 @@ func _rpc_request_craft_recipe(recipe_id: String) -> void:
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
 	var player: PlayerController = _zone_manager.get_player(sender_id)
-	if rec == null or cstate == null:
+	var floor_node: FloorBase = _zone_manager.get_peer_floor_node(sender_id)
+	if rec == null or cstate == null or player == null:
+		return
+	if not player.is_on_floor():
+		_rpc_server_notice.rpc_id(sender_id, "Stand still on the ground to craft.", true)
+		return
+	if cstate.is_channeling_interact():
 		return
 
-	var in_hub: bool = _zone_manager.get_peer_layer_id(sender_id) == "hub"
-	var res: Dictionary = ProfessionService.craft_recipe(rec, recipe_id, cstate.is_in_combat(), in_hub)
+	var nearby_stations: PackedStringArray = floor_node.find_nearby_station_ids(player.global_position) if floor_node != null else PackedStringArray()
+	var check: Dictionary = ProfessionService.can_craft_recipe(rec, recipe_id, cstate.is_in_combat(), nearby_stations)
+	if not bool(check.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(check.get("reason", "Craft failed.")), true)
+		return
+
+	var recipe_cfg: RecipeConfig = check["recipe"] as RecipeConfig
+	cstate.start_craft_channel(recipe_cfg, player.global_position)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_cancel_craft() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	_cancel_peer_craft_with_notice(sender_id, "Crafting cancelled.")
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_cancel_activity() -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var cstate: PlayerCombatState = _peer_combat_states.get(sender_id, null) as PlayerCombatState
+	if cstate == null:
+		return
+	if cstate.cancel_craft_channel():
+		_rpc_server_notice.rpc_id(sender_id, "Crafting cancelled.", false)
+		return
+	if cstate.cancel_gather_channel():
+		_rpc_server_notice.rpc_id(sender_id, "Gathering cancelled.", false)
+		return
+	if cstate.cancel_skin_channel():
+		_rpc_server_notice.rpc_id(sender_id, "Skinning cancelled.", false)
+		return
+	if cstate.cancel_fishing():
+		var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
+		_broadcast_fishing_state(inst, sender_id, int(PlayerCombatState.FishingPhase.NONE), "", Vector2.ZERO, 0.0)
+		_rpc_server_notice.rpc_id(sender_id, "Fishing cancelled.", false)
+
+
+func _cancel_peer_craft_with_notice(peer_id: int, reason: String) -> void:
+	var cstate: PlayerCombatState = _peer_combat_states.get(peer_id, null) as PlayerCombatState
+	if cstate != null and cstate.cancel_craft_channel():
+		_rpc_server_notice.rpc_id(peer_id, reason, true)
+
+
+func _complete_peer_craft(
+	peer_id: int,
+	player: PlayerController,
+	cstate: PlayerCombatState,
+	inst: ZoneInstanceManager.ZoneInstance,
+	recipe_id: String
+) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	var floor_node: FloorBase = _zone_manager.get_peer_floor_node(peer_id)
+	if rec == null or cstate == null or player == null:
+		return
+	if _trade_service != null and _trade_service.is_peer_in_trade(peer_id):
+		_rpc_server_notice.rpc_id(peer_id, "Crafting cancelled (trade active).", true)
+		return
+
+	var nearby_stations: PackedStringArray = floor_node.find_nearby_station_ids(player.global_position) if floor_node != null else PackedStringArray()
+	var res: Dictionary = ProfessionService.craft_recipe(rec, recipe_id, cstate.is_in_combat(), nearby_stations)
 	if not bool(res.get("ok", false)):
-		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Craft failed.")), true)
+		_rpc_server_notice.rpc_id(peer_id, str(res.get("reason", "Craft failed.")), true)
 		return
 
 	if bool(res["char_leveled_up"]):
 		cstate.update_level(rec.level, true)
-		_rpc_sync_player_meta.rpc_id(sender_id, rec.level, rec.class_id)
-		_push_talents_state(sender_id)
-		var inst: ZoneInstanceManager.ZoneInstance = _zone_manager.get_peer_instance(sender_id)
-		if inst != null and inst.combat_runtime != null and player != null:
+		_rpc_sync_player_meta.rpc_id(peer_id, rec.level, rec.class_id)
+		_push_talents_state(peer_id)
+		if inst != null and inst.combat_runtime != null:
 			inst.combat_runtime.queue_floating_text("LEVEL UP! Lv %d" % rec.level, player.global_position + Vector2(0.0, -78.0), Color(1.0, 0.92, 0.28, 1.0))
+
+	if inst != null and inst.combat_runtime != null:
+		inst.combat_runtime.queue_sfx_ring(player.global_position + Vector2(0.0, -24.0), Color(0.96, 0.86, 0.42, 0.90), 20.0, 0.24, peer_id, "ui_anvil")
 
 	var craft_quest_updates: Array[Dictionary] = QuestService.advance_craft_objective(rec, recipe_id)
 	var collect_changed: bool = QuestService.sync_collect_objectives(rec)
 	_repository.save(rec)
-	_push_inventory_state(sender_id, false)
-	_push_professions_state(sender_id)
+	_push_inventory_state(peer_id, false)
+	_push_professions_state(peer_id)
 	if not craft_quest_updates.is_empty() or collect_changed or bool(res["char_leveled_up"]):
-		_push_quests_state(sender_id)
+		_push_quests_state(peer_id)
 
 	var parts: Array[String] = ["Crafted %s" % str(res["output_name"])]
-	parts.append("+%d %s XP" % [int(res["prof_xp"]), str(res["prof_id"]).capitalize()])
+	parts.append("+%d %s XP" % [int(res["prof_xp"]), ProfessionService.get_profession_display_name(str(res["prof_id"]))])
 	if bool(res["first_craft"]):
 		parts.append("First-Craft Discovery! +%d Char XP" % int(res["char_xp"]))
 	for qu: Dictionary in craft_quest_updates:
 		var q_suffix: String = " (Ready!)" if bool(qu["just_ready"]) else ""
 		parts.append("%s: %d/%d%s" % [str(qu["obj_label"]), int(qu["count"]), int(qu["required"]), q_suffix])
-	_rpc_server_notice.rpc_id(sender_id, " | ".join(parts), false)
+	_rpc_server_notice.rpc_id(peer_id, " | ".join(parts), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1666,6 +2396,7 @@ func _rpc_request_vendor_sell(instance_uid: int) -> void:
 	if rec == null or not _validate_vendor_access(sender_id, rec):
 		return
 
+	_cancel_peer_craft_with_notice(sender_id, "Crafting cancelled (sold item).")
 	var res: Dictionary = InventoryService.sell_bag_item(rec, instance_uid)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Sell failed")), true)
@@ -1968,6 +2699,9 @@ func _execute_dev_tp_floor(sender_id: int, target_floor_id: String, min_lv: int)
 
 	_cancel_peer_trade(sender_id, "Trade cancelled (teleported).")
 	cstate.cancel_gather_channel()
+	cstate.cancel_skin_channel()
+	cstate.cancel_craft_channel()
+	cstate.cancel_fishing()
 	cstate.status_effects.clear_hostile_dots()
 	record.floor_id = target_floor_id
 	record.spawn_id = "center"
@@ -2188,6 +2922,10 @@ func _rpc_sync_inventory(payload: Dictionary, repair_cost: int) -> void:
 func _rpc_sync_professions(payload: Dictionary) -> void:
 	if not is_client_mode:
 		return
+	if is_instance_valid(_client_world):
+		var profs: Dictionary = payload.get("professions", {}) as Dictionary
+		var skin_entry: Dictionary = profs.get("skinning", {}) as Dictionary
+		_client_world.set_local_skinning_level(int(skin_entry.get("level", 1)))
 	local_professions_updated.emit(payload)
 
 
@@ -2250,6 +2988,38 @@ func _rpc_open_vendor(vendor_name: String, catalog_ids: Array, repair_cost: int)
 	for v: Variant in catalog_ids:
 		typed_catalog.append(str(v))
 	vendor_opened.emit(vendor_name, typed_catalog, repair_cost)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_open_crafting_station(profession_id: String, station_id: String) -> void:
+	if not is_client_mode:
+		return
+	crafting_station_opened.emit(profession_id, station_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_skinnable_corpses(corpses_data: Array) -> void:
+	if not is_client_mode:
+		return
+	if _client_world != null:
+		_client_world.sync_skinnable_corpses(corpses_data)
+	skinnable_corpses_synced.emit(corpses_data)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_fishing_state(peer_id: int, phase: int, pool_uid: String, bobber_pos: Vector2, bite_window_sec: float) -> void:
+	if not is_client_mode:
+		return
+	if _client_world != null:
+		_client_world.sync_fishing_state(peer_id, phase, pool_uid, bobber_pos, bite_window_sec)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_active_gadgets(gadgets_data: Array) -> void:
+	if not is_client_mode:
+		return
+	if _client_world != null:
+		_client_world.sync_active_gadgets(gadgets_data)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2373,6 +3143,9 @@ func _evict_from_dungeon_if_needed(peer_id: int, reason: String) -> void:
 		return
 
 	cstate.cancel_gather_channel()
+	cstate.cancel_skin_channel()
+	cstate.cancel_craft_channel()
+	cstate.cancel_fishing()
 	record.floor_id = "floor_03"
 	record.spawn_id = "center"
 	_repository.save(record)
@@ -2696,6 +3469,8 @@ func _rpc_request_trade_accept() -> void:
 		_cancel_peer_trade(session.peer_a, "Trade cancelled (invalid conditions).")
 		return
 
+	_cancel_peer_craft_with_notice(session.peer_a, "Crafting cancelled (trade started).")
+	_cancel_peer_craft_with_notice(session.peer_b, "Crafting cancelled (trade started).")
 	_push_trade_session(session)
 
 
@@ -2799,6 +3574,7 @@ func _rpc_request_bank_deposit_item(instance_uid: int) -> void:
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	if rec == null or not _validate_bank_access(sender_id, rec):
 		return
+	_cancel_peer_craft_with_notice(sender_id, "Crafting cancelled (banked item).")
 	var res: Dictionary = InventoryService.deposit_to_bank(rec, instance_uid)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Deposit failed.")), true)

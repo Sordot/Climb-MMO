@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/schemas/item_config.gd" id="1_item"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/tool_worn_hatchet.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_item")
+item_id = "tool_worn_hatchet"
+display_name = "Worn Hatchet"
+description = "Passive Logging Tool (Tier 0 Baseline): Carry in your bag to chop Salvaged Timber across Floors 1-2."
+rarity = 0
+item_type = 3
+equip_slot = 0
+bind_type = 0
+tool_profession_id = "logging"
+tool_tier = 0
+buy_price = 2
+sell_value = 1
+max_stack = 1
+icon = ExtResource("2_icon")
+visual_color = Color(0.68, 0.62, 0.54, 1)

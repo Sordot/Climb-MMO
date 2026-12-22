@@ -3,6 +3,7 @@ extends RefCounted
 ## Pure server-authoritative inventory, equipment, durability, potion, and vendor service.
 
 const EQUIP_SLOT_ORDER: Array[String] = ["weapon", "offhand", "helm", "chest", "legs", "boots"]
+const ALL_EQUIP_SLOT_ORDER: Array[String] = ["weapon", "offhand", "helm", "chest", "legs", "boots", "bag_pack"]
 const DEATH_DURABILITY_LOSS_RATIO: float = 0.20
 const DURABILITY_PER_GOLD: float = 25.0
 
@@ -107,6 +108,9 @@ static func can_class_equip(class_id: String, cfg: ItemConfig) -> Dictionary:
 		if oh_type == ItemConfig.WeaponType.NONE or not allowed_oh.has(oh_type):
 			var oh_lbl: String = ItemConfig.get_weapon_type_label(oh_type) if oh_type != ItemConfig.WeaponType.NONE else "Offhand"
 			return {"ok": false, "reason": "%s cannot equip %s" % [cls_name, oh_lbl]}
+		return {"ok": true, "reason": ""}
+
+	if cfg.equip_slot == ItemConfig.EquipSlot.BAG_PACK:
 		return {"ok": true, "reason": ""}
 
 	# Armor slots (HELM, CHEST, LEGS, BOOTS)
@@ -343,7 +347,17 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int, preferred
 
 	# Removing 1 item from bag frees 1 slot; validate exact net bag capacity BEFORE mutating any slot.
 	var items_returning: int = (1 if prev_equipped != null else 0) + (1 if extra_unequipped != null else 0)
-	if (record.bag.size() - 1 + items_returning) > record.bag_capacity:
+	var target_bag_cap: int = record.bag_capacity
+	if slot_key == "bag_pack":
+		target_bag_cap = clampi(
+			CharacterRecord.DEFAULT_BAG_CAPACITY + maxi(0, cfg.bag_bonus_slots),
+			CharacterRecord.DEFAULT_BAG_CAPACITY,
+			CharacterRecord.MAX_BAG_CAPACITY
+		)
+	var net_bag_count: int = record.bag.size() - 1 + items_returning
+	if net_bag_count > target_bag_cap:
+		if slot_key == "bag_pack":
+			return {"ok": false, "reason": "Cannot swap to smaller pack — %d/%d bag slots occupied." % [net_bag_count, target_bag_cap]}
 		var blk_lbl: String = "offhand" if extra_slot_key == "offhand" else "two-handed weapon"
 		return {"ok": false, "reason": "Bag is full — free 1 slot to unequip %s" % blk_lbl}
 
@@ -359,6 +373,9 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int, preferred
 			record.bag.append(extra_unequipped)
 	elif extra_unequipped != null:
 		record.bag.insert(bag_idx, extra_unequipped)
+
+	if slot_key == "bag_pack":
+		record.recompute_bag_capacity()
 
 	return {"ok": true, "item_name": cfg.display_name, "slot": slot_key}
 
@@ -377,7 +394,11 @@ static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionar
 			extra_oh_dagger = oh_inst
 
 	var needed_slots: int = 2 if extra_oh_dagger != null else 1
-	if (record.bag.size() + needed_slots) > record.bag_capacity:
+	var target_bag_cap: int = CharacterRecord.DEFAULT_BAG_CAPACITY if slot_key == "bag_pack" else record.bag_capacity
+	if (record.bag.size() + needed_slots) > target_bag_cap:
+		if slot_key == "bag_pack":
+			var excess: int = (record.bag.size() + needed_slots) - target_bag_cap
+			return {"ok": false, "reason": "Cannot unequip pack — free %d bag slot(s) first (%d/%d)." % [excess, record.bag.size(), target_bag_cap]}
 		var msg: String = "Bag needs 2 free slots to unequip Dual Daggers" if extra_oh_dagger != null else "Bag is full"
 		return {"ok": false, "reason": msg}
 
@@ -387,11 +408,40 @@ static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionar
 	if extra_oh_dagger != null:
 		record.equipped.erase("offhand")
 		record.bag.append(extra_oh_dagger)
+	if slot_key == "bag_pack":
+		record.recompute_bag_capacity()
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 	return {"ok": true, "item_name": cfg.display_name if cfg != null else inst.item_id}
 
 
-## Consumes one Health Potion (either by preferred UID or first consumable in bag).
+## Consumes a Maintenance Kit consumable from bag (separate from [Q] healing potions).
+static func consume_maintenance_kit(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_maintenance_kit():
+		return {"ok": false, "reason": "Item is not a Maintenance Kit"}
+
+	var effect_cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(cfg.applies_status_effect_id)
+	if effect_cfg == null:
+		return {"ok": false, "reason": "Unknown maintenance buff effect"}
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+
+	return {
+		"ok": true,
+		"effect_id": effect_cfg.effect_id,
+		"effect_cfg": effect_cfg,
+		"item_name": cfg.display_name,
+	}
+
+
+## Consumes one Combat Healing/Mana Potion (strictly ConsumableKind.POTION — never triggers Meals, Triage, Kits, or Gadgets).
 static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> Dictionary:
 	var bag_idx: int = -1
 	if preferred_uid > 0:
@@ -399,17 +449,17 @@ static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> D
 	else:
 		for i: int in range(record.bag.size()):
 			var cfg_check: ItemConfig = ItemRegistry.get_item(record.bag[i].item_id)
-			if cfg_check != null and cfg_check.item_type == ItemConfig.ItemType.CONSUMABLE and cfg_check.heal_amount > 0.0:
+			if cfg_check != null and cfg_check.is_combat_potion() and cfg_check.heal_amount > 0.0:
 				bag_idx = i
 				break
 
 	if bag_idx < 0:
-		return {"ok": false, "reason": "No Health Potion in bag"}
+		return {"ok": false, "reason": "No Combat Potion in bag"}
 
 	var inst: ItemInstance = record.bag[bag_idx]
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-	if cfg == null or cfg.item_type != ItemConfig.ItemType.CONSUMABLE or cfg.heal_amount <= 0.0:
-		return {"ok": false, "reason": "Item is not a healing consumable"}
+	if cfg == null or not cfg.is_combat_potion() or cfg.heal_amount <= 0.0:
+		return {"ok": false, "reason": "Item is not a combat potion"}
 
 	inst.quantity -= 1
 	if inst.quantity <= 0:
@@ -420,6 +470,62 @@ static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> D
 		"heal_amount": cfg.heal_amount,
 		"restore_mana_amount": cfg.restore_mana_amount,
 		"cleanses_hostile_dots": cfg.cleanses_hostile_dots,
+		"item_name": cfg.display_name,
+	}
+
+
+## Consumes an Out-of-Combat Cooked Meal (Slice 0.22 — restores HP + grants 20-min Well-Fed buff).
+static func consume_cooked_meal(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_cooked_meal():
+		return {"ok": false, "reason": "Item is not a Cooked Meal"}
+
+	var effect_cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(cfg.applies_status_effect_id)
+	if effect_cfg == null or not effect_cfg.is_well_fed:
+		return {"ok": false, "reason": "Unknown Well-Fed buff effect"}
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+
+	return {
+		"ok": true,
+		"heal_amount": cfg.heal_amount,
+		"effect_id": effect_cfg.effect_id,
+		"effect_cfg": effect_cfg,
+		"item_name": cfg.display_name,
+	}
+
+
+## Consumes a First Aid Triage dressing (Slice 0.22 — 3-second HoT + optional DoT cleanse on separate 6s cooldown).
+static func consume_first_aid_triage(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag"}
+
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_first_aid_triage():
+		return {"ok": false, "reason": "Item is not a First Aid Triage item"}
+
+	var effect_cfg: StatusEffectConfig = StatusEffectRegistry.get_effect(cfg.applies_status_effect_id)
+	if effect_cfg == null or not effect_cfg.is_triage_hot:
+		return {"ok": false, "reason": "Unknown First Aid Triage effect"}
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+
+	return {
+		"ok": true,
+		"cleanses_hostile_dots": cfg.cleanses_hostile_dots,
+		"effect_id": effect_cfg.effect_id,
+		"effect_cfg": effect_cfg,
 		"item_name": cfg.display_name,
 	}
 
@@ -638,6 +744,121 @@ static func count_item_in_bag(record: CharacterRecord, item_id: String) -> int:
 		if inst.item_id == item_id:
 			total += inst.quantity
 	return total
+
+
+static func count_combat_potions_in_bag(record: CharacterRecord) -> int:
+	var total: int = 0
+	for inst: ItemInstance in record.bag:
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg != null and cfg.is_combat_potion() and cfg.heal_amount > 0.0:
+			total += inst.quantity
+	return total
+
+
+## Returns highest passive gathering tool tier carried in bag:
+## -1 = none carried, 0 = Vendor Baseline, 1 = Crafted Iron/Ashwood, 2 = Crafted Cobalt/Obsidian/Heartwood.
+static func get_best_gathering_tool_tier(record: CharacterRecord, prof_id: String) -> int:
+	if record == null or prof_id.is_empty():
+		return -1
+	var best: int = -1
+	for inst: ItemInstance in record.bag:
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg != null and cfg.is_gathering_tool() and cfg.tool_profession_id == prof_id and cfg.tool_tier > best:
+			best = cfg.tool_tier
+	return best
+
+
+static func get_all_tool_tiers(record: CharacterRecord) -> Dictionary:
+	var out: Dictionary = {"mining": -1, "logging": -1, "botany": -1, "skinning": -1, "fishing": -1}
+	if record == null:
+		return out
+	for pid: String in CharacterRecord.GATHERING_PROFESSIONS:
+		out[pid] = get_best_gathering_tool_tier(record, pid)
+	return out
+
+
+## Shared client/UI helper reading passive Tool Belt tiers (-1 = none, 0..2 = owned tier) from serialized inventory bag payload.
+static func get_all_tool_tiers_from_payload(bag_arr: Array) -> Dictionary:
+	var out: Dictionary = {"mining": -1, "logging": -1, "botany": -1, "skinning": -1, "fishing": -1}
+	for entry_val: Variant in bag_arr:
+		if not (entry_val is Dictionary):
+			continue
+		var iid: String = str((entry_val as Dictionary).get("item_id", ""))
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if cfg != null and cfg.is_gathering_tool() and out.has(cfg.tool_profession_id):
+			out[cfg.tool_profession_id] = maxi(int(out[cfg.tool_profession_id]), cfg.tool_tier)
+	return out
+
+
+## Learns a Recipe Discovery Scroll from bag (refuses without consuming if already learned!).
+static func consume_recipe_scroll(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Scroll not found in bag."}
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_recipe_scroll():
+		return {"ok": false, "reason": "Item is not a Recipe Scroll."}
+	var recipe: RecipeConfig = RecipeRegistry.get_recipe(cfg.unlocks_recipe_id)
+	if recipe == null:
+		return {"ok": false, "reason": "Unknown recipe unlocked by scroll."}
+	if record.learned_recipes.has(recipe.recipe_id):
+		return {"ok": false, "reason": "Already learned: %s." % recipe.display_name}
+
+	record.learned_recipes.append(recipe.recipe_id)
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+	return {
+		"ok": true,
+		"recipe_id": recipe.recipe_id,
+		"recipe_name": recipe.display_name,
+		"prof_id": recipe.profession_id,
+		"item_name": cfg.display_name,
+	}
+
+
+## Validates & consumes a Tinkering Gadget from bag (Field Repair Kit refuses if all gear is at 100%).
+static func consume_gadget(record: CharacterRecord, instance_uid: int) -> Dictionary:
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Gadget not found in bag."}
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg == null or not cfg.is_gadget():
+		return {"ok": false, "reason": "Item is not a Tinkering Gadget."}
+	if cfg.gadget_kind == "field_repair_kit":
+		if compute_repair_all_cost(record) <= 0:
+			return {"ok": false, "reason": "All equipped gear is already at 100% durability."}
+
+	inst.quantity -= 1
+	if inst.quantity <= 0:
+		record.bag.remove_at(bag_idx)
+	return {
+		"ok": true,
+		"gadget_kind": cfg.gadget_kind,
+		"item_name": cfg.display_name,
+	}
+
+
+## Restores +35% max durability across all damaged equipped items anywhere (Field Repair Kit).
+static func apply_field_repair_kit(record: CharacterRecord, restore_ratio: float = 0.35) -> Dictionary:
+	var repaired_count: int = 0
+	var total_restored: int = 0
+	for slot_key_val: Variant in record.equipped.keys():
+		var inst: ItemInstance = record.equipped[slot_key_val] as ItemInstance
+		if inst == null:
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+		if cfg == null or cfg.max_durability <= 0 or inst.durability >= cfg.max_durability:
+			continue
+		var gain: int = maxi(1, int(ceilf(float(cfg.max_durability) * restore_ratio)))
+		var before: int = inst.durability
+		inst.durability = mini(cfg.max_durability, inst.durability + gain)
+		if inst.durability > before:
+			repaired_count += 1
+			total_restored += (inst.durability - before)
+	return {"repaired_count": repaired_count, "total_restored": total_restored}
 
 
 static func remove_item_from_bag(record: CharacterRecord, item_id: String, quantity: int) -> bool:
