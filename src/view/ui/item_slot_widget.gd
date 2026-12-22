@@ -10,6 +10,8 @@ signal right_clicked(slot: ItemSlotWidget)
 signal shift_right_clicked(slot: ItemSlotWidget)
 signal left_clicked(slot: ItemSlotWidget)
 signal item_dropped_on_slot(target_slot: ItemSlotWidget, instance_uid: int)
+signal item_dropped(target_slot: ItemSlotWidget, drag_data: Dictionary)
+signal drag_failed_outside(source_slot: ItemSlotWidget, drag_data: Dictionary, mouse_pos: Vector2)
 
 const SLOT_SIZE: Vector2 = Vector2(48.0, 48.0)
 const SLOT_WATERMARK_PATHS: Dictionary = {
@@ -34,10 +36,17 @@ static var _sb_staged_hover: StyleBoxFlat = null
 static var _sb_restricted: StyleBoxFlat = null
 static var _sb_restricted_hover: StyleBoxFlat = null
 static var _sb_locked: StyleBoxFlat = null
+static var _sb_drop_valid: StyleBoxFlat = null
+static var _sb_drop_valid_hover: StyleBoxFlat = null
+static var _sb_drop_invalid: StyleBoxFlat = null
 static var _watermark_cache: Dictionary = {}
 
 var slot_index: int = -1
 var equip_slot_key: String = ""
+var container_id: String = ""
+var drag_enabled: bool = false
+var drop_enabled: bool = false
+var can_accept_drop_cb: Callable = Callable()
 
 var _cfg: ItemConfig = null
 var _inst: ItemInstance = null
@@ -50,6 +59,10 @@ var _viewer_class_id: String = ""
 var _restricted: bool = false
 var _locked_text: String = ""
 var _is_hovered: bool = false
+var _is_drag_source: bool = false
+var _active_drag_data: Dictionary = {}
+## 0 = idle, 1 = valid drop target, -1 = invalid drop target
+var _drag_target_state: int = 0
 var _last_sig: String = ""
 var _last_applied_sb: StyleBoxFlat = null
 
@@ -77,6 +90,9 @@ static func _ensure_styles() -> void:
 	_sb_restricted = UiThemeFactory.make_box(Color(0.14, 0.045, 0.055, 0.94), Color(0.84, 0.24, 0.28, 0.88), 1, 4, 0, 0)
 	_sb_restricted_hover = UiThemeFactory.make_box(Color(0.20, 0.065, 0.08, 0.98), Color(1.0, 0.42, 0.44, 0.98), 2, 4, 0, 0)
 	_sb_locked = UiThemeFactory.make_box(Color(0.032, 0.036, 0.054, 0.90), Color(0.26, 0.28, 0.36, 0.72), 1, 4, 0, 0)
+	_sb_drop_valid = UiThemeFactory.make_box(Color(0.085, 0.145, 0.105, 0.95), Color(0.42, 0.88, 0.56, 0.82), 1, 4, 0, 0)
+	_sb_drop_valid_hover = UiThemeFactory.make_box(Color(0.145, 0.175, 0.085, 0.98), UiThemeFactory.COL_GOLD, 2, 4, 0, 0)
+	_sb_drop_invalid = UiThemeFactory.make_box(Color(0.22, 0.055, 0.065, 0.96), UiThemeFactory.COL_DANGER, 2, 4, 0, 0)
 
 	for r_val: int in [
 		ItemConfig.Rarity.COMMON,
@@ -117,14 +133,60 @@ static func _get_watermark_texture(slot_key: String) -> Texture2D:
 	return tex
 
 
-func _init(p_equip_slot_key: String = "", p_slot_index: int = -1) -> void:
+func _init(p_equip_slot_key: String = "", p_slot_index: int = -1, p_container_id: String = "") -> void:
 	equip_slot_key = p_equip_slot_key
 	slot_index = p_slot_index
+	if not p_container_id.is_empty():
+		container_id = p_container_id
+	elif not equip_slot_key.is_empty():
+		container_id = "equip"
+	elif slot_index >= 0:
+		container_id = "bag"
+	else:
+		container_id = "readonly"
+	drag_enabled = (container_id != "readonly")
+	drop_enabled = (container_id != "readonly")
 	custom_minimum_size = SLOT_SIZE
 	size = SLOT_SIZE
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	# Guardrail: Never steal GUI focus from ChatInput when Shift+Left-Clicking to link items.
 	focus_mode = Control.FOCUS_NONE
+
+
+func configure_container(p_container_id: String, p_drag_enabled: bool, p_drop_enabled: bool, p_can_accept_cb: Callable = Callable()) -> void:
+	container_id = p_container_id
+	drag_enabled = p_drag_enabled
+	drop_enabled = p_drop_enabled
+	can_accept_drop_cb = p_can_accept_cb
+
+
+## Shared crisp 32x32 TEXTURE_FILTER_NEAREST drag preview with optional stack/split quantity badge.
+static func make_drag_preview(cfg: ItemConfig, qty: int = 1, is_split: bool = false) -> Control:
+	var holder: Control = Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if cfg == null or cfg.icon == null:
+		return holder
+	var preview: TextureRect = TextureRect.new()
+	preview.texture = cfg.icon
+	preview.position = Vector2(-16.0, -16.0)
+	preview.size = Vector2(32.0, 32.0)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(preview)
+	if qty > 1 or is_split:
+		var q_lbl: Label = Label.new()
+		q_lbl.text = "%d" % maxi(1, qty)
+		q_lbl.position = Vector2(-12.0, 2.0)
+		q_lbl.size = Vector2(30.0, 14.0)
+		q_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		q_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UiThemeFactory.apply_bold_font(q_lbl, 10)
+		UiThemeFactory.apply_hud_outline(q_lbl, 2)
+		q_lbl.add_theme_color_override(&"font_color", UiThemeFactory.COL_GOLD if is_split else Color.WHITE)
+		holder.add_child(q_lbl)
+	return holder
 
 
 func _ready() -> void:
@@ -411,7 +473,11 @@ func _is_actually_visible() -> bool:
 func _apply_style() -> void:
 	_ensure_styles()
 	var target: StyleBoxFlat = _sb_empty_hover if _is_hovered else _sb_empty
-	if _cfg != null:
+	if _drag_target_state == 1:
+		target = _sb_drop_valid_hover if _is_hovered else _sb_drop_valid
+	elif _drag_target_state == -1 and _is_hovered:
+		target = _sb_drop_invalid
+	elif _cfg != null:
 		var is_broken: bool = _inst != null and _cfg.max_durability > 0 and _inst.durability <= 0
 		if _staged_highlight:
 			target = _sb_staged_hover if _is_hovered else _sb_staged
@@ -432,9 +498,24 @@ func _apply_style() -> void:
 		add_theme_stylebox_override(&"panel", target)
 
 
+func _restore_icon_modulate() -> void:
+	if _icon_rect == null or _cfg == null:
+		return
+	var base: Color = Color.WHITE
+	if _restricted:
+		base = Color(0.66, 0.44, 0.46, 0.78)
+	elif _dimmed:
+		base = Color(0.50, 0.52, 0.60, 0.62)
+	if _is_drag_source:
+		base.a = minf(base.a, 0.40)
+	_icon_rect.modulate = base
+
+
 func _on_mouse_entered() -> void:
 	_is_hovered = true
 	_apply_style()
+	if get_viewport() != null and get_viewport().gui_is_dragging():
+		return
 	if _cfg != null:
 		TooltipOverlay.show_item(_cfg, _inst, _action_hint, _viewer_class_id)
 	elif not _locked_text.is_empty():
@@ -470,53 +551,128 @@ func _gui_input(event: InputEvent) -> void:
 				else:
 					right_clicked.emit(self)
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
-			accept_event()
 			if mb.shift_pressed:
 				# Guardrail: Strict Open-Chat Gate — ONLY link when ChatInput is actively open/focused.
-				# When chat is closed, Shift+Left-Click is a complete no-op for linking and never opens chat.
 				if _cfg != null and ChatBox.is_input_active():
+					accept_event()
 					ChatBox.insert_item_link(_cfg)
 				return
+			# Allow Godot's built-in drag threshold to detect LMB drags cleanly without consuming before drag starts!
 			if _cfg != null:
 				left_clicked.emit(self)
 
 
+func _notification(what: int) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if what == NOTIFICATION_DRAG_BEGIN:
+		if not drop_enabled or not _is_actually_visible():
+			return
+		var vp: Viewport = get_viewport()
+		var data: Variant = vp.gui_get_drag_data() if vp != null else null
+		if data is Dictionary and _is_unified_item_drag(data as Dictionary):
+			_drag_target_state = _eval_drop_state(data as Dictionary)
+			_apply_style()
+	elif what == NOTIFICATION_DRAG_END:
+		if _drag_target_state != 0:
+			_drag_target_state = 0
+			_apply_style()
+		if _is_drag_source:
+			_is_drag_source = false
+			_restore_icon_modulate()
+			var ended_data: Dictionary = _active_drag_data
+			_active_drag_data = {}
+			var vp: Viewport = get_viewport()
+			# Guardrail #2: Detect outside-UI drops cleanly via NOTIFICATION_DRAG_END without fullscreen click blockers.
+			if vp != null and not vp.gui_is_drag_successful() and not ended_data.is_empty():
+				drag_failed_outside.emit(self, ended_data, vp.get_mouse_position())
+
+
+static func _is_unified_item_drag(d: Dictionary) -> bool:
+	var t: String = str(d.get("type", ""))
+	return t == "item_drag" or t == "bag_item"
+
+
+func _is_same_source_slot(d: Dictionary) -> bool:
+	var src: String = str(d.get("source_container", ""))
+	if src != container_id:
+		return false
+	if not equip_slot_key.is_empty():
+		return str(d.get("slot_key", "")) == equip_slot_key
+	return int(d.get("slot_index", -1)) == slot_index
+
+
+func _eval_drop_state(d: Dictionary) -> int:
+	if not drop_enabled or _is_same_source_slot(d):
+		return 0
+	if can_accept_drop_cb.is_valid():
+		return 1 if bool(can_accept_drop_cb.call(self, d)) else -1
+	# Default fallback for unconfigured equip slots
+	if not equip_slot_key.is_empty():
+		var src: String = str(d.get("source_container", ""))
+		if src != "bag":
+			return -1
+		var iid: String = str(d.get("item_id", ""))
+		var drag_cfg: ItemConfig = ItemRegistry.get_item(iid) if not iid.is_empty() else null
+		if drag_cfg == null or not drag_cfg.is_equippable():
+			return -1
+		return 1
+	return 0
+
+
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if slot_index < 0 or _cfg == null or _inst == null or (not _cfg.is_equippable() and not _cfg.is_utility_quickslot_eligible()):
+	if not drag_enabled or _cfg == null or _inst == null:
 		return null
-	if _cfg.icon != null:
-		var holder: Control = Control.new()
-		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var preview: TextureRect = TextureRect.new()
-		preview.texture = _cfg.icon
-		preview.position = Vector2(-16.0, -16.0)
-		preview.size = Vector2(32.0, 32.0)
-		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		preview.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		holder.add_child(preview)
-		set_drag_preview(holder)
-	return {"type": "bag_item", "instance_uid": _inst.instance_uid, "item_id": _cfg.item_id}
+	# Guardrail #5: Unconditionally hide TooltipOverlay on drag start so it never clings behind dragged icon.
+	TooltipOverlay.hide_now()
+	var shift_split: bool = (
+		Input.is_key_pressed(KEY_SHIFT)
+		and _cfg.max_stack > 1
+		and _inst.quantity >= 2
+		and (container_id == "bag" or container_id == "bank")
+	)
+	var preview_qty: int = int(_inst.quantity / 2) if shift_split else _inst.quantity
+	set_drag_preview(make_drag_preview(_cfg, preview_qty, shift_split))
+	var payload: Dictionary = {
+		"type": "item_drag",
+		"source_container": container_id,
+		"slot_index": slot_index,
+		"slot_key": equip_slot_key,
+		"instance_uid": _inst.instance_uid,
+		"item_id": _cfg.item_id,
+		"quantity": _inst.quantity,
+		"is_bop": _cfg.is_bop or _cfg.bind_type == ItemConfig.BindType.BOP,
+		"shift_held": shift_split,
+	}
+	_is_drag_source = true
+	_active_drag_data = payload
+	_restore_icon_modulate()
+	return payload
 
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	if equip_slot_key.is_empty() or not (data is Dictionary):
+	if not drop_enabled or not (data is Dictionary):
 		return false
 	var d: Dictionary = data as Dictionary
-	if str(d.get("type", "")) != "bag_item":
+	if not _is_unified_item_drag(d):
 		return false
-	var iid: String = str(d.get("item_id", ""))
-	if not iid.is_empty():
-		var drag_cfg: ItemConfig = ItemRegistry.get_item(iid)
-		if drag_cfg != null and not drag_cfg.is_equippable():
-			return false
-	return true
+	var st: int = _eval_drop_state(d)
+	if st != _drag_target_state:
+		_drag_target_state = st
+		_apply_style()
+	return st == 1
 
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
-	if equip_slot_key.is_empty() or not (data is Dictionary):
+	if not drop_enabled or not (data is Dictionary):
 		return
-	var uid: int = int((data as Dictionary).get("instance_uid", 0))
-	if uid > 0:
-		item_dropped_on_slot.emit(self, uid)
+	var d: Dictionary = data as Dictionary
+	if not _is_unified_item_drag(d):
+		return
+	_drag_target_state = 0
+	_apply_style()
+	item_dropped.emit(self, d)
+	if not equip_slot_key.is_empty():
+		var uid: int = int(d.get("instance_uid", 0))
+		if uid > 0:
+			item_dropped_on_slot.emit(self, uid)

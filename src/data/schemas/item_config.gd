@@ -84,6 +84,8 @@ const OFFHAND_DAGGER_SHEET_PATH: String = "res://assets/sprites/characters/sheet
 @export var equip_slot: EquipSlot = EquipSlot.NONE
 @export var bind_type: BindType = BindType.NONE
 @export var is_bop: bool = false
+## Dedicated quest-only items (never shared crafting/mob materials): cannot be sold or destroyed.
+@export var is_quest_item: bool = false
 
 @export_group("Weapon & Armor Identity")
 @export var weapon_type: WeaponType = WeaponType.NONE
@@ -371,3 +373,15 @@ static func get_rarity_color(r: Rarity) -> Color:
 			return Color(0.78, 0.44, 1.0, 1.0)
 		_:
 			return Color(0.9, 0.9, 0.94, 1.0)
+
+
+static func get_rarity_name(r: Rarity) -> String:
+	match r:
+		Rarity.UNCOMMON:
+			return "Uncommon"
+		Rarity.RARE:
+			return "Rare"
+		Rarity.EPIC:
+			return "Epic"
+		_:
+			return "Common"

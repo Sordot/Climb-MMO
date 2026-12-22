@@ -225,6 +225,7 @@ func clear_all_lockouts() -> void:
 
 
 func export_inventory_payload() -> Dictionary:
+	InventoryService.ensure_bag_slot_indices(self)
 	var bag_arr: Array = []
 	for inst: ItemInstance in bag:
 		bag_arr.append(inst.to_dict())
@@ -245,6 +246,7 @@ func export_inventory_payload() -> Dictionary:
 
 
 func export_bank_payload() -> Dictionary:
+	InventoryService.ensure_bank_slot_indices(self)
 	var bank_arr: Array = []
 	for inst: ItemInstance in bank_items:
 		bank_arr.append(inst.to_dict())

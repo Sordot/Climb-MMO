@@ -285,6 +285,10 @@ func get_active_tab() -> int:
 	return _active_tab
 
 
+func get_panel_global_rect() -> Rect2:
+	return _root_panel.get_global_rect() if (_root_panel != null and visible) else Rect2()
+
+
 func get_recipe_pool_size() -> int:
 	return _recipe_pool.size()
 

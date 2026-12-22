@@ -71,6 +71,8 @@ var _cached_quests_payload: Dictionary = {}
 var _last_inventory_payload: Dictionary = {}
 var _tracked_quest_ids: Array[String] = []
 var _known_active_quest_ids: Dictionary = {}
+var _user_cleared_all_quest_pins: bool = false
+var _destroy_modal: DestroyItemConfirmModal = null
 
 
 func _ready() -> void:
@@ -91,7 +93,10 @@ func _ready() -> void:
 	_session.local_professions_updated.connect(_on_local_professions_updated)
 	_session.local_talents_updated.connect(_on_local_talents_updated)
 	_session.local_fog_updated.connect(_on_local_fog_updated)
+	_session.local_all_fog_updated.connect(_on_local_all_fog_updated)
 	_session.local_party_pins_updated.connect(_on_local_party_pins_updated)
+	_session.local_all_party_pins_updated.connect(_on_local_all_party_pins_updated)
+	_session.local_discovered_landmarks_updated.connect(_on_local_discovered_landmarks_updated)
 	_session.vendor_opened.connect(_on_vendor_opened)
 	_session.vendor_closed.connect(_on_vendor_closed)
 	_session.crafting_station_opened.connect(_on_crafting_station_opened)
@@ -152,6 +157,14 @@ func _ready() -> void:
 		_combat_hud.utility_slot_activated.connect(_on_utility_slot_clicked)
 		_combat_hud.utility_item_pinned.connect(_on_utility_item_pinned)
 		_combat_hud.utility_slot_cleared.connect(_on_utility_slot_cleared)
+		_combat_hud.potion_item_pinned.connect(_on_potion_item_pinned)
+		_combat_hud.potion_slot_activated.connect(_on_potion_slot_clicked)
+		_combat_hud.potion_slot_cleared.connect(_on_potion_slot_cleared)
+		_destroy_modal = DestroyItemConfirmModal.new()
+		_destroy_modal.name = "DestroyItemConfirmModal"
+		add_child(_destroy_modal)
+		_destroy_modal.confirm_destroy_requested.connect(_on_confirm_destroy_bag_item)
+		_destroy_modal.visibility_changed.connect(_sync_ui_combat_block)
 		_npc_dialogue_panel.service_requested.connect(_session.request_npc_service)
 		_npc_dialogue_panel.accept_quest_requested.connect(_on_ui_accept_quest_requested)
 		_npc_dialogue_panel.complete_quest_requested.connect(_on_ui_complete_quest_requested)
@@ -159,6 +172,9 @@ func _ready() -> void:
 		_quest_log_panel.toggle_track_requested.connect(_on_toggle_track_quest_requested)
 		_inventory_panel.equip_requested.connect(_on_ui_equip_requested)
 		_inventory_panel.unequip_requested.connect(_on_ui_unequip_requested)
+		_inventory_panel.move_bag_slot_requested.connect(_session.request_move_bag_slot)
+		_inventory_panel.buy_to_slot_requested.connect(_on_ui_vendor_buy_requested)
+		_inventory_panel.destroy_outside_requested.connect(_on_bag_drag_failed_outside)
 		_inventory_panel.use_potion_requested.connect(_on_ui_potion_requested)
 		_inventory_panel.use_maintenance_kit_requested.connect(_on_ui_maintenance_kit_requested)
 		_inventory_panel.use_cooked_meal_requested.connect(_on_ui_cooked_meal_requested)
@@ -170,6 +186,10 @@ func _ready() -> void:
 		_vendor_panel.repair_all_requested.connect(_on_ui_vendor_repair_requested)
 		_vendor_panel.buy_item_requested.connect(_on_ui_vendor_buy_requested)
 		_vendor_panel.sell_item_requested.connect(_on_ui_vendor_sell_requested)
+		_vendor_panel.sell_drag_rejected.connect(func(reason: String) -> void:
+			if is_instance_valid(_debug_overlay):
+				_debug_overlay.show_notice(reason, true)
+		)
 		_vendor_panel.closed.connect(_on_vendor_panel_ui_closed)
 		_character_sheet_panel.craft_requested.connect(_on_ui_craft_requested)
 		_character_sheet_panel.cancel_craft_requested.connect(_session.request_cancel_craft)
@@ -193,8 +213,14 @@ func _ready() -> void:
 		_trade_panel.toggle_lock_requested.connect(_session.request_trade_toggle_lock)
 		_trade_panel.confirm_trade_requested.connect(_session.request_trade_confirm)
 		_trade_panel.cancel_trade_requested.connect(_session.request_trade_cancel)
+		_trade_panel.trade_drag_rejected.connect(func(reason: String) -> void:
+			if is_instance_valid(_debug_overlay):
+				_debug_overlay.show_notice(reason, true)
+		)
 		_bank_panel.deposit_item_requested.connect(_on_ui_bank_deposit_item)
 		_bank_panel.withdraw_item_requested.connect(_on_ui_bank_withdraw_item)
+		_bank_panel.move_bag_slot_requested.connect(_session.request_move_bag_slot)
+		_bank_panel.move_bank_slot_requested.connect(_session.request_move_bank_slot)
 		_bank_panel.deposit_gold_requested.connect(_session.request_bank_deposit_gold)
 		_bank_panel.withdraw_gold_requested.connect(_session.request_bank_withdraw_gold)
 		for panel_layer: CanvasLayer in [
@@ -274,13 +300,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_quest_log_panel()
 	elif event.is_action_pressed(&"ui_cancel"):
 		TooltipOverlay.hide_now()
-		# Slice 0.25 Esc priority: cancel active item targeting -> close open UI panel -> cancel craft/gather/fishing channel -> open SystemMenu.
+		# Slice 0.28 Esc priority: Targeting -> Peer menu -> Destroy confirm modal -> Open panels -> Active channel -> SystemMenu.
 		var cw_esc: ClientWorldController = _session.get_client_world()
 		if cw_esc != null and cw_esc.is_item_targeting_active():
 			cw_esc.cancel_item_targeting()
 			get_viewport().set_input_as_handled()
 		elif is_instance_valid(_peer_context_menu) and _peer_context_menu.visible:
 			_peer_context_menu.visible = false
+		elif is_instance_valid(_destroy_modal) and _destroy_modal.visible:
+			_destroy_modal.close_modal()
+			get_viewport().set_input_as_handled()
 		elif _any_gameplay_panel_open():
 			_close_gameplay_panels()
 		else:
@@ -357,6 +386,7 @@ func _any_gameplay_panel_open() -> bool:
 		or (is_instance_valid(_talent_panel) and _talent_panel.visible)
 		or (is_instance_valid(_npc_dialogue_panel) and _npc_dialogue_panel.visible)
 		or (is_instance_valid(_quest_log_panel) and _quest_log_panel.visible)
+		or (is_instance_valid(_destroy_modal) and _destroy_modal.visible)
 	)
 
 
@@ -386,6 +416,8 @@ func _close_gameplay_panels() -> void:
 		_npc_dialogue_panel.close_panel()
 	if is_instance_valid(_quest_log_panel):
 		_quest_log_panel.visible = false
+	if is_instance_valid(_destroy_modal) and _destroy_modal.visible:
+		_destroy_modal.close_modal()
 	_sync_ui_combat_block()
 
 
@@ -469,7 +501,8 @@ func _toggle_quest_log_panel() -> void:
 	if is_instance_valid(_quest_log_panel):
 		var next_open: bool = not _quest_log_panel.visible
 		if next_open:
-			_close_competing_center_panels(_quest_log_panel, false)
+			# Confirmation #2: Allow [L] Quest Log (568px left) & standalone [I] (546px right) side-by-side!
+			_close_competing_center_panels(_quest_log_panel, true)
 		_quest_log_panel.visible = next_open
 
 
@@ -640,6 +673,8 @@ func _on_client_connected(peer_id: int) -> void:
 			_loot_toast.set_bot_suppressed(true)
 		if is_instance_valid(_quest_tracker_hud):
 			_quest_tracker_hud.set_bot_suppressed(true)
+		if is_instance_valid(_map_overlay):
+			_map_overlay.set_bot_mode(true)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(true)
 	else:
@@ -647,6 +682,8 @@ func _on_client_connected(peer_id: int) -> void:
 			_loot_toast.set_bot_suppressed(false)
 		if is_instance_valid(_quest_tracker_hud):
 			_quest_tracker_hud.set_bot_suppressed(false)
+		if is_instance_valid(_map_overlay):
+			_map_overlay.set_bot_mode(false)
 		if _audio_manager != null:
 			_audio_manager.set_bot_force_muted(false)
 	_inventory_seeded = false
@@ -659,10 +696,16 @@ func _on_client_connected(peer_id: int) -> void:
 	_last_inventory_payload.clear()
 	_tracked_quest_ids.clear()
 	_known_active_quest_ids.clear()
+	_user_cleared_all_quest_pins = false
+	_load_quest_pins_from_cfg()
+	if is_instance_valid(_combat_hud):
+		_session.set_pinned_potion_item_id(_combat_hud.get_pinned_potion_item_id())
 	if is_instance_valid(_quest_tracker_hud):
 		_quest_tracker_hud.clear_tracker()
 	if is_instance_valid(_zone_banner):
 		_zone_banner.reset_zone_history()
+	if is_instance_valid(_map_overlay):
+		_map_overlay.reset_session_state()
 	_bind_client_world_signals()
 	_system_menu.refresh_audio_controls()
 	_sync_dev_status_to_menu()
@@ -688,6 +731,8 @@ func _on_client_disconnected(reason: String) -> void:
 		_quest_tracker_hud.clear_tracker()
 	if is_instance_valid(_zone_banner):
 		_zone_banner.reset_zone_history()
+	if is_instance_valid(_map_overlay):
+		_map_overlay.reset_session_state()
 	_debug_overlay.visible = false
 	_combat_hud.visible = false
 	_chat_box.visible = false
@@ -766,14 +811,77 @@ func _on_ui_equip_requested(instance_uid: int, preferred_slot: String = "") -> v
 	_session.request_equip_item(instance_uid, preferred_slot)
 
 
-func _on_ui_unequip_requested(slot_key: String) -> void:
+func _on_ui_unequip_requested(slot_key: String, target_bag_slot: int = -1) -> void:
 	_mark_ui_action("unequip")
-	_session.request_unequip_slot(slot_key)
+	_session.request_unequip_slot(slot_key, target_bag_slot)
 
 
 func _on_ui_potion_requested(preferred_uid: int = 0) -> void:
 	_mark_ui_action("potion")
-	_session.request_use_potion(preferred_uid)
+	_session.request_use_potion(preferred_uid, "")
+
+
+func _on_potion_item_pinned(item_id: String) -> void:
+	_session.set_pinned_potion_item_id(item_id)
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg != null and is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice("Pinned %s to [Q] Potion Slot." % cfg.display_name, false)
+
+
+func _on_potion_slot_cleared() -> void:
+	_session.set_pinned_potion_item_id("")
+	if is_instance_valid(_debug_overlay):
+		_debug_overlay.show_notice("Unpinned [Q] Potion Slot (Auto-Select active).", false)
+
+
+func _on_potion_slot_clicked() -> void:
+	if _is_trade_active() or (is_instance_valid(_system_menu) and _system_menu.visible):
+		return
+	_mark_ui_action("potion")
+	var pin_id: String = _combat_hud.get_pinned_potion_item_id() if is_instance_valid(_combat_hud) else ""
+	_session.request_use_potion(0, pin_id)
+
+
+func _is_point_inside_any_open_panel(screen_pos: Vector2) -> bool:
+	if is_instance_valid(_inventory_panel) and _inventory_panel.visible and _inventory_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_vendor_panel) and _vendor_panel.visible and _vendor_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_bank_panel) and _bank_panel.visible and _bank_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_trade_panel) and _trade_panel.visible and _trade_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_character_sheet_panel) and _character_sheet_panel.visible and _character_sheet_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_quest_log_panel) and _quest_log_panel.visible and _quest_log_panel.get_panel_global_rect().has_point(screen_pos):
+		return true
+	if is_instance_valid(_combat_hud) and _combat_hud.visible and _combat_hud.get_main_panel_global_rect().has_point(screen_pos):
+		return true
+	return false
+
+
+func _on_bag_drag_failed_outside(instance_uid: int, item_id: String, quantity: int, mouse_pos: Vector2) -> void:
+	# Guardrail #2: Never open Destroy modal if cursor landed anywhere inside an open UI window (safe snap-back!).
+	if _is_point_inside_any_open_panel(mouse_pos):
+		return
+	if _is_trade_active():
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Finish or cancel your active trade before destroying items.", true)
+		return
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null:
+		return
+	if cfg.is_quest_item:
+		if is_instance_valid(_debug_overlay):
+			_debug_overlay.show_notice("Quest items cannot be destroyed.", true)
+		return
+	if is_instance_valid(_destroy_modal):
+		_destroy_modal.open_for_item(instance_uid, cfg, quantity)
+
+
+func _on_confirm_destroy_bag_item(instance_uid: int) -> void:
+	if instance_uid > 0:
+		_session.request_destroy_bag_item(instance_uid)
 
 
 func _on_ui_maintenance_kit_requested(instance_uid: int) -> void:
@@ -994,9 +1102,9 @@ func _on_ui_use_gadget_requested(instance_uid: int) -> void:
 	_session.request_use_gadget(instance_uid)
 
 
-func _on_ui_vendor_buy_requested(item_id: String) -> void:
+func _on_ui_vendor_buy_requested(item_id: String, target_bag_slot: int = -1) -> void:
 	_mark_ui_action("vendor_buy")
-	_session.request_vendor_buy(item_id)
+	_session.request_vendor_buy(item_id, target_bag_slot)
 
 
 func _on_ui_vendor_sell_requested(instance_uid: int) -> void:
@@ -1013,14 +1121,14 @@ func _on_ui_craft_requested(recipe_id: String) -> void:
 	_session.request_craft_recipe(recipe_id)
 
 
-func _on_ui_bank_deposit_item(instance_uid: int) -> void:
+func _on_ui_bank_deposit_item(instance_uid: int, target_bank_slot: int = -1) -> void:
 	_mark_ui_action("bank_deposit")
-	_session.request_bank_deposit_item(instance_uid)
+	_session.request_bank_deposit_item(instance_uid, target_bank_slot)
 
 
-func _on_ui_bank_withdraw_item(instance_uid: int) -> void:
+func _on_ui_bank_withdraw_item(instance_uid: int, target_bag_slot: int = -1) -> void:
 	_mark_ui_action("bank_withdraw")
-	_session.request_bank_withdraw_item(instance_uid)
+	_session.request_bank_withdraw_item(instance_uid, target_bag_slot)
 
 
 func _on_local_party_updated(party_id: int, member_ids: Array[int]) -> void:
@@ -1283,9 +1391,24 @@ func _on_local_fog_updated(floor_id: String, revealed_chunks: Array) -> void:
 		_map_overlay.add_revealed_chunks(floor_id, revealed_chunks)
 
 
+func _on_local_all_fog_updated(fog_by_floor: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_map_overlay):
+		_map_overlay.set_all_revealed_fog(fog_by_floor)
+
+
 func _on_local_party_pins_updated(floor_id: String, pins: Array) -> void:
 	if not _is_headless and is_instance_valid(_map_overlay):
 		_map_overlay.set_party_pins(floor_id, pins)
+
+
+func _on_local_all_party_pins_updated(pins_by_floor: Dictionary) -> void:
+	if not _is_headless and is_instance_valid(_map_overlay):
+		_map_overlay.set_all_party_pins(pins_by_floor)
+
+
+func _on_local_discovered_landmarks_updated(discovered: PackedStringArray) -> void:
+	if not _is_headless and is_instance_valid(_map_overlay):
+		_map_overlay.set_discovered_landmarks(discovered)
 
 
 func _on_vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int) -> void:
@@ -1347,17 +1470,45 @@ func _on_ui_complete_quest_requested(quest_id: String, npc_id: String, choice_in
 	_session.request_complete_quest(quest_id, npc_id, choice_index)
 
 
+func _load_quest_pins_from_cfg() -> void:
+	if _is_headless or _cli_bot_enabled:
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(CombatHud.SETTINGS_PATH) != OK:
+		return
+	var saved_arr: Variant = cfg.get_value("quests", "pinned_ids", [])
+	_user_cleared_all_quest_pins = bool(cfg.get_value("quests", "cleared_all", false))
+	_tracked_quest_ids.clear()
+	if saved_arr is Array or saved_arr is PackedStringArray:
+		for qv: Variant in saved_arr:
+			var qid: String = str(qv)
+			if not qid.is_empty() and not _tracked_quest_ids.has(qid) and _tracked_quest_ids.size() < QuestTrackerHud.MAX_TRACKED_QUESTS:
+				_tracked_quest_ids.append(qid)
+
+
+func _save_quest_pins_to_cfg() -> void:
+	if _is_headless or _cli_bot_enabled:
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(CombatHud.SETTINGS_PATH)
+	cfg.set_value("quests", "pinned_ids", PackedStringArray(_tracked_quest_ids))
+	cfg.set_value("quests", "cleared_all", _user_cleared_all_quest_pins)
+	cfg.save(CombatHud.SETTINGS_PATH)
+
+
 func _on_local_quests_updated(payload: Dictionary) -> void:
 	if _is_headless:
 		return
 	_cached_quests_payload = payload
 	var active_dict: Dictionary = payload.get("active", {}) as Dictionary
+	var pins_changed: bool = false
 
-	# Prune completed/abandoned quests from tracker list.
+	# Guardrail #5: Automatically prune completed or abandoned quest_ids from pinned_ids so the 4-quest cap never clogs!
 	var i: int = _tracked_quest_ids.size() - 1
 	while i >= 0:
 		if not active_dict.has(_tracked_quest_ids[i]):
 			_tracked_quest_ids.remove_at(i)
+			pins_changed = true
 		i -= 1
 
 	# Auto-track newly accepted quests (up to MAX_TRACKED_QUESTS).
@@ -1366,6 +1517,19 @@ func _on_local_quests_updated(payload: Dictionary) -> void:
 		if not _known_active_quest_ids.has(qid):
 			if not _tracked_quest_ids.has(qid) and _tracked_quest_ids.size() < QuestTrackerHud.MAX_TRACKED_QUESTS:
 				_tracked_quest_ids.append(qid)
+				_user_cleared_all_quest_pins = false
+				pins_changed = true
+
+	# Graceful fallback: if no explicit pins remain (e.g. fresh login or all pinned quests completed), auto-display active quests up to 4.
+	if _tracked_quest_ids.is_empty() and not _user_cleared_all_quest_pins and not active_dict.is_empty():
+		for qid_val: Variant in active_dict.keys():
+			if _tracked_quest_ids.size() >= QuestTrackerHud.MAX_TRACKED_QUESTS:
+				break
+			_tracked_quest_ids.append(str(qid_val))
+			pins_changed = true
+
+	if pins_changed:
+		_save_quest_pins_to_cfg()
 
 	_known_active_quest_ids.clear()
 	for qid_val: Variant in active_dict.keys():
@@ -1376,16 +1540,19 @@ func _on_local_quests_updated(payload: Dictionary) -> void:
 	if is_instance_valid(_quest_tracker_hud):
 		_quest_tracker_hud.update_tracker(payload, _tracked_quest_ids)
 	if is_instance_valid(_map_overlay):
-		_map_overlay.set_npc_quest_markers(payload.get("npc_markers", {}) as Dictionary)
+		_map_overlay.set_quest_state(payload)
 
 
 func _on_toggle_track_quest_requested(quest_id: String) -> void:
 	if _tracked_quest_ids.has(quest_id):
 		_tracked_quest_ids.erase(quest_id)
+		_user_cleared_all_quest_pins = _tracked_quest_ids.is_empty()
 	else:
 		if _tracked_quest_ids.size() >= QuestTrackerHud.MAX_TRACKED_QUESTS:
 			_tracked_quest_ids.remove_at(0)
 		_tracked_quest_ids.append(quest_id)
+		_user_cleared_all_quest_pins = false
+	_save_quest_pins_to_cfg()
 	if is_instance_valid(_quest_log_panel):
 		_quest_log_panel.update_quests(_cached_quests_payload, _tracked_quest_ids)
 	if is_instance_valid(_quest_tracker_hud):

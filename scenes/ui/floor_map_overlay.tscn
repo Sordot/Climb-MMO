@@ -1,72 +1,169 @@
 [gd_scene load_steps=3 format=3]
 
-[ext_resource type="Script" path="res://src/view/ui/floor_map_overlay.gd" id="1_map"]
-[ext_resource type="Script" path="res://src/view/ui/floor_map_canvas.gd" id="2_canvas"]
+[ext_resource type="Script" path="res://src/view/ui/floor_map_overlay.gd" id="1_map_overlay"]
+[ext_resource type="Script" path="res://src/view/ui/floor_map_canvas.gd" id="2_map_canvas"]
 
 [node name="FloorMapOverlay" type="CanvasLayer"]
-layer = 16
-script = ExtResource("1_map")
+layer = 14
+visible = false
+script = ExtResource("1_map_overlay")
 
 [node name="Center" type="CenterContainer" parent="."]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_bottom = -86.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(880, 362)
+custom_minimum_size = Vector2(980, 528)
 layout_mode = 2
 
 [node name="VBox" type="VBoxContainer" parent="Center/Panel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="Header" type="HBoxContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 10
 
-[node name="TitleLabel" type="Label" parent="Center/Panel/VBox/Header"]
+[node name="TitleVBox" type="VBoxContainer" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
-text = "Floor Map [M]"
+theme_override_constants/separation = 1
 
-[node name="CenterButton" type="Button" parent="Center/Panel/VBox/Header"]
+[node name="TitleLabel" type="Label" parent="Center/Panel/VBox/Header/TitleVBox"]
 layout_mode = 2
-focus_mode = 0
+theme_override_font_sizes/font_size = 15
+text = "Floor 1: Sanctuary  ·  Lv 1–3"
+
+[node name="RegionLabel" type="Label" parent="Center/Panel/VBox/Header/TitleVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.78, 0.90, 1)
 theme_override_font_sizes/font_size = 11
-text = "Center"
+text = "Region: Sanctuary Hub · Safe Zone"
+
+[node name="StatsRow" type="HBoxContainer" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="ExploredPill" type="Label" parent="Center/Panel/VBox/Header/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.84, 0.44, 1)
+theme_override_font_sizes/font_size = 12
+text = "Explored: 0%"
+
+[node name="LandmarksPill" type="Label" parent="Center/Panel/VBox/Header/StatsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.90, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "Landmarks: 0 / 5"
+
+[node name="MyFloorButton" type="Button" parent="Center/Panel/VBox/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "My Floor"
 
 [node name="CloseButton" type="Button" parent="Center/Panel/VBox/Header"]
 layout_mode = 2
-focus_mode = 0
+theme_override_font_sizes/font_size = 12
 text = "X"
 
-[node name="MapCanvas" type="Control" parent="Center/Panel/VBox"]
-clip_contents = true
-custom_minimum_size = Vector2(856, 266)
+[node name="BodyRow" type="HBoxContainer" parent="Center/Panel/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
-texture_filter = 1
-script = ExtResource("2_canvas")
+theme_override_constants/separation = 8
 
-[node name="LegendBar" type="PanelContainer" parent="Center/Panel/VBox"]
+[node name="LeftRail" type="PanelContainer" parent="Center/Panel/VBox/BodyRow"]
+custom_minimum_size = Vector2(214, 0)
 layout_mode = 2
 
-[node name="LegendVBox" type="VBoxContainer" parent="Center/Panel/VBox/LegendBar"]
+[node name="RailVBox" type="VBoxContainer" parent="Center/Panel/VBox/BodyRow/LeftRail"]
 layout_mode = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 6
 
-[node name="LegendRow" type="HBoxContainer" parent="Center/Panel/VBox/LegendBar/LegendVBox"]
+[node name="RailHeader" type="Label" parent="Center/Panel/VBox/BodyRow/LeftRail/RailVBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.84, 0.48, 1)
+theme_override_font_sizes/font_size = 11
+text = "CLIMB FLOORS  (TOP → BASE)"
+
+[node name="FloorStackBox" type="VBoxContainer" parent="Center/Panel/VBox/BodyRow/LeftRail/RailVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 6
+
+[node name="CanvasFrame" type="Control" parent="Center/Panel/VBox/BodyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="MapCanvas" type="Control" parent="Center/Panel/VBox/BodyRow/CanvasFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_map_canvas")
+
+[node name="FloatingToolbar" type="PanelContainer" parent="Center/Panel/VBox/BodyRow/CanvasFrame"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -194.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = 36.0
+grow_horizontal = 0
+
+[node name="ToolbarRow" type="HBoxContainer" parent="Center/Panel/VBox/BodyRow/CanvasFrame/FloatingToolbar"]
+layout_mode = 2
+theme_override_constants/separation = 4
 alignment = 1
-theme_override_constants/separation = 9
 
-[node name="HintLabel" type="Label" parent="Center/Panel/VBox/LegendBar/LegendVBox"]
+[node name="ZoomOutBtn" type="Button" parent="Center/Panel/VBox/BodyRow/CanvasFrame/FloatingToolbar/ToolbarRow"]
+custom_minimum_size = Vector2(24, 22)
 layout_mode = 2
-theme_override_font_sizes/font_size = 10
-modulate = Color(0.62, 0.69, 0.78, 1)
-text = "Drag map or A/D / ←→ to pan  ·  Center [Home]  ·  Party & Corpse pins always show through Fog of War"
+theme_override_font_sizes/font_size = 11
+text = "-"
+
+[node name="ZoomLabel" type="Label" parent="Center/Panel/VBox/BodyRow/CanvasFrame/FloatingToolbar/ToolbarRow"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "100%"
 horizontal_alignment = 1
+
+[node name="ZoomInBtn" type="Button" parent="Center/Panel/VBox/BodyRow/CanvasFrame/FloatingToolbar/ToolbarRow"]
+custom_minimum_size = Vector2(24, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "+"
+
+[node name="CenterButton" type="Button" parent="Center/Panel/VBox/BodyRow/CanvasFrame/FloatingToolbar/ToolbarRow"]
+custom_minimum_size = Vector2(54, 22)
+layout_mode = 2
+theme_override_font_sizes/font_size = 11
+text = "Center"
+
+[node name="FooterBar" type="PanelContainer" parent="Center/Panel/VBox"]
+layout_mode = 2
+
+[node name="FooterVBox" type="VBoxContainer" parent="Center/Panel/VBox/FooterBar"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="FilterRow" type="HBoxContainer" parent="Center/Panel/VBox/FooterBar/FooterVBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="LegendRow" type="HBoxContainer" parent="Center/Panel/VBox/FooterBar/FooterVBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1

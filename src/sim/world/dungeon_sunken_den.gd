@@ -101,6 +101,61 @@ func set_boss_defeated(defeated: bool) -> void:
 		_post_boss_portal.visible = defeated
 
 
+static func build_layout_cells() -> Dictionary:
+	var solid_cells: Array[Vector2i] = []
+	var solid_atlas: Array[Vector2i] = []
+	var one_way_cells: Array[Vector2i] = []
+	var one_way_atlas: Array[Vector2i] = []
+
+	var add_solid: Callable = func(cell: Vector2i, atlas: Vector2i) -> void:
+		solid_cells.append(cell)
+		solid_atlas.append(atlas)
+
+	var add_one_way_span: Callable = func(x_start: int, x_end_exclusive: int, y: int) -> void:
+		for x: int in range(x_start, x_end_exclusive):
+			var tile: Vector2i
+			if x == x_start:
+				tile = TILE_ONEWAY_LEFT
+			elif x == x_end_exclusive - 1:
+				tile = TILE_ONEWAY_RIGHT
+			elif posmod(x - x_start, 3) == 2:
+				tile = TILE_ONEWAY_MID_B
+			else:
+				tile = TILE_ONEWAY_MID_A
+			one_way_cells.append(Vector2i(x, y))
+			one_way_atlas.append(tile)
+
+	# Continuous volcanic basalt floor from Entrance Alcove (x = -14) through Boss Arena (x = 64).
+	for x: int in range(-14, 65):
+		var top_tile: Vector2i
+		if x >= 38:
+			top_tile = TILE_BOSS_B if (posmod(x, 3) == 1) else TILE_BOSS_A
+		else:
+			top_tile = TILE_FLOOR_B if (posmod(x, 4) == 1) else TILE_FLOOR_A
+		add_solid.call(Vector2i(x, 0), top_tile)
+		add_solid.call(Vector2i(x, 1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+
+	# Hard dungeon boundary walls.
+	for y: int in range(-13, 2):
+		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
+		add_solid.call(Vector2i(-14, y), wt)
+		add_solid.call(Vector2i(64, y), wt)
+
+	# Exact existing one-way ledges (zero collision drift).
+	add_one_way_span.call(5, 14, -3)
+	add_one_way_span.call(21, 34, -3)
+	add_one_way_span.call(23, 32, -6)
+	add_one_way_span.call(42, 49, -3)
+	add_one_way_span.call(53, 60, -3)
+
+	return {
+		"solid_cells": solid_cells,
+		"solid_atlas": solid_atlas,
+		"one_way_cells": one_way_cells,
+		"one_way_atlas": one_way_atlas,
+	}
+
+
 func _populate_layout(force: bool) -> void:
 	if _solid_layer == null or _one_way_layer == null:
 		return
@@ -112,28 +167,15 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Continuous volcanic basalt floor from Entrance Alcove (x = -14) through Boss Arena (x = 64).
-	for x: int in range(-14, 65):
-		var top_tile: Vector2i
-		if x >= 38:
-			top_tile = TILE_BOSS_B if (posmod(x, 3) == 1) else TILE_BOSS_A
-		else:
-			top_tile = TILE_FLOOR_B if (posmod(x, 4) == 1) else TILE_FLOOR_A
-		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, top_tile)
-		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-
-	# Hard dungeon boundary walls.
-	for y: int in range(-13, 2):
-		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-14, y), SOURCE_ID, wt)
-		_solid_layer.set_cell(Vector2i(64, y), SOURCE_ID, wt)
-
-	# Exact existing one-way ledges (zero collision drift).
-	_fill_one_way_span(5, 14, -3)
-	_fill_one_way_span(21, 34, -3)
-	_fill_one_way_span(23, 32, -6)
-	_fill_one_way_span(42, 49, -3)
-	_fill_one_way_span(53, 60, -3)
+	var layout: Dictionary = build_layout_cells()
+	var s_cells: Array[Vector2i] = layout["solid_cells"] as Array[Vector2i]
+	var s_atlas: Array[Vector2i] = layout["solid_atlas"] as Array[Vector2i]
+	for i: int in range(s_cells.size()):
+		_solid_layer.set_cell(s_cells[i], SOURCE_ID, s_atlas[i])
+	var o_cells: Array[Vector2i] = layout["one_way_cells"] as Array[Vector2i]
+	var o_atlas: Array[Vector2i] = layout["one_way_atlas"] as Array[Vector2i]
+	for i: int in range(o_cells.size()):
+		_one_way_layer.set_cell(o_cells[i], SOURCE_ID, o_atlas[i])
 
 	# Decorative recessed stonework for Entrance Alcove & Boss Arena (client-only visuals).
 	if _backdrop_layer != null:

@@ -10,6 +10,7 @@ signal set_offer_gold_requested(amount: int)
 signal toggle_lock_requested()
 signal confirm_trade_requested()
 signal cancel_trade_requested()
+signal trade_drag_rejected(reason: String)
 
 const MAX_OFFER_SLOTS: int = 6
 const BAG_GRID_SLOTS: int = 28
@@ -100,20 +101,26 @@ func _ready() -> void:
 			gc.texture = coin_tex
 			gc.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
-	# Pre-pool all 6 + 6 + 16 ItemSlotWidgets once (zero queue_free() churn).
+	# Pre-pool all 6 + 6 + 28 ItemSlotWidgets once (zero queue_free() churn).
 	for i: int in range(MAX_OFFER_SLOTS):
-		var my_slot: ItemSlotWidget = ItemSlotWidget.new("", i)
+		var my_slot: ItemSlotWidget = ItemSlotWidget.new("", i, "trade_offer")
+		my_slot.configure_container("trade_offer", true, true, _can_accept_trade_offer_drop)
 		my_slot.right_clicked.connect(_on_my_offer_slot_right_clicked)
+		my_slot.item_dropped.connect(_on_my_offer_slot_item_dropped)
+		my_slot.drag_failed_outside.connect(_on_my_offer_dragged_off)
 		_my_offer_grid.add_child(my_slot)
 		_my_offer_slots.append(my_slot)
 
-		var p_slot: ItemSlotWidget = ItemSlotWidget.new("", i)
+		var p_slot: ItemSlotWidget = ItemSlotWidget.new("", i, "readonly")
+		p_slot.configure_container("readonly", false, false)
 		_partner_offer_grid.add_child(p_slot)
 		_partner_offer_slots.append(p_slot)
 
 	for j: int in range(BAG_GRID_SLOTS):
-		var b_slot: ItemSlotWidget = ItemSlotWidget.new("", j)
+		var b_slot: ItemSlotWidget = ItemSlotWidget.new("", j, "trade_bag")
+		b_slot.configure_container("trade_bag", true, true, _can_accept_trade_bag_drop)
 		b_slot.right_clicked.connect(_on_bag_slot_right_clicked)
+		b_slot.item_dropped.connect(_on_trade_bag_slot_item_dropped)
 		_bag_grid.add_child(b_slot)
 		_bag_slots.append(b_slot)
 
@@ -283,25 +290,88 @@ func _refresh() -> void:
 		else:
 			_partner_offer_slots[j].clear_slot()
 
-	# 3. Embedded Pooled 24-slot Backpack Grid (shows 0..bag_capacity-1)
+	# 3. Embedded Pooled Backpack Grid (sparse slot_index placement, shows 0..bag_capacity-1)
+	var bag_by_slot: Dictionary = {}
+	var next_free_t: int = 0
+	for b_val: Variant in bag_arr:
+		var binst_m: ItemInstance = ItemInstance.from_dict(b_val as Dictionary)
+		var sidx_m: int = binst_m.slot_index
+		if sidx_m < 0 or sidx_m >= bag_cap or bag_by_slot.has(sidx_m):
+			while bag_by_slot.has(next_free_t) and next_free_t < bag_cap:
+				next_free_t += 1
+			sidx_m = next_free_t
+		if sidx_m < bag_cap:
+			bag_by_slot[sidx_m] = binst_m
+
 	var offer_full: bool = _my_offer_count >= MAX_OFFER_SLOTS
 	for k: int in range(_bag_slots.size()):
 		_bag_slots[k].visible = (k < bag_cap)
-		if k < bag_arr.size() and k < bag_cap:
-			var binst: ItemInstance = ItemInstance.from_dict(bag_arr[k] as Dictionary)
+		if k < bag_cap and bag_by_slot.has(k):
+			var binst: ItemInstance = bag_by_slot[k] as ItemInstance
 			var bcfg: ItemConfig = ItemRegistry.get_item(binst.item_id)
 			var is_bop: bool = bcfg != null and (bcfg.is_bop or bcfg.bind_type == ItemConfig.BindType.BOP)
 			var is_staged: bool = _offered_uids.has(binst.instance_uid)
 			if is_staged:
-				_bag_slots[k].set_slot_data(bcfg, binst, "Right-click to remove from trade", false, "", Color.WHITE, true)
+				_bag_slots[k].set_slot_data(bcfg, binst, "Right-click or drag from Offer to remove", false, "", Color.WHITE, true)
 			elif is_bop:
-				_bag_slots[k].set_slot_data(bcfg, binst, "Soulbound — cannot be traded", true, "", Color.WHITE, false)
+				_bag_slots[k].set_slot_data(bcfg, binst, "Soulbound (BoP) — cannot be traded", true, "", Color.WHITE, false)
 			elif offer_full:
 				_bag_slots[k].set_slot_data(bcfg, binst, "Trade offer full (6/6)", true, "", Color.WHITE, false)
 			else:
-				_bag_slots[k].set_slot_data(bcfg, binst, "Right-click to offer in trade", false, "", Color.WHITE, false)
+				_bag_slots[k].set_slot_data(bcfg, binst, "R-Click or Drag to Offer", false, "", Color.WHITE, false)
 		else:
 			_bag_slots[k].clear_slot()
+
+
+func get_panel_global_rect() -> Rect2:
+	var p: Control = get_node_or_null("Panel") as Control
+	return p.get_global_rect() if (p != null and visible) else Rect2()
+
+
+func _can_accept_trade_offer_drop(_target_slot: ItemSlotWidget, drag_data: Dictionary) -> bool:
+	if str(drag_data.get("source_container", "")) != "trade_bag":
+		return false
+	var uid: int = int(drag_data.get("instance_uid", 0))
+	if uid <= 0 or _offered_uids.has(uid):
+		return false
+	if bool(drag_data.get("is_bop", false)):
+		return false
+	if _my_offer_count >= MAX_OFFER_SLOTS:
+		return false
+	return true
+
+
+func _can_accept_trade_bag_drop(_target_slot: ItemSlotWidget, drag_data: Dictionary) -> bool:
+	return str(drag_data.get("source_container", "")) == "trade_offer"
+
+
+func _on_my_offer_slot_item_dropped(_target_slot: ItemSlotWidget, drag_data: Dictionary) -> void:
+	if str(drag_data.get("source_container", "")) != "trade_bag":
+		return
+	var uid: int = int(drag_data.get("instance_uid", 0))
+	var qty: int = maxi(1, int(drag_data.get("quantity", 1)))
+	if bool(drag_data.get("is_bop", false)):
+		trade_drag_rejected.emit("Soulbound [BoP] items cannot be traded.")
+		return
+	if _my_offer_count >= MAX_OFFER_SLOTS:
+		trade_drag_rejected.emit("Trade offer is full (6/6).")
+		return
+	if uid > 0 and not _offered_uids.has(uid):
+		set_offer_item_requested.emit(uid, qty)
+
+
+func _on_trade_bag_slot_item_dropped(_target_slot: ItemSlotWidget, drag_data: Dictionary) -> void:
+	if str(drag_data.get("source_container", "")) != "trade_offer":
+		return
+	var uid: int = int(drag_data.get("instance_uid", 0))
+	if uid > 0:
+		set_offer_item_requested.emit(uid, 0)
+
+
+func _on_my_offer_dragged_off(_source_slot: ItemSlotWidget, drag_data: Dictionary, _mouse_pos: Vector2) -> void:
+	var uid: int = int(drag_data.get("instance_uid", 0))
+	if uid > 0:
+		set_offer_item_requested.emit(uid, 0)
 
 
 func _offer_dict_to_instance(od: Dictionary) -> ItemInstance:

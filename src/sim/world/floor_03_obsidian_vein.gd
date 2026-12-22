@@ -53,6 +53,117 @@ func _ready() -> void:
 			add_child(dressing)
 
 
+static func build_layout_cells() -> Dictionary:
+	var solid_cells: Array[Vector2i] = []
+	var solid_atlas: Array[Vector2i] = []
+	var one_way_cells: Array[Vector2i] = []
+	var one_way_atlas: Array[Vector2i] = []
+
+	var add_solid: Callable = func(cell: Vector2i, atlas: Vector2i) -> void:
+		solid_cells.append(cell)
+		solid_atlas.append(atlas)
+
+	var add_one_way_span: Callable = func(x_start: int, x_end_exclusive: int, y: int) -> void:
+		for x: int in range(x_start, x_end_exclusive):
+			var tile: Vector2i
+			if x == x_start:
+				tile = TILE_ONEWAY_LEFT
+			elif x == x_end_exclusive - 1:
+				tile = TILE_ONEWAY_RIGHT
+			elif posmod(x - x_start, 3) == 2:
+				tile = TILE_ONEWAY_MID_B
+			else:
+				tile = TILE_ONEWAY_MID_A
+			one_way_cells.append(Vector2i(x, y))
+			one_way_atlas.append(tile)
+
+	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
+	for x: int in range(-161, 159):
+		var top_tile: Vector2i
+		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
+			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
+		else:
+			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A
+		add_solid.call(Vector2i(x, 0), top_tile)
+		add_solid.call(Vector2i(x, 1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+
+	# Hard outer obsidian walls (-5152 at tile -161 and +5056 at tile 158).
+	for y: int in range(-15, 2):
+		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
+		add_solid.call(Vector2i(-161, y), wt)
+		add_solid.call(Vector2i(158, y), wt)
+
+	# === WEST WING: OBSIDIAN PRISM GALLERIES (x = -5120..-448) ===
+	for x: int in range(-25, -20):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(-39, -27, -4)
+
+	add_solid.call(Vector2i(-60, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-68, -60):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(-87, -75, -4)
+	add_one_way_span.call(-84, -66, -7)
+
+	for x: int in range(-102, -100):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-104, -102):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	for x: int in range(-113, -104):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A)
+	for x: int in range(-115, -113):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	add_one_way_span.call(-152, -144, -4)
+	add_one_way_span.call(-148, -140, -6)
+	add_one_way_span.call(-159, -150, -8)
+	for x: int in range(-153, -151):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-160, -153):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_OUTCROP_SLAB)
+
+	# === EAST WING: CRYSTAL TERRACE, BASALT CHASM, & OBSIDIAN THRESHOLD (x = 0..5056) ===
+	add_one_way_span.call(8, 11, -2)
+	add_one_way_span.call(12, 24, -4)
+	add_solid.call(Vector2i(24, -1), TILE_OUTCROP_SLAB)
+	add_solid.call(Vector2i(32, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(25, 32):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	add_solid.call(Vector2i(52, -1), TILE_OUTCROP_SLAB)
+	add_solid.call(Vector2i(61, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(53, 61):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(64, 74, -4)
+
+	add_one_way_span.call(73, 87, -7)
+	add_one_way_span.call(89, 106, -7)
+	add_one_way_span.call(91, 97, -9)
+	add_solid.call(Vector2i(102, -1), TILE_OUTCROP_SLAB)
+	add_solid.call(Vector2i(108, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(103, 108):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	add_one_way_span.call(108, 120, -4)
+
+	return {
+		"solid_cells": solid_cells,
+		"solid_atlas": solid_atlas,
+		"one_way_cells": one_way_cells,
+		"one_way_atlas": one_way_atlas,
+	}
+
+
 func _populate_layout(force: bool) -> void:
 	if _solid_layer == null or _one_way_layer == null:
 		return
@@ -64,111 +175,15 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
-	for x: int in range(-161, 159):
-		var top_tile: Vector2i
-		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
-			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
-		else:
-			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A
-		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, top_tile)
-		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-
-	# Hard outer obsidian walls (-5152 at tile -161 and +5056 at tile 158).
-	for y: int in range(-15, 2):
-		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-161, y), SOURCE_ID, wt)
-		_solid_layer.set_cell(Vector2i(158, y), SOURCE_ID, wt)
-
-	# === WEST WING: OBSIDIAN PRISM GALLERIES (x = -5120..-448) ===
-	# 1. Near West Vein (-1600..-448):
-	# Solid basalt outcrop (-800..-672, top y = -64 -> f3_iron_w1 at -736, -64).
-	for x: int in range(-25, -20):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Viper W1 (-1056) vertical-chase showcase shelf (-1248..-864, one-way y = -4, top -128 -> f3_moss_w1 at -1216, -128).
-	_fill_one_way_span(-39, -27, -4)
-
-	# 2. West Prism Gallery (-3072..-1600):
-	# Step-stone (-1952..-1920, top y = -32) & solid stratified prism shelf (-2176..-1952, top y = -64 -> f3_cobalt_w1 & f3_resonant_geode).
-	_solid_layer.set_cell(Vector2i(-60, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-68, -60):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Viper W2 (-2592) vertical-chase shelf (-2784..-2400, one-way y = -4, top -128).
-	_fill_one_way_span(-87, -75, -4)
-	# Upper Prism Bridge (-2688..-2112, one-way y = -7, top -224 -> LadderWestPrism at -2304 tops out here; f3_moss_w2 at -2624, -224).
-	_fill_one_way_span(-84, -66, -7)
-
-	# 3. Miner Dobb's Ledge — Safe Field Alcove (-3680..-3200):
-	# East steps (-3264..-3200 y=-32, -3328..-3264 y=-64), main terrace (-3616..-3328 y=-96 -> Dobb & f3_iron_w2), west step (-3680..-3616 y=-64).
-	for x: int in range(-102, -100):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-104, -102):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-113, -104):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A)
-	for x: int in range(-115, -113):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 4. Far West Vein Rim & Prism Vault Loft (-5120..-3680):
-	# Viper W3 (-4800) vertical-chase shelf (-4864..-4608, one-way y = -4, top -128).
-	_fill_one_way_span(-152, -144, -4)
-	# Timber Trestle (-4736..-4480, one-way y = -6, top -192 -> LadderWestVein at -4544 tops out here).
-	_fill_one_way_span(-148, -140, -6)
-	# High Prism Vault Loft (-5088..-4800, one-way y = -8, top -256 -> exact 64x64 jump from trestle to Cache #1 f3_cache_prism_loft).
-	_fill_one_way_span(-159, -150, -8)
-	# Solid western rimrock ledge (-5120..-4896, top y = -96 -> f3_cobalt_w2 & f3_collapsed_pillar; step at -4896..-4832 y=-32).
-	for x: int in range(-153, -151):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-160, -153):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# === EAST WING: CRYSTAL TERRACE, BASALT CHASM, & OBSIDIAN THRESHOLD (x = 0..5056) ===
-	# 1. East Vein Approach (0..1600):
-	# Stepping ledge (256..352, one-way y = -2, top -64) -> Viper E1 (576) vertical-chase shelf (384..768, one-way y = -4, top -128).
-	_fill_one_way_span(8, 11, -2)
-	_fill_one_way_span(12, 24, -4)
-	# Solid basalt outcrop (800..992, top y = -64 -> f3_iron_e1 at 896, -64; steps at 24 & 32).
-	_solid_layer.set_cell(Vector2i(24, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	_solid_layer.set_cell(Vector2i(32, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(25, 32):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 2. East Crystal Terrace (1600..2336):
-	# Solid terrace (1696..1952, tiles 53..61, top y = -64 -> f3_cobalt_e1 & f3_matriarch_scale; steps at 52 & 61).
-	_solid_layer.set_cell(Vector2i(52, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	_solid_layer.set_cell(Vector2i(61, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(53, 61):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Viper E2 (2240) vertical-chase shelf (2048..2368, one-way y = -4, top -128 -> f3_moss_e2 at 2176, -128).
-	_fill_one_way_span(64, 74, -4)
-
-	# 3. Basalt Chasm Bridges & Vein Arch Loft (2336..3520):
-	# Chasm Bridge West (2336..2784, one-way y = -7, top -224 -> LadderChasmWest at 2400 tops out here).
-	_fill_one_way_span(73, 87, -7)
-	# Chasm Bridge East (2848..3392, one-way y = -7, top -224 -> 64px jump; LadderChasmEast at 3200 tops out here; f3_moss_e3 at 3136, -224).
-	_fill_one_way_span(89, 106, -7)
-	# High Vein Arch Loft (2912..3104, one-way y = -9, top -288 -> unobstructed 64px jump up to Cache #2 f3_cache_vein_arch).
-	_fill_one_way_span(91, 97, -9)
-	# Solid basalt spur (3296..3456, tiles 103..108, top y = -64 -> f3_iron_e2 at 3376, -64; steps at 102 & 108).
-	_solid_layer.set_cell(Vector2i(102, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	_solid_layer.set_cell(Vector2i(108, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(103, 108):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 4. Obsidian Threshold — Sunken Den & Floor 4 Ascent Dais (3520..5056):
-	# Viper E3 (3616) vertical-chase shelf (3456..3840, one-way y = -4, top -128).
-	_fill_one_way_span(108, 120, -4)
+	var layout: Dictionary = build_layout_cells()
+	var s_cells: Array[Vector2i] = layout["solid_cells"] as Array[Vector2i]
+	var s_atlas: Array[Vector2i] = layout["solid_atlas"] as Array[Vector2i]
+	for i: int in range(s_cells.size()):
+		_solid_layer.set_cell(s_cells[i], SOURCE_ID, s_atlas[i])
+	var o_cells: Array[Vector2i] = layout["one_way_cells"] as Array[Vector2i]
+	var o_atlas: Array[Vector2i] = layout["one_way_atlas"] as Array[Vector2i]
+	for i: int in range(o_cells.size()):
+		_one_way_layer.set_cell(o_cells[i], SOURCE_ID, o_atlas[i])
 
 	# Decorative recessed obsidian stonework behind Obsidian Camp + twin carved archways at x = -448 (-14) and x = 0.
 	if _backdrop_layer != null:

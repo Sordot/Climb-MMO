@@ -53,6 +53,13 @@ func get_session_for_peer(peer_id: int) -> TradeSession:
 	return _sessions.get(tid, null) as TradeSession
 
 
+func get_peer_offered_uids(peer_id: int) -> Dictionary:
+	var sess: TradeSession = get_session_for_peer(peer_id)
+	if sess == null:
+		return {}
+	return sess.offers_a if peer_id == sess.peer_a else sess.offers_b
+
+
 func get_all_sessions() -> Array[TradeSession]:
 	var out: Array[TradeSession] = []
 	for s_val: Variant in _sessions.values():

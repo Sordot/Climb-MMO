@@ -192,10 +192,12 @@ static func reconcile_class_equipment(record: CharacterRecord, grant_missing_sta
 				record.equipped.erase(slot_key)
 			elif record.bag.size() < record.bag_capacity:
 				record.equipped.erase(slot_key)
+				inst.slot_index = _find_lowest_free_bag_slot(record, record.bag_capacity)
 				record.bag.append(inst)
 				notices.append("Unequipped %s to Bag (not usable by %s)." % [cfg.display_name, record.class_id.capitalize()])
 			elif record.bank_items.size() < record.bank_capacity:
 				record.equipped.erase(slot_key)
+				inst.slot_index = _find_lowest_free_bank_slot(record, record.bank_capacity)
 				record.bank_items.append(inst)
 				notices.append("Moved %s to Sanctuary Bank (Bag full)." % cfg.display_name)
 			else:
@@ -222,9 +224,11 @@ static func reconcile_class_equipment(record: CharacterRecord, grant_missing_sta
 				record.equipped.erase("offhand")
 			elif oh_inst != null and record.bag.size() < record.bag_capacity:
 				record.equipped.erase("offhand")
+				oh_inst.slot_index = _find_lowest_free_bag_slot(record, record.bag_capacity)
 				record.bag.append(oh_inst)
 			elif oh_inst != null and record.bank_items.size() < record.bank_capacity:
 				record.equipped.erase("offhand")
+				oh_inst.slot_index = _find_lowest_free_bank_slot(record, record.bank_capacity)
 				record.bank_items.append(oh_inst)
 
 	# 3. Grant legal starter weapon / offhand / tunic if those slots are now empty.
@@ -249,12 +253,131 @@ static func reconcile_class_equipment(record: CharacterRecord, grant_missing_sta
 	return notices
 
 
+## Guarantees every bag ItemInstance owns a unique slot_index in [0, bag_capacity - 1].
+static func ensure_bag_slot_indices(record: CharacterRecord) -> void:
+	if record == null:
+		return
+	var cap: int = maxi(CharacterRecord.DEFAULT_BAG_CAPACITY, record.bag_capacity)
+	var used: Dictionary = {}
+	var need_assign: Array[ItemInstance] = []
+	for inst: ItemInstance in record.bag:
+		if inst == null:
+			continue
+		if inst.slot_index >= 0 and inst.slot_index < cap and not used.has(inst.slot_index):
+			used[inst.slot_index] = true
+		else:
+			need_assign.append(inst)
+	var cursor: int = 0
+	for inst: ItemInstance in need_assign:
+		while used.has(cursor) and cursor < cap:
+			cursor += 1
+		inst.slot_index = cursor
+		used[cursor] = true
+		cursor += 1
+
+
+## Guarantees every bank ItemInstance owns a unique slot_index in [0, bank_capacity - 1].
+static func ensure_bank_slot_indices(record: CharacterRecord) -> void:
+	if record == null:
+		return
+	var cap: int = maxi(1, record.bank_capacity)
+	var used: Dictionary = {}
+	var need_assign: Array[ItemInstance] = []
+	for inst: ItemInstance in record.bank_items:
+		if inst == null:
+			continue
+		if inst.slot_index >= 0 and inst.slot_index < cap and not used.has(inst.slot_index):
+			used[inst.slot_index] = true
+		else:
+			need_assign.append(inst)
+	var cursor: int = 0
+	for inst: ItemInstance in need_assign:
+		while used.has(cursor) and cursor < cap:
+			cursor += 1
+		inst.slot_index = cursor
+		used[cursor] = true
+		cursor += 1
+
+
+static func _find_lowest_free_bag_slot(record: CharacterRecord, cap: int) -> int:
+	ensure_bag_slot_indices(record)
+	var used: Dictionary = {}
+	for inst: ItemInstance in record.bag:
+		if inst != null and inst.slot_index >= 0:
+			used[inst.slot_index] = true
+	for s: int in range(cap):
+		if not used.has(s):
+			return s
+	return -1
+
+
+static func _find_lowest_free_bank_slot(record: CharacterRecord, cap: int) -> int:
+	ensure_bank_slot_indices(record)
+	var used: Dictionary = {}
+	for inst: ItemInstance in record.bank_items:
+		if inst != null and inst.slot_index >= 0:
+			used[inst.slot_index] = true
+	for s: int in range(cap):
+		if not used.has(s):
+			return s
+	return -1
+
+
+static func find_bag_item_at_slot(record: CharacterRecord, slot_idx: int) -> ItemInstance:
+	if record == null or slot_idx < 0:
+		return null
+	ensure_bag_slot_indices(record)
+	for inst: ItemInstance in record.bag:
+		if inst != null and inst.slot_index == slot_idx:
+			return inst
+	return null
+
+
+static func find_bank_item_at_slot(record: CharacterRecord, slot_idx: int) -> ItemInstance:
+	if record == null or slot_idx < 0:
+		return null
+	ensure_bank_slot_indices(record)
+	for inst: ItemInstance in record.bank_items:
+		if inst != null and inst.slot_index == slot_idx:
+			return inst
+	return null
+
+
+## Relocates any sparse bag items sitting at slot_index >= target_cap into the lowest free slots < target_cap
+## before shrinking bag_capacity (26 -> 24 -> 20 -> 16) so zero items ever become unreachable.
+static func compact_bag_for_capacity(record: CharacterRecord, target_cap: int) -> bool:
+	if record == null or record.bag.size() > target_cap:
+		return false
+	ensure_bag_slot_indices(record)
+	var used_low: Dictionary = {}
+	var overflow: Array[ItemInstance] = []
+	for inst: ItemInstance in record.bag:
+		if inst == null:
+			continue
+		if inst.slot_index >= 0 and inst.slot_index < target_cap and not used_low.has(inst.slot_index):
+			used_low[inst.slot_index] = true
+		else:
+			overflow.append(inst)
+	overflow.sort_custom(func(a: ItemInstance, b: ItemInstance) -> bool: return a.slot_index < b.slot_index)
+	var cursor: int = 0
+	for inst: ItemInstance in overflow:
+		while used_low.has(cursor) and cursor < target_cap:
+			cursor += 1
+		if cursor >= target_cap:
+			return false
+		inst.slot_index = cursor
+		used_low[cursor] = true
+		cursor += 1
+	return true
+
+
 ## Adds up to `quantity` of `item_id` into `record.bag`, stacking where allowed.
 ## Returns the actual quantity added.
 static func add_item(record: CharacterRecord, item_id: String, quantity: int = 1) -> int:
 	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
 	if cfg == null or quantity <= 0:
 		return 0
+	ensure_bag_slot_indices(record)
 
 	var remaining: int = quantity
 	var added: int = 0
@@ -271,14 +394,18 @@ static func add_item(record: CharacterRecord, item_id: String, quantity: int = 1
 				if remaining <= 0:
 					return added
 
-	# 2. Create new stacks/instances in free bag slots.
+	# 2. Create new stacks/instances in lowest free bag slots.
 	while remaining > 0 and record.bag.size() < record.bag_capacity:
+		var free_slot: int = _find_lowest_free_bag_slot(record, record.bag_capacity)
+		if free_slot < 0:
+			break
 		var chunk: int = mini(cfg.max_stack, remaining)
 		var inst: ItemInstance = ItemInstance.new()
 		inst.instance_uid = record.allocate_item_uid()
 		inst.item_id = item_id
 		inst.quantity = chunk
 		inst.durability = cfg.max_durability
+		inst.slot_index = free_slot
 		record.bag.append(inst)
 		remaining -= chunk
 		added += chunk
@@ -361,28 +488,36 @@ static func equip_from_bag(record: CharacterRecord, instance_uid: int, preferred
 		var blk_lbl: String = "offhand" if extra_slot_key == "offhand" else "two-handed weapon"
 		return {"ok": false, "reason": "Bag is full — free 1 slot to unequip %s" % blk_lbl}
 
+	ensure_bag_slot_indices(record)
+	var from_slot: int = inst.slot_index
 	record.bag.remove_at(bag_idx)
+	inst.slot_index = -1
 	record.equipped[slot_key] = inst
 
 	if not extra_slot_key.is_empty():
 		record.equipped.erase(extra_slot_key)
 
 	if prev_equipped != null:
-		record.bag.insert(bag_idx, prev_equipped)
+		prev_equipped.slot_index = from_slot if (from_slot >= 0 and from_slot < target_bag_cap) else _find_lowest_free_bag_slot(record, target_bag_cap)
+		record.bag.append(prev_equipped)
 		if extra_unequipped != null:
+			extra_unequipped.slot_index = _find_lowest_free_bag_slot(record, target_bag_cap)
 			record.bag.append(extra_unequipped)
 	elif extra_unequipped != null:
-		record.bag.insert(bag_idx, extra_unequipped)
+		extra_unequipped.slot_index = from_slot if (from_slot >= 0 and from_slot < target_bag_cap) else _find_lowest_free_bag_slot(record, target_bag_cap)
+		record.bag.append(extra_unequipped)
 
 	if slot_key == "bag_pack":
+		compact_bag_for_capacity(record, target_bag_cap)
 		record.recompute_bag_capacity()
 
 	return {"ok": true, "item_name": cfg.display_name, "slot": slot_key}
 
 
-static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionary:
+static func unequip_slot(record: CharacterRecord, slot_key: String, target_bag_slot: int = -1) -> Dictionary:
 	if not record.equipped.has(slot_key):
 		return {"ok": false, "reason": "Slot is empty"}
+	ensure_bag_slot_indices(record)
 
 	# Guardrail: Unequipping Mainhand while an Offhand Dagger is equipped atomically unequips both
 	# so a player can never be left holding an Offhand-only Dagger.
@@ -392,6 +527,21 @@ static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionar
 		var oh_cfg: ItemConfig = ItemRegistry.get_item(oh_inst.item_id) if oh_inst != null else null
 		if oh_cfg != null and oh_cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
 			extra_oh_dagger = oh_inst
+
+	# If dragging Equipment -> occupied Bag slot holding a legal equippable for this slot, swap atomically!
+	if target_bag_slot >= 0 and target_bag_slot < record.bag_capacity:
+		var occ: ItemInstance = find_bag_item_at_slot(record, target_bag_slot)
+		if occ != null:
+			var occ_cfg: ItemConfig = ItemRegistry.get_item(occ.item_id)
+			var can_swap_into_slot: bool = false
+			if occ_cfg != null and occ_cfg.is_equippable():
+				if occ_cfg.get_slot_key() == slot_key:
+					can_swap_into_slot = bool(can_class_equip(record.class_id, occ_cfg).get("ok", false))
+				elif slot_key == "offhand" and occ_cfg.weapon_type == ItemConfig.WeaponType.DAGGER and can_class_dual_wield_daggers(record.class_id):
+					can_swap_into_slot = true
+			if can_swap_into_slot:
+				return equip_from_bag(record, occ.instance_uid, slot_key)
+			return {"ok": false, "reason": "Target bag slot is occupied."}
 
 	var needed_slots: int = 2 if extra_oh_dagger != null else 1
 	var target_bag_cap: int = CharacterRecord.DEFAULT_BAG_CAPACITY if slot_key == "bag_pack" else record.bag_capacity
@@ -404,14 +554,19 @@ static func unequip_slot(record: CharacterRecord, slot_key: String) -> Dictionar
 
 	var inst: ItemInstance = record.equipped[slot_key] as ItemInstance
 	record.equipped.erase(slot_key)
+	if slot_key == "bag_pack":
+		compact_bag_for_capacity(record, target_bag_cap)
+		record.recompute_bag_capacity()
+
+	var dest_slot: int = target_bag_slot if (target_bag_slot >= 0 and target_bag_slot < target_bag_cap and find_bag_item_at_slot(record, target_bag_slot) == null) else _find_lowest_free_bag_slot(record, target_bag_cap)
+	inst.slot_index = dest_slot
 	record.bag.append(inst)
 	if extra_oh_dagger != null:
 		record.equipped.erase("offhand")
+		extra_oh_dagger.slot_index = _find_lowest_free_bag_slot(record, target_bag_cap)
 		record.bag.append(extra_oh_dagger)
-	if slot_key == "bag_pack":
-		record.recompute_bag_capacity()
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-	return {"ok": true, "item_name": cfg.display_name if cfg != null else inst.item_id}
+	return {"ok": true, "item_name": cfg.display_name if cfg != null else inst.item_id, "slot_index": dest_slot}
 
 
 ## Consumes a Maintenance Kit consumable from bag (separate from [Q] healing potions).
@@ -442,11 +597,19 @@ static func consume_maintenance_kit(record: CharacterRecord, instance_uid: int) 
 
 
 ## Consumes one Combat Healing/Mana Potion (strictly ConsumableKind.POTION — never triggers Meals, Triage, Kits, or Gadgets).
-static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> Dictionary:
+## Priority: preferred_uid > preferred_item_id ([Q] pinned potion) > first available combat potion in bag.
+static func consume_potion(record: CharacterRecord, preferred_uid: int = 0, preferred_item_id: String = "") -> Dictionary:
 	var bag_idx: int = -1
 	if preferred_uid > 0:
 		bag_idx = _find_bag_index(record, preferred_uid)
-	else:
+	if bag_idx < 0 and not preferred_item_id.is_empty():
+		for i: int in range(record.bag.size()):
+			if record.bag[i].item_id == preferred_item_id:
+				var p_cfg: ItemConfig = ItemRegistry.get_item(record.bag[i].item_id)
+				if p_cfg != null and p_cfg.is_combat_potion() and p_cfg.heal_amount > 0.0:
+					bag_idx = i
+					break
+	if bag_idx < 0:
 		for i: int in range(record.bag.size()):
 			var cfg_check: ItemConfig = ItemRegistry.get_item(record.bag[i].item_id)
 			if cfg_check != null and cfg_check.is_combat_potion() and cfg_check.heal_amount > 0.0:
@@ -467,6 +630,7 @@ static func consume_potion(record: CharacterRecord, preferred_uid: int = 0) -> D
 
 	return {
 		"ok": true,
+		"item_id": cfg.item_id,
 		"heal_amount": cfg.heal_amount,
 		"restore_mana_amount": cfg.restore_mana_amount,
 		"cleanses_hostile_dots": cfg.cleanses_hostile_dots,
@@ -584,12 +748,29 @@ static func repair_all_equipped(record: CharacterRecord) -> Dictionary:
 	return {"ok": true, "cost": cost}
 
 
-static func buy_item(record: CharacterRecord, item_id: String) -> Dictionary:
+static func buy_item(record: CharacterRecord, item_id: String, target_bag_slot: int = -1) -> Dictionary:
 	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
 	if cfg == null or cfg.buy_price <= 0:
 		return {"ok": false, "reason": "Item is not for sale"}
 	if record.gold < cfg.buy_price:
 		return {"ok": false, "reason": "Not enough Gold (need %dg)" % cfg.buy_price}
+
+	if target_bag_slot >= 0:
+		ensure_bag_slot_indices(record)
+		if target_bag_slot >= record.bag_capacity:
+			return {"ok": false, "reason": "Invalid target bag slot."}
+		var occ: ItemInstance = find_bag_item_at_slot(record, target_bag_slot)
+		if occ == null:
+			var new_inst: ItemInstance = _make_instance(record, cfg)
+			new_inst.slot_index = target_bag_slot
+			record.bag.append(new_inst)
+			record.gold -= cfg.buy_price
+			return {"ok": true, "item_name": cfg.display_name, "cost": cfg.buy_price, "slot_index": target_bag_slot}
+		if occ.item_id == item_id and cfg.max_stack > 1 and occ.quantity < cfg.max_stack:
+			occ.quantity += 1
+			record.gold -= cfg.buy_price
+			return {"ok": true, "item_name": cfg.display_name, "cost": cfg.buy_price, "slot_index": target_bag_slot}
+		return {"ok": false, "reason": "Target bag slot is occupied."}
 
 	var added: int = add_item(record, item_id, 1)
 	if added <= 0:
@@ -606,7 +787,9 @@ static func sell_bag_item(record: CharacterRecord, instance_uid: int) -> Diction
 
 	var inst: ItemInstance = record.bag[bag_idx]
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
-	var value: int = cfg.sell_value if cfg != null else 1
+	if cfg != null and (cfg.is_quest_item or cfg.sell_value <= 0):
+		return {"ok": false, "reason": "%s cannot be sold." % cfg.display_name}
+	var value: int = maxi(1, cfg.sell_value) if cfg != null else 1
 	var item_name: String = cfg.display_name if cfg != null else inst.item_id
 
 	inst.quantity -= 1
@@ -614,7 +797,150 @@ static func sell_bag_item(record: CharacterRecord, instance_uid: int) -> Diction
 		record.bag.remove_at(bag_idx)
 
 	record.gold += value
-	return {"ok": true, "item_name": item_name, "gold_gained": value}
+	return {"ok": true, "item_name": item_name, "gold_gained": value, "qty_sold": 1}
+
+
+## Server-authoritative Bag slot move, atomic swap, stack merge (with overflow remainder), or Shift-split.
+## Guardrail #1: Rejects if either from_slot or to_slot holds a Trade-staged UID; allocates fresh UID on split.
+static func move_bag_slot(
+	record: CharacterRecord,
+	from_slot: int,
+	to_slot: int,
+	split_half: bool = false,
+	locked_uids: Dictionary = {}
+) -> Dictionary:
+	if record == null:
+		return {"ok": false, "reason": "Character record unavailable."}
+	ensure_bag_slot_indices(record)
+	if from_slot < 0 or from_slot >= record.bag_capacity or to_slot < 0 or to_slot >= record.bag_capacity:
+		return {"ok": false, "reason": "Invalid bag slot."}
+	if from_slot == to_slot:
+		return {"ok": false, "reason": "Same slot."}
+
+	var from_inst: ItemInstance = find_bag_item_at_slot(record, from_slot)
+	if from_inst == null:
+		return {"ok": false, "reason": "Source slot is empty."}
+	var to_inst: ItemInstance = find_bag_item_at_slot(record, to_slot)
+
+	if locked_uids.has(from_inst.instance_uid) or (to_inst != null and locked_uids.has(to_inst.instance_uid)):
+		return {"ok": false, "reason": "Cannot move an item staged in an active Trade."}
+
+	var from_cfg: ItemConfig = ItemRegistry.get_item(from_inst.item_id)
+
+	if split_half:
+		if to_inst != null:
+			return {"ok": false, "reason": "Split target slot must be empty."}
+		if from_cfg == null or from_cfg.max_stack <= 1 or from_inst.quantity < 2:
+			return {"ok": false, "reason": "Item cannot be split."}
+		var split_qty: int = int(from_inst.quantity / 2)
+		from_inst.quantity -= split_qty
+		var split_inst: ItemInstance = ItemInstance.new()
+		split_inst.instance_uid = record.allocate_item_uid()
+		split_inst.item_id = from_inst.item_id
+		split_inst.quantity = split_qty
+		split_inst.durability = from_inst.durability
+		split_inst.slot_index = to_slot
+		record.bag.append(split_inst)
+		return {"ok": true, "action": "split", "new_uid": split_inst.instance_uid, "split_qty": split_qty}
+
+	if to_inst == null:
+		from_inst.slot_index = to_slot
+		return {"ok": true, "action": "move"}
+
+	if to_inst.item_id == from_inst.item_id and from_cfg != null and from_cfg.max_stack > 1 and to_inst.quantity < from_cfg.max_stack:
+		var space: int = from_cfg.max_stack - to_inst.quantity
+		var take: int = mini(space, from_inst.quantity)
+		to_inst.quantity += take
+		from_inst.quantity -= take
+		if from_inst.quantity <= 0:
+			var f_idx: int = _find_bag_index(record, from_inst.instance_uid)
+			if f_idx >= 0:
+				record.bag.remove_at(f_idx)
+		return {"ok": true, "action": "merge", "merged": take, "remainder": maxi(0, from_inst.quantity)}
+
+	from_inst.slot_index = to_slot
+	to_inst.slot_index = from_slot
+	return {"ok": true, "action": "swap"}
+
+
+## Server-authoritative Sanctuary Bank slot move, atomic swap, stack merge (with overflow), or Shift-split.
+static func move_bank_slot(
+	record: CharacterRecord,
+	from_slot: int,
+	to_slot: int,
+	split_half: bool = false
+) -> Dictionary:
+	if record == null:
+		return {"ok": false, "reason": "Character record unavailable."}
+	ensure_bank_slot_indices(record)
+	if from_slot < 0 or from_slot >= record.bank_capacity or to_slot < 0 or to_slot >= record.bank_capacity:
+		return {"ok": false, "reason": "Invalid vault slot."}
+	if from_slot == to_slot:
+		return {"ok": false, "reason": "Same slot."}
+
+	var from_inst: ItemInstance = find_bank_item_at_slot(record, from_slot)
+	if from_inst == null:
+		return {"ok": false, "reason": "Source vault slot is empty."}
+	var to_inst: ItemInstance = find_bank_item_at_slot(record, to_slot)
+	var from_cfg: ItemConfig = ItemRegistry.get_item(from_inst.item_id)
+
+	if split_half:
+		if to_inst != null:
+			return {"ok": false, "reason": "Split target slot must be empty."}
+		if from_cfg == null or from_cfg.max_stack <= 1 or from_inst.quantity < 2:
+			return {"ok": false, "reason": "Item cannot be split."}
+		var split_qty: int = int(from_inst.quantity / 2)
+		from_inst.quantity -= split_qty
+		var split_inst: ItemInstance = ItemInstance.new()
+		split_inst.instance_uid = record.allocate_item_uid()
+		split_inst.item_id = from_inst.item_id
+		split_inst.quantity = split_qty
+		split_inst.durability = from_inst.durability
+		split_inst.slot_index = to_slot
+		record.bank_items.append(split_inst)
+		return {"ok": true, "action": "split", "new_uid": split_inst.instance_uid, "split_qty": split_qty}
+
+	if to_inst == null:
+		from_inst.slot_index = to_slot
+		return {"ok": true, "action": "move"}
+
+	if to_inst.item_id == from_inst.item_id and from_cfg != null and from_cfg.max_stack > 1 and to_inst.quantity < from_cfg.max_stack:
+		var space: int = from_cfg.max_stack - to_inst.quantity
+		var take: int = mini(space, from_inst.quantity)
+		to_inst.quantity += take
+		from_inst.quantity -= take
+		if from_inst.quantity <= 0:
+			var f_idx: int = _find_bank_index(record, from_inst.instance_uid)
+			if f_idx >= 0:
+				record.bank_items.remove_at(f_idx)
+		return {"ok": true, "action": "merge", "merged": take, "remainder": maxi(0, from_inst.quantity)}
+
+	from_inst.slot_index = to_slot
+	to_inst.slot_index = from_slot
+	return {"ok": true, "action": "swap"}
+
+
+## Destroys a confirmed bag item stack (refuses Quest items and Trade-staged items).
+static func destroy_bag_item(
+	record: CharacterRecord,
+	instance_uid: int,
+	locked_uids: Dictionary = {}
+) -> Dictionary:
+	if record == null:
+		return {"ok": false, "reason": "Character record unavailable."}
+	if locked_uids.has(instance_uid):
+		return {"ok": false, "reason": "Cannot destroy an item staged in an active Trade."}
+	var bag_idx: int = _find_bag_index(record, instance_uid)
+	if bag_idx < 0:
+		return {"ok": false, "reason": "Item not found in bag."}
+	var inst: ItemInstance = record.bag[bag_idx]
+	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
+	if cfg != null and cfg.is_quest_item:
+		return {"ok": false, "reason": "Quest items cannot be destroyed."}
+	var qty: int = inst.quantity
+	var name_str: String = cfg.display_name if cfg != null else inst.item_id
+	record.bag.remove_at(bag_idx)
+	return {"ok": true, "item_name": name_str, "quantity": qty}
 
 
 ## Sums equipment stat bonuses from all equipped proficient items that have > 0 durability.
@@ -911,7 +1237,10 @@ static func _find_bank_index(record: CharacterRecord, instance_uid: int) -> int:
 
 
 ## Deposits a bag item into the player's personal 24-slot Sanctuary Bank (BoP items ARE allowed!).
-static func deposit_to_bank(record: CharacterRecord, instance_uid: int) -> Dictionary:
+## When target_bank_slot >= 0 (drag-drop), supports exact-slot deposit, stack merge, and atomic Bag <-> Bank swap.
+static func deposit_to_bank(record: CharacterRecord, instance_uid: int, target_bank_slot: int = -1) -> Dictionary:
+	ensure_bag_slot_indices(record)
+	ensure_bank_slot_indices(record)
 	var bag_idx: int = _find_bag_index(record, instance_uid)
 	if bag_idx < 0:
 		return {"ok": false, "reason": "Item not found in bag"}
@@ -919,6 +1248,35 @@ static func deposit_to_bank(record: CharacterRecord, instance_uid: int) -> Dicti
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 	if cfg == null:
 		return {"ok": false, "reason": "Unknown item"}
+
+	if target_bank_slot >= 0:
+		if target_bank_slot >= record.bank_capacity:
+			return {"ok": false, "reason": "Invalid vault slot."}
+		var occ: ItemInstance = find_bank_item_at_slot(record, target_bank_slot)
+		if occ == null:
+			record.bag.remove_at(bag_idx)
+			inst.slot_index = target_bank_slot
+			record.bank_items.append(inst)
+			return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity, "action": "move"}
+		if occ.item_id == inst.item_id and cfg.max_stack > 1 and occ.quantity < cfg.max_stack:
+			var take: int = mini(cfg.max_stack - occ.quantity, inst.quantity)
+			occ.quantity += take
+			inst.quantity -= take
+			if inst.quantity <= 0:
+				record.bag.remove_at(bag_idx)
+			return {"ok": true, "item_name": cfg.display_name, "moved": take, "action": "merge"}
+		# Atomic Bag <-> Bank swap
+		var src_bag_slot: int = inst.slot_index
+		var occ_idx: int = _find_bank_index(record, occ.instance_uid)
+		if occ_idx < 0:
+			return {"ok": false, "reason": "Vault item mismatch."}
+		record.bag.remove_at(bag_idx)
+		record.bank_items.remove_at(occ_idx)
+		inst.slot_index = target_bank_slot
+		occ.slot_index = src_bag_slot
+		record.bank_items.append(inst)
+		record.bag.append(occ)
+		return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity, "action": "swap"}
 
 	if cfg.max_stack > 1:
 		var remaining: int = inst.quantity
@@ -933,12 +1291,16 @@ static func deposit_to_bank(record: CharacterRecord, instance_uid: int) -> Dicti
 				if remaining <= 0:
 					break
 		while remaining > 0 and record.bank_items.size() < record.bank_capacity:
+			var free_b: int = _find_lowest_free_bank_slot(record, record.bank_capacity)
+			if free_b < 0:
+				break
 			var chunk: int = mini(cfg.max_stack, remaining)
 			var new_inst: ItemInstance = ItemInstance.new()
 			new_inst.instance_uid = record.allocate_item_uid()
 			new_inst.item_id = inst.item_id
 			new_inst.quantity = chunk
 			new_inst.durability = inst.durability
+			new_inst.slot_index = free_b
 			record.bank_items.append(new_inst)
 			remaining -= chunk
 			moved += chunk
@@ -951,13 +1313,18 @@ static func deposit_to_bank(record: CharacterRecord, instance_uid: int) -> Dicti
 
 	if record.bank_items.size() >= record.bank_capacity:
 		return {"ok": false, "reason": "Bank is full (%d/%d)" % [record.bank_items.size(), record.bank_capacity]}
+	var dest_b: int = _find_lowest_free_bank_slot(record, record.bank_capacity)
 	record.bag.remove_at(bag_idx)
+	inst.slot_index = dest_b
 	record.bank_items.append(inst)
 	return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity}
 
 
 ## Withdraws an item from the player's personal Sanctuary Bank back into their bag (auto-stacking).
-static func withdraw_from_bank(record: CharacterRecord, instance_uid: int) -> Dictionary:
+## When target_bag_slot >= 0 (drag-drop), supports exact-slot withdraw, stack merge, and atomic Bank <-> Bag swap.
+static func withdraw_from_bank(record: CharacterRecord, instance_uid: int, target_bag_slot: int = -1) -> Dictionary:
+	ensure_bag_slot_indices(record)
+	ensure_bank_slot_indices(record)
 	var bank_idx: int = _find_bank_index(record, instance_uid)
 	if bank_idx < 0:
 		return {"ok": false, "reason": "Item not found in bank"}
@@ -965,6 +1332,35 @@ static func withdraw_from_bank(record: CharacterRecord, instance_uid: int) -> Di
 	var cfg: ItemConfig = ItemRegistry.get_item(inst.item_id)
 	if cfg == null:
 		return {"ok": false, "reason": "Unknown item"}
+
+	if target_bag_slot >= 0:
+		if target_bag_slot >= record.bag_capacity:
+			return {"ok": false, "reason": "Invalid bag slot."}
+		var occ: ItemInstance = find_bag_item_at_slot(record, target_bag_slot)
+		if occ == null:
+			record.bank_items.remove_at(bank_idx)
+			inst.slot_index = target_bag_slot
+			record.bag.append(inst)
+			return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity, "action": "move"}
+		if occ.item_id == inst.item_id and cfg.max_stack > 1 and occ.quantity < cfg.max_stack:
+			var take: int = mini(cfg.max_stack - occ.quantity, inst.quantity)
+			occ.quantity += take
+			inst.quantity -= take
+			if inst.quantity <= 0:
+				record.bank_items.remove_at(bank_idx)
+			return {"ok": true, "item_name": cfg.display_name, "moved": take, "action": "merge"}
+		# Atomic Bank <-> Bag swap
+		var src_bank_slot: int = inst.slot_index
+		var occ_idx: int = _find_bag_index(record, occ.instance_uid)
+		if occ_idx < 0:
+			return {"ok": false, "reason": "Bag item mismatch."}
+		record.bank_items.remove_at(bank_idx)
+		record.bag.remove_at(occ_idx)
+		inst.slot_index = target_bag_slot
+		occ.slot_index = src_bank_slot
+		record.bag.append(inst)
+		record.bank_items.append(occ)
+		return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity, "action": "swap"}
 
 	if cfg.max_stack > 1:
 		var added: int = add_item(record, inst.item_id, inst.quantity)
@@ -977,7 +1373,9 @@ static func withdraw_from_bank(record: CharacterRecord, instance_uid: int) -> Di
 
 	if record.bag.size() >= record.bag_capacity:
 		return {"ok": false, "reason": "Bag is full (%d/%d)" % [record.bag.size(), record.bag_capacity]}
+	var dest_slot: int = _find_lowest_free_bag_slot(record, record.bag_capacity)
 	record.bank_items.remove_at(bank_idx)
+	inst.slot_index = dest_slot
 	record.bag.append(inst)
 	return {"ok": true, "item_name": cfg.display_name, "moved": inst.quantity}
 

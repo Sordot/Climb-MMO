@@ -1,34 +1,29 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://src/view/ui/quest_log_panel.gd" id="1_qlog"]
 
 [node name="QuestLogPanel" type="CanvasLayer"]
-layer = 15
+layer = 12
+visible = false
 script = ExtResource("1_qlog")
 
 [node name="Panel" type="PanelContainer" parent="."]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -292.0
-offset_top = -245.0
-offset_right = 292.0
-offset_bottom = 151.0
-grow_horizontal = 2
-grow_vertical = 2
+anchors_preset = 0
+offset_left = 14.0
+offset_top = 30.0
+offset_right = 582.0
+offset_bottom = 528.0
 
-[node name="VBox" type="VBoxContainer" parent="Panel"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Header" type="HBoxContainer" parent="Panel/VBox"]
+[node name="RootVBox" type="VBoxContainer" parent="Panel"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="HeaderIcon" type="TextureRect" parent="Panel/VBox/Header"]
-custom_minimum_size = Vector2(16, 16)
+[node name="HeaderRow" type="HBoxContainer" parent="Panel/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="HeaderIcon" type="TextureRect" parent="Panel/RootVBox/HeaderRow"]
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 texture_filter = 1
@@ -36,166 +31,48 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="TitleLabel" type="Label" parent="Panel/VBox/Header"]
+[node name="TitleLabel" type="Label" parent="Panel/RootVBox/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
 text = "Quest Log  [L]"
 
-[node name="CountLabel" type="Label" parent="Panel/VBox/Header"]
+[node name="CountLabel" type="Label" parent="Panel/RootVBox/HeaderRow"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
 text = "Active: 0 / 10"
 
-[node name="CloseButton" type="Button" parent="Panel/VBox/Header"]
+[node name="CloseButton" type="Button" parent="Panel/RootVBox/HeaderRow"]
 custom_minimum_size = Vector2(26, 24)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 11
 text = "X"
 
-[node name="BodySplit" type="HBoxContainer" parent="Panel/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 8
-
-[node name="ListCard" type="PanelContainer" parent="Panel/VBox/BodySplit"]
-custom_minimum_size = Vector2(230, 0)
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ListVBox" type="VBoxContainer" parent="Panel/VBox/BodySplit/ListCard"]
-layout_mode = 2
-theme_override_constants/separation = 5
-
-[node name="ListHeader" type="Label" parent="Panel/VBox/BodySplit/ListCard/ListVBox"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Active Quests"
-
-[node name="ListScroll" type="ScrollContainer" parent="Panel/VBox/BodySplit/ListCard/ListVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="QuestList" type="VBoxContainer" parent="Panel/VBox/BodySplit/ListCard/ListVBox/ListScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 4
-
-[node name="EmptyLabel" type="Label" parent="Panel/VBox/BodySplit/ListCard/ListVBox/ListScroll/QuestList"]
-layout_mode = 2
-autowrap_mode = 3
-theme_override_font_sizes/font_size = 11
-text = "No active quests.\nSpeak to the Expedition Commander or Quartermaster in Sanctuary Hub."
-
-[node name="DetailCard" type="PanelContainer" parent="Panel/VBox/BodySplit"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-
-[node name="DetailVBox" type="VBoxContainer" parent="Panel/VBox/BodySplit/DetailCard"]
+[node name="TabBar" type="HBoxContainer" parent="Panel/RootVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="DetailScroll" type="ScrollContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
-layout_mode = 2
-size_flags_vertical = 3
-horizontal_scroll_mode = 0
-
-[node name="DetailContent" type="VBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll"]
+[node name="ActiveTabBtn" type="Button" parent="Panel/RootVBox/TabBar"]
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 6
-
-[node name="QuestTitleLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Select a Quest"
-
-[node name="QuestMetaLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 10
-text = ""
-
-[node name="SummaryLabel" type="RichTextLabel" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-bbcode_enabled = true
-fit_content = true
-scroll_active = false
-autowrap_mode = 3
-
-[node name="ObjHeader" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = "Objectives"
-
-[node name="ObjList" type="VBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_constants/separation = 2
-
-[node name="RewHeaderRow" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RewHeader" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent/RewHeaderRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 11
-text = "Rewards"
-
-[node name="XpLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent/RewHeaderRow"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = ""
-
-[node name="GoldIcon" type="TextureRect" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent/RewHeaderRow"]
-custom_minimum_size = Vector2(14, 14)
-layout_mode = 2
-size_flags_vertical = 4
-texture_filter = 1
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="GoldLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent/RewHeaderRow"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 11
-text = ""
-
-[node name="GuaranteedSlots" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ChoicePreviewLabel" type="Label" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-visible = false
-layout_mode = 2
-theme_override_font_sizes/font_size = 10
-text = "Choose ONE on turn-in:"
-
-[node name="ChoiceSlots" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/DetailScroll/DetailContent"]
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ActionRow" type="HBoxContainer" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="TrackButton" type="Button" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/ActionRow"]
-custom_minimum_size = Vector2(118, 26)
-layout_mode = 2
 focus_mode = 0
-text = "Track Quest"
+theme_override_font_sizes/font_size = 12
+text = "Active (0)"
 
-[node name="Spacer" type="Control" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/ActionRow"]
+[node name="CompletedTabBtn" type="Button" parent="Panel/RootVBox/TabBar"]
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 size_flags_horizontal = 3
-
-[node name="AbandonButton" type="Button" parent="Panel/VBox/BodySplit/DetailCard/DetailVBox/ActionRow"]
-custom_minimum_size = Vector2(124, 26)
-layout_mode = 2
 focus_mode = 0
-text = "Abandon"
+theme_override_font_sizes/font_size = 12
+text = "Completed (0 / 20)"
+
+[node name="BodyHost" type="MarginContainer" parent="Panel/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0

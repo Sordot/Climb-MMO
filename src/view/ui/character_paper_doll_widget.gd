@@ -27,6 +27,7 @@ var _last_equipped_ids: Dictionary = {}
 var _last_race_id: String = ""
 var _last_identity: String = ""
 var _last_crest_class: String = ""
+var _viewer_class_id: String = ""
 var _last_stats_sig: String = ""
 
 
@@ -195,8 +196,9 @@ func _build_ui() -> void:
 
 
 func _make_equip_slot(slot_key: String) -> ItemSlotWidget:
-	var slot: ItemSlotWidget = ItemSlotWidget.new(slot_key, -1)
+	var slot: ItemSlotWidget = ItemSlotWidget.new(slot_key, -1, "readonly" if read_only else "equip")
 	if not read_only:
+		slot.configure_container("equip", true, true, _can_accept_equip_drop)
 		slot.right_clicked.connect(func(s: ItemSlotWidget) -> void:
 			if s.has_item() and not s.equip_slot_key.is_empty():
 				unequip_requested.emit(s.equip_slot_key)
@@ -207,6 +209,23 @@ func _make_equip_slot(slot_key: String) -> ItemSlotWidget:
 		)
 	_equip_slots[slot_key] = slot
 	return slot
+
+
+func _can_accept_equip_drop(target_slot: ItemSlotWidget, drag_data: Dictionary) -> bool:
+	if read_only or target_slot == null or target_slot.equip_slot_key.is_empty():
+		return false
+	if str(drag_data.get("source_container", "")) != "bag":
+		return false
+	var iid: String = str(drag_data.get("item_id", ""))
+	var cfg: ItemConfig = ItemRegistry.get_item(iid) if not iid.is_empty() else null
+	if cfg == null or not cfg.is_equippable():
+		return false
+	var tkey: String = target_slot.equip_slot_key
+	if tkey == "offhand" and cfg.weapon_type == ItemConfig.WeaponType.DAGGER:
+		return InventoryService.can_class_dual_wield_daggers(_viewer_class_id)
+	if cfg.get_slot_key() != tkey:
+		return false
+	return bool(InventoryService.can_class_equip(_viewer_class_id, cfg).get("ok", false))
 
 
 func _make_stat_label(col: Color) -> Label:
@@ -236,6 +255,8 @@ func update_sheet(
 ) -> void:
 	if DisplayServer.get_name() == "headless" or _identity_label == null:
 		return
+	if not class_id.is_empty():
+		_viewer_class_id = class_id
 
 	if not class_id.is_empty() and class_id != _last_crest_class and _crest_rect != null:
 		_last_crest_class = class_id

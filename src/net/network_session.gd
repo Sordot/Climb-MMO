@@ -44,7 +44,10 @@ signal local_inventory_updated(payload: Dictionary, repair_cost: int)
 signal local_professions_updated(payload: Dictionary)
 signal local_talents_updated(payload: Dictionary)
 signal local_fog_updated(floor_id: String, revealed_chunks: Array)
+signal local_all_fog_updated(fog_by_floor: Dictionary)
 signal local_party_pins_updated(floor_id: String, pins: Array)
+signal local_all_party_pins_updated(pins_by_floor: Dictionary)
+signal local_discovered_landmarks_updated(discovered: PackedStringArray)
 signal local_corpse_updated(is_ghost: bool, corpse_floor_id: String, corpse_pos: Vector2)
 signal vendor_opened(vendor_name: String, catalog_ids: Array[String], repair_cost: int)
 signal vendor_closed()
@@ -561,6 +564,35 @@ func _tick_personal_node_cooldowns(delta: float) -> void:
 			_rpc_sync_cache_cooldowns.rpc_id(cpid, ccds.duplicate())
 
 
+static func reveal_safe_hub_chunks_for_record(rec: CharacterRecord, floor_id: String, floor_cfg: FloorConfig) -> Array:
+	var newly_revealed: Array = []
+	if rec == null or floor_id.is_empty() or floor_cfg == null or not floor_cfg.has_hub_phasing:
+		return newly_revealed
+	if not rec.explored_chunks_by_floor.has(floor_id):
+		rec.explored_chunks_by_floor[floor_id] = {}
+	var explored: Dictionary = rec.explored_chunks_by_floor[floor_id] as Dictionary
+	var min_cx: int = floori(floor_cfg.hub_min_x / FOG_CHUNK_WIDTH)
+	var max_cx: int = floori((floor_cfg.hub_max_x - 0.01) / FOG_CHUNK_WIDTH)
+	# cy in [-3, 0] with 96px chunk height covers y = -288..+96: ground (0 -> -1), Workshop Loft (-128 -> -2), Guild Gallery (-224 -> -3).
+	for cx: int in range(min_cx, max_cx + 1):
+		for cy: int in range(-3, 1):
+			var key: String = "%d,%d" % [cx, cy]
+			if not explored.has(key):
+				explored[key] = true
+				newly_revealed.append(key)
+	return newly_revealed
+
+
+func _reveal_safe_hub_fog(peer_id: int, floor_id: String) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null or floor_id.is_empty():
+		return
+	var fcfg: FloorConfig = _zone_manager.get_floor_config(floor_id) if _zone_manager != null else FloorMapRegistry.get_floor_config(floor_id)
+	var revealed: Array = reveal_safe_hub_chunks_for_record(rec, floor_id, fcfg)
+	if not revealed.is_empty():
+		_repository.save(rec)
+
+
 func _update_peer_fog_of_war(peer_id: int, floor_id: String, feet_pos: Vector2) -> void:
 	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
 	if rec == null or floor_id.is_empty():
@@ -597,24 +629,47 @@ func _push_full_fog_for_floor(peer_id: int, floor_id: String) -> void:
 	_rpc_sync_fog_chunks.rpc_id(peer_id, floor_id, chunks_arr)
 
 
+func _push_all_explored_fog(peer_id: int) -> void:
+	var rec: CharacterRecord = _peer_records.get(peer_id, null) as CharacterRecord
+	if rec == null:
+		return
+	var payload: Dictionary = {}
+	for fid_val: Variant in rec.explored_chunks_by_floor.keys():
+		var fid: String = str(fid_val)
+		var explored: Dictionary = rec.explored_chunks_by_floor[fid] as Dictionary
+		var arr: Array = []
+		for key_val: Variant in explored.keys():
+			arr.append(str(key_val))
+		if not arr.is_empty():
+			payload[fid] = arr
+	_rpc_sync_all_fog_chunks.rpc_id(peer_id, payload)
+
+
 func _broadcast_party_map_pins() -> void:
 	for peer_val: Variant in _peer_records.keys():
 		var peer_id: int = int(peer_val)
 		var members: Array[int] = _party_service.get_party_members(peer_id)
 		if members.size() <= 1:
 			continue
-		var my_floor: String = _zone_manager.get_peer_floor_id(peer_id)
-		var pins: Array = []
+		var pins_by_floor: Dictionary = {}
 		for member_id: int in members:
 			if member_id == peer_id:
 				continue
-			if _zone_manager.get_peer_floor_id(member_id) != my_floor:
+			var m_floor: String = _zone_manager.get_peer_floor_id(member_id)
+			if m_floor.is_empty():
 				continue
 			var mp: PlayerController = _zone_manager.get_player(member_id)
 			if mp == null:
 				continue
-			pins.append([member_id, mp.global_position.x, mp.global_position.y, _zone_manager.get_peer_layer_id(member_id)])
-		_rpc_sync_party_map_pins.rpc_id(peer_id, my_floor, pins)
+			if not pins_by_floor.has(m_floor):
+				pins_by_floor[m_floor] = []
+			(pins_by_floor[m_floor] as Array).append([
+				member_id,
+				mp.global_position.x,
+				mp.global_position.y,
+				_zone_manager.get_peer_layer_id(member_id),
+			])
+		_rpc_sync_all_party_map_pins.rpc_id(peer_id, pins_by_floor)
 
 
 func _complete_peer_gather(
@@ -1131,7 +1186,7 @@ func _client_physics_tick(delta: float) -> void:
 			_rpc_request_interact.rpc_id(1)
 
 		if Input.is_action_just_pressed(&"use_potion"):
-			request_use_potion(0)
+			request_use_potion(0, _pinned_potion_item_id)
 
 
 func _apply_buffered_world_snapshot(pkt: Dictionary, fixed_delta: float) -> void:
@@ -1182,19 +1237,41 @@ func request_class_switch() -> void:
 		_rpc_request_class_switch.rpc_id(1)
 
 
+var _pinned_potion_item_id: String = ""
+
+
+func set_pinned_potion_item_id(item_id: String) -> void:
+	_pinned_potion_item_id = item_id
+
+
 func request_equip_item(instance_uid: int, preferred_slot: String = "") -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
 		_rpc_request_equip_item.rpc_id(1, instance_uid, preferred_slot)
 
 
-func request_unequip_slot(slot_key: String) -> void:
+func request_unequip_slot(slot_key: String, target_bag_slot: int = -1) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_unequip_slot.rpc_id(1, slot_key)
+		_rpc_request_unequip_slot.rpc_id(1, slot_key, target_bag_slot)
 
 
-func request_use_potion(preferred_uid: int = 0) -> void:
+func request_move_bag_slot(from_slot: int, to_slot: int, split_half: bool = false) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_use_potion.rpc_id(1, preferred_uid)
+		_rpc_request_move_bag_slot.rpc_id(1, from_slot, to_slot, split_half)
+
+
+func request_move_bank_slot(from_slot: int, to_slot: int, split_half: bool = false) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_move_bank_slot.rpc_id(1, from_slot, to_slot, split_half)
+
+
+func request_destroy_bag_item(instance_uid: int) -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_destroy_bag_item.rpc_id(1, instance_uid)
+
+
+func request_use_potion(preferred_uid: int = 0, preferred_item_id: String = "") -> void:
+	if is_client_mode and multiplayer.multiplayer_peer != null:
+		_rpc_request_use_potion.rpc_id(1, preferred_uid, preferred_item_id)
 
 
 func request_use_maintenance_kit(instance_uid: int) -> void:
@@ -1255,9 +1332,9 @@ func request_vendor_repair() -> void:
 		_rpc_request_vendor_repair.rpc_id(1)
 
 
-func request_vendor_buy(item_id: String) -> void:
+func request_vendor_buy(item_id: String, target_bag_slot: int = -1) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_vendor_buy.rpc_id(1, item_id)
+		_rpc_request_vendor_buy.rpc_id(1, item_id, target_bag_slot)
 
 
 func request_vendor_sell(instance_uid: int) -> void:
@@ -1410,14 +1487,14 @@ func request_trade_cancel() -> void:
 		_rpc_request_trade_cancel.rpc_id(1)
 
 
-func request_bank_deposit_item(instance_uid: int) -> void:
+func request_bank_deposit_item(instance_uid: int, target_bank_slot: int = -1) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_bank_deposit_item.rpc_id(1, instance_uid)
+		_rpc_request_bank_deposit_item.rpc_id(1, instance_uid, target_bank_slot)
 
 
-func request_bank_withdraw_item(instance_uid: int) -> void:
+func request_bank_withdraw_item(instance_uid: int, target_bag_slot: int = -1) -> void:
 	if is_client_mode and multiplayer.multiplayer_peer != null:
-		_rpc_request_bank_withdraw_item.rpc_id(1, instance_uid)
+		_rpc_request_bank_withdraw_item.rpc_id(1, instance_uid, target_bag_slot)
 
 
 func request_bank_deposit_gold(amount: int) -> void:
@@ -1464,8 +1541,9 @@ func _on_peer_connected(peer_id: int) -> void:
 
 	print("[SERVER] Peer %d joined -> %s::hub (%s Lv %d)" % [peer_id, record.floor_id, record.class_id, record.level])
 	_rpc_enter_zone.rpc_id(peer_id, record.floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_reveal_safe_hub_fog(peer_id, record.floor_id)
 	_update_peer_fog_of_war(peer_id, record.floor_id, spawn_pos)
-	_push_full_fog_for_floor(peer_id, record.floor_id)
+	_push_all_explored_fog(peer_id)
 	_push_inventory_state(peer_id, false)
 	_push_professions_state(peer_id)
 	_push_talents_state(peer_id)
@@ -1810,6 +1888,7 @@ func _rpc_request_interact() -> void:
 
 	print("[SERVER] Peer %d transitioned -> %s::%s" % [sender_id, record.floor_id, target_layer])
 	_rpc_enter_zone.rpc_id(sender_id, record.floor_id, target_layer, spawn_pos, record.level, record.class_id, party_id, party_members)
+	_reveal_safe_hub_fog(sender_id, record.floor_id)
 	_update_peer_fog_of_war(sender_id, record.floor_id, spawn_pos)
 	_push_full_fog_for_floor(sender_id, record.floor_id)
 	_push_corpse_state(sender_id)
@@ -1848,7 +1927,7 @@ func _rpc_request_equip_item(instance_uid: int, preferred_slot: String = "") -> 
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_unequip_slot(slot_key: String) -> void:
+func _rpc_request_unequip_slot(slot_key: String, target_bag_slot: int = -1) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1861,7 +1940,7 @@ func _rpc_request_unequip_slot(slot_key: String) -> void:
 		_rpc_server_notice.rpc_id(sender_id, "Cannot swap equipment while a Ghost.", true)
 		return
 
-	var res: Dictionary = InventoryService.unequip_slot(rec, slot_key)
+	var res: Dictionary = InventoryService.unequip_slot(rec, slot_key, target_bag_slot)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Unequip failed")), true)
 		return
@@ -1873,7 +1952,71 @@ func _rpc_request_unequip_slot(slot_key: String) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_use_potion(preferred_uid: int) -> void:
+func _rpc_request_move_bag_slot(from_slot: int, to_slot: int, split_half: bool = false) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+	var locked_uids: Dictionary = _trade_service.get_peer_offered_uids(sender_id) if _trade_service != null else {}
+	var res: Dictionary = InventoryService.move_bag_slot(rec, from_slot, to_slot, split_half, locked_uids)
+	if not bool(res.get("ok", false)):
+		var rsn: String = str(res.get("reason", ""))
+		if not rsn.is_empty() and rsn != "Same slot.":
+			_rpc_server_notice.rpc_id(sender_id, rsn, true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_move_bank_slot(from_slot: int, to_slot: int, split_half: bool = false) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null or not _validate_bank_access(sender_id, rec):
+		return
+	var res: Dictionary = InventoryService.move_bank_slot(rec, from_slot, to_slot, split_half)
+	if not bool(res.get("ok", false)):
+		var rsn: String = str(res.get("reason", ""))
+		if not rsn.is_empty() and rsn != "Same slot.":
+			_rpc_server_notice.rpc_id(sender_id, rsn, true)
+		return
+	_repository.save(rec)
+	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_destroy_bag_item(instance_uid: int) -> void:
+	if not is_server_mode:
+		return
+	var sender_id: int = multiplayer.get_remote_sender_id()
+	if _reject_if_in_trade(sender_id):
+		return
+	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
+	if rec == null:
+		return
+	if rec.is_ghost:
+		_rpc_server_notice.rpc_id(sender_id, "Cannot destroy items while a Ghost.", true)
+		return
+	# Guardrail #1: Cancel any active Slice 0.24 crafting channel cleanly (matching sell/bank rules).
+	_cancel_peer_craft_with_notice(sender_id, "Crafting cancelled (destroyed item).")
+	var locked_uids: Dictionary = _trade_service.get_peer_offered_uids(sender_id) if _trade_service != null else {}
+	var res: Dictionary = InventoryService.destroy_bag_item(rec, instance_uid, locked_uids)
+	if not bool(res.get("ok", false)):
+		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Cannot destroy item.")), true)
+		return
+	_repository.save(rec)
+	_push_inventory_state(sender_id)
+	var qty_d: int = int(res.get("quantity", 1))
+	var qty_sfx: String = " x%d" % qty_d if qty_d > 1 else ""
+	_rpc_server_notice.rpc_id(sender_id, "Destroyed %s%s." % [str(res["item_name"]), qty_sfx], false)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_request_use_potion(preferred_uid: int, preferred_item_id: String = "") -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -1890,7 +2033,7 @@ func _rpc_request_use_potion(preferred_uid: int) -> void:
 		_rpc_server_notice.rpc_id(sender_id, str(check.get("reason", "")), true)
 		return
 
-	var res: Dictionary = InventoryService.consume_potion(rec, preferred_uid)
+	var res: Dictionary = InventoryService.consume_potion(rec, preferred_uid, preferred_item_id)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "No Health Potion")), true)
 		return
@@ -2362,7 +2505,7 @@ func _rpc_request_vendor_repair() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_vendor_buy(item_id: String) -> void:
+func _rpc_request_vendor_buy(item_id: String, target_bag_slot: int = -1) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -2377,7 +2520,7 @@ func _rpc_request_vendor_buy(item_id: String) -> void:
 		_rpc_server_notice.rpc_id(sender_id, "Item not sold by this vendor.", true)
 		return
 
-	var res: Dictionary = InventoryService.buy_item(rec, item_id)
+	var res: Dictionary = InventoryService.buy_item(rec, item_id, target_bag_slot)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Purchase failed")), true)
 		return
@@ -2404,7 +2547,7 @@ func _rpc_request_vendor_sell(instance_uid: int) -> void:
 
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
-	_rpc_server_notice.rpc_id(sender_id, "Sold %s for +%dg." % [str(res["item_name"]), int(res["gold_gained"])], false)
+	_rpc_server_notice.rpc_id(sender_id, "Sold %s x%d for +%dg." % [str(res["item_name"]), int(res.get("qty_sold", 1)), int(res["gold_gained"])], false)
 
 
 func _validate_vendor_access(peer_id: int, rec: CharacterRecord) -> bool:
@@ -2714,6 +2857,7 @@ func _execute_dev_tp_floor(sender_id: int, target_floor_id: String, min_lv: int)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
 
 	_rpc_enter_zone.rpc_id(sender_id, target_floor_id, "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_reveal_safe_hub_fog(sender_id, target_floor_id)
 	_update_peer_fog_of_war(sender_id, target_floor_id, spawn_pos)
 	_push_full_fog_for_floor(sender_id, target_floor_id)
 	_push_talents_state(sender_id)
@@ -2908,6 +3052,7 @@ func _rpc_sync_party(party_id: int, member_ids: Array, leader_id: int = 0) -> vo
 	local_party_updated.emit(_local_party_id, _local_party_members)
 	if _local_party_members.size() <= 1:
 		local_party_pins_updated.emit(_current_floor_id, [])
+		local_all_party_pins_updated.emit({})
 		party_frames_updated.emit(0, [])
 
 
@@ -2943,11 +3088,26 @@ func _rpc_sync_fog_chunks(floor_id: String, revealed_chunks: Array) -> void:
 	local_fog_updated.emit(floor_id, revealed_chunks)
 
 
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_all_fog_chunks(fog_by_floor: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	local_all_fog_updated.emit(fog_by_floor)
+
+
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _rpc_sync_party_map_pins(floor_id: String, pins: Array) -> void:
 	if not is_client_mode:
 		return
 	local_party_pins_updated.emit(floor_id, pins)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_all_party_map_pins(pins_by_floor: Dictionary) -> void:
+	if not is_client_mode:
+		return
+	local_all_party_pins_updated.emit(pins_by_floor)
+	local_party_pins_updated.emit(_current_floor_id, pins_by_floor.get(_current_floor_id, []) as Array)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -2966,9 +3126,11 @@ func _rpc_sync_cache_cooldowns(cooldowns_by_uid: Dictionary) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_sync_discovered_landmarks(discovered: PackedStringArray) -> void:
-	if not is_client_mode or _client_world == null:
+	if not is_client_mode:
 		return
-	_client_world.set_discovered_landmarks(discovered)
+	if _client_world != null:
+		_client_world.set_discovered_landmarks(discovered)
+	local_discovered_landmarks_updated.emit(discovered)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -3156,6 +3318,7 @@ func _evict_from_dungeon_if_needed(peer_id: int, reason: String) -> void:
 	var party_members: Array[int] = _party_service.get_party_members(peer_id)
 	var spawn_pos: Vector2 = result["spawn_pos"] as Vector2
 	_rpc_enter_zone.rpc_id(peer_id, "floor_03", "hub", spawn_pos, record.level, record.class_id, party_id, party_members)
+	_reveal_safe_hub_fog(peer_id, "floor_03")
 	_update_peer_fog_of_war(peer_id, "floor_03", spawn_pos)
 	_push_full_fog_for_floor(peer_id, "floor_03")
 	_push_corpse_state(peer_id)
@@ -3567,7 +3730,7 @@ func _rpc_request_trade_cancel() -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_bank_deposit_item(instance_uid: int) -> void:
+func _rpc_request_bank_deposit_item(instance_uid: int, target_bank_slot: int = -1) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
@@ -3575,32 +3738,40 @@ func _rpc_request_bank_deposit_item(instance_uid: int) -> void:
 	if rec == null or not _validate_bank_access(sender_id, rec):
 		return
 	_cancel_peer_craft_with_notice(sender_id, "Crafting cancelled (banked item).")
-	var res: Dictionary = InventoryService.deposit_to_bank(rec, instance_uid)
+	var res: Dictionary = InventoryService.deposit_to_bank(rec, instance_uid, target_bank_slot)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Deposit failed.")), true)
 		return
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
 	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
-	_rpc_server_notice.rpc_id(sender_id, "Deposited %s into Sanctuary Vault." % str(res["item_name"]), false)
+	var act: String = str(res.get("action", ""))
+	if act == "swap":
+		_rpc_server_notice.rpc_id(sender_id, "Swapped %s with Sanctuary Vault." % str(res["item_name"]), false)
+	else:
+		_rpc_server_notice.rpc_id(sender_id, "Deposited %s into Sanctuary Vault." % str(res["item_name"]), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_request_bank_withdraw_item(instance_uid: int) -> void:
+func _rpc_request_bank_withdraw_item(instance_uid: int, target_bag_slot: int = -1) -> void:
 	if not is_server_mode:
 		return
 	var sender_id: int = multiplayer.get_remote_sender_id()
 	var rec: CharacterRecord = _peer_records.get(sender_id, null) as CharacterRecord
 	if rec == null or not _validate_bank_access(sender_id, rec):
 		return
-	var res: Dictionary = InventoryService.withdraw_from_bank(rec, instance_uid)
+	var res: Dictionary = InventoryService.withdraw_from_bank(rec, instance_uid, target_bag_slot)
 	if not bool(res.get("ok", false)):
 		_rpc_server_notice.rpc_id(sender_id, str(res.get("reason", "Withdraw failed.")), true)
 		return
 	_repository.save(rec)
 	_push_inventory_state(sender_id)
 	_rpc_sync_bank.rpc_id(sender_id, rec.export_bank_payload())
-	_rpc_server_notice.rpc_id(sender_id, "Withdrew %s from Sanctuary Vault." % str(res["item_name"]), false)
+	var act_w: String = str(res.get("action", ""))
+	if act_w == "swap":
+		_rpc_server_notice.rpc_id(sender_id, "Swapped %s from Sanctuary Vault." % str(res["item_name"]), false)
+	else:
+		_rpc_server_notice.rpc_id(sender_id, "Withdrew %s from Sanctuary Vault." % str(res["item_name"]), false)
 
 
 @rpc("any_peer", "call_remote", "reliable")

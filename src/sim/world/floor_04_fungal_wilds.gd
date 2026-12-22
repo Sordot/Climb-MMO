@@ -50,6 +50,131 @@ func _ready() -> void:
 			add_child(dressing)
 
 
+static func build_layout_cells() -> Dictionary:
+	var solid_cells: Array[Vector2i] = []
+	var solid_atlas: Array[Vector2i] = []
+	var one_way_cells: Array[Vector2i] = []
+	var one_way_atlas: Array[Vector2i] = []
+
+	var add_solid: Callable = func(cell: Vector2i, atlas: Vector2i) -> void:
+		solid_cells.append(cell)
+		solid_atlas.append(atlas)
+
+	var add_one_way_span: Callable = func(x_start: int, x_end_exclusive: int, y: int) -> void:
+		for x: int in range(x_start, x_end_exclusive):
+			var tile: Vector2i
+			if x == x_start:
+				tile = TILE_ONEWAY_LEFT
+			elif x == x_end_exclusive - 1:
+				tile = TILE_ONEWAY_RIGHT
+			elif posmod(x - x_start, 3) == 2:
+				tile = TILE_ONEWAY_MID_B
+			else:
+				tile = TILE_ONEWAY_MID_A
+			one_way_cells.append(Vector2i(x, y))
+			one_way_atlas.append(tile)
+
+	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
+	for x: int in range(-161, 159):
+		var top_tile: Vector2i
+		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
+			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
+		else:
+			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 2) else TILE_WILD_TOP_A
+		add_solid.call(Vector2i(x, 0), top_tile)
+		add_solid.call(Vector2i(x, 1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+
+	# Hard outer cavern walls (-5152 at tile -161 and +5056 at tile 158).
+	for y: int in range(-15, 2):
+		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
+		add_solid.call(Vector2i(-161, y), wt)
+		add_solid.call(Vector2i(158, y), wt)
+
+	# === WEST WING 1: WEEPING ROOT GROTTO (x = -2176..-448) ===
+	for x: int in range(-24, -21):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	add_one_way_span.call(-48, -33, -6)
+	for x: int in range(-44, -40):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	add_one_way_span.call(-58, -48, -4)
+	for x: int in range(-59, -57):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_TOP)
+	add_solid.call(Vector2i(-60, -1), TILE_BEDROCK_B)
+	add_solid.call(Vector2i(-60, -2), TILE_OUTCROP_TOP)
+	for x: int in range(-66, -60):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_OUTCROP_TOP)
+	for x: int in range(-68, -66):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	for x: int in range(-70, -68):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_TOP)
+
+	# === WEST WING 2: ANCIENT MYCELIUM HOLLOW (x = -5120..-2176) ===
+	for x: int in range(-100, -98):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_TOP)
+	for x: int in range(-102, -100):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	for x: int in range(-111, -102):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_WILD_TOP_B if (posmod(x, 3) == 2) else TILE_WILD_TOP_A)
+	for x: int in range(-113, -111):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	for x: int in range(-115, -113):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_TOP)
+	add_one_way_span.call(-148, -140, -6)
+	add_one_way_span.call(-159, -150, -8)
+	for x: int in range(-153, -151):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_TOP)
+	for x: int in range(-160, -153):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_OUTCROP_TOP)
+
+	# === EAST WING 1: FUNGAL CANOPY & ANCIENT RUIN CAUSEWAY (x = 0..2336) ===
+	for x: int in range(6, 9):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	add_one_way_span.call(10, 17, -3)
+	add_one_way_span.call(4, 29, -6)
+	add_one_way_span.call(19, 28, -9)
+	add_solid.call(Vector2i(40, -1), TILE_OUTCROP_TOP)
+	for x: int in range(41, 48):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (x % 2 == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_OUTCROP_TOP)
+	add_one_way_span.call(48, 71, -7)
+	add_one_way_span.call(54, 60, -10)
+
+	# === EAST WING 2: SUNLIT ROOT THRESHOLD (x = 2336..5056) ===
+	add_solid.call(Vector2i(83, -1), TILE_OUTCROP_TOP)
+	add_solid.call(Vector2i(90, -1), TILE_OUTCROP_TOP)
+	for x: int in range(84, 90):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+	add_one_way_span.call(101, 111, -4)
+	add_one_way_span.call(112, 130, -7)
+	add_one_way_span.call(123, 130, -9)
+	add_solid.call(Vector2i(137, -1), TILE_OUTCROP_TOP)
+	add_solid.call(Vector2i(144, -1), TILE_OUTCROP_TOP)
+	for x: int in range(138, 144):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_TOP)
+
+	return {
+		"solid_cells": solid_cells,
+		"solid_atlas": solid_atlas,
+		"one_way_cells": one_way_cells,
+		"one_way_atlas": one_way_atlas,
+	}
+
+
 func _populate_layout(force: bool) -> void:
 	if _solid_layer == null or _one_way_layer == null:
 		return
@@ -61,131 +186,15 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
-	for x: int in range(-161, 159):
-		var top_tile: Vector2i
-		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
-			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
-		else:
-			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 2) else TILE_WILD_TOP_A
-		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, top_tile)
-		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-
-	# Hard outer cavern walls (-5152 at tile -161 and +5056 at tile 158).
-	for y: int in range(-15, 2):
-		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-161, y), SOURCE_ID, wt)
-		_solid_layer.set_cell(Vector2i(158, y), SOURCE_ID, wt)
-
-	# === WEST WING 1: WEEPING ROOT GROTTO (x = -2176..-448) ===
-	# Solid fungal bedrock ledge just west of Arrival Camp arch (-768..-672, top y = -64 -> Sporecap).
-	for x: int in range(-24, -21):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# Overgrown Root Shelf (one-way y = -6, top -192 -> Grotto Ladder at x = -1168 tops out here).
-	_fill_one_way_span(-48, -33, -6)
-
-	# Solid mossy bedrock knoll (-1408..-1280, top y = -64 -> Deep Cobalt Vein f4_cobalt_w1).
-	for x: int in range(-44, -40):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# ViperCampW1 (-1728) vertical-chase shelf (-1856..-1536, one-way y = -4, top -128).
-	_fill_one_way_span(-58, -48, -4)
-
-	# Glowing Fungal Monolith Ridge (-2176..-1824): stepped cleanly on BOTH sides for westward traversal!
-	# East steps (-59..-58, y=-32) & (-60, y=-64), Ridge (-66..-60, top y=-96 -> f4_fungal_monolith), West steps (-67..-68, y=-64) & (-69..-70, y=-32).
-	for x: int in range(-59, -57):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	_solid_layer.set_cell(Vector2i(-60, -1), SOURCE_ID, TILE_BEDROCK_B)
-	_solid_layer.set_cell(Vector2i(-60, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-66, -60):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-68, -66):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-70, -68):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# === WEST WING 2: ANCIENT MYCELIUM HOLLOW (x = -5120..-2176) ===
-	# Root-Seer Senna's Safe Sanctuary Terrace (-3552..-3264, tiles -111..-102, top y = -96 -> Senna & f4_cobalt_w2).
-	for x: int in range(-100, -98):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-102, -100):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-111, -102):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_WILD_TOP_B if (posmod(x, 3) == 2) else TILE_WILD_TOP_A)
-	for x: int in range(-113, -111):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-115, -113):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# West Hollow Root Trestle (-4736..-4480, one-way y = -6, top -192 -> LadderWestHollow at -4544 tops out here).
-	_fill_one_way_span(-148, -140, -6)
-	# High Mycelium Loft (-5088..-4800, one-way y = -8, top -256 -> exact 64x64 jump from trestle to Cache #1 f4_cache_mycelium_loft).
-	_fill_one_way_span(-159, -150, -8)
-	# Solid Far-West Rootwall Bluff (-5120..-4896, top y = -96 -> f4_cobalt_w3; step at -4896..-4832, y = -32).
-	for x: int in range(-153, -151):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(-160, -153):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# === EAST WING 1: FUNGAL CANOPY & ANCIENT RUIN CAUSEWAY (x = 0..2336) ===
-	# Raised solid fungal stone outcrop (x = 192..288, top y = -64 -> Deep Cobalt Vein f4_cobalt_e1).
-	for x: int in range(6, 9):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-	# Tier 1 fungal shelf (x = 320..544, top y = -96).
-	_fill_one_way_span(10, 17, -3)
-	# Upper Fungal Canopy (x = 128..928, top y = -192 -> LadderCanopy at x = 160 tops out here).
-	_fill_one_way_span(4, 29, -6)
-	# High Canopy Perch (x = 608..896, top y = -288 -> Sporecap).
-	_fill_one_way_span(19, 28, -9)
-
-	# Solid stone step-up ramp (x = 1280..1312, top y = -32) onto Prospector's Refuge.
-	_solid_layer.set_cell(Vector2i(40, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	# Widened Solid Stone Refuge (x = 1312..1536, top y = -96 -> Deep Cobalt Vein at 1352 & Prospector Bram at 1464).
-	for x: int in range(41, 48):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# Broken Ruin Causeway (x = 1536..2272, top y = -224 -> Ladders at 1568 & 2208).
-	_fill_one_way_span(48, 71, -7)
-	# Ruined Crown Arch (x = 1728..1920, top y = -320 -> Cache #2 f4_cache_causeway).
-	_fill_one_way_span(54, 60, -10)
-
-	# === EAST WING 2: SUNLIT ROOT THRESHOLD (x = 2336..5056) ===
-	# Solid Cobalt Spur (2688..2880, tiles 84..90, top y = -64 -> f4_cobalt_e3; steps at 83 & 90).
-	_solid_layer.set_cell(Vector2i(83, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	_solid_layer.set_cell(Vector2i(90, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(84, 90):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
-
-	# ViperCampE1 (3392) vertical-chase shelf (3232..3552, one-way y = -4, top -128).
-	_fill_one_way_span(101, 111, -4)
-
-	# Sunlit Root Gallery (3584..4160, one-way y = -7, top -224 -> LadderSunlitEast at 3648 tops out here; f4_spore_e4 at 3776, -224).
-	_fill_one_way_span(112, 130, -7)
-	# High Sunlit Crown Loft (3936..4160, one-way y = -9, top -288 -> unobstructed 64px vertical jump to Cache #3 f4_cache_sunlit_crown).
-	_fill_one_way_span(123, 130, -9)
-
-	# Solid Sunlit Root Terrace (4416..4608, tiles 138..144, top y = -64 -> f4_cobalt_e4 & f4_sunlit_root_rift; steps at 137 & 144).
-	_solid_layer.set_cell(Vector2i(137, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	_solid_layer.set_cell(Vector2i(144, -1), SOURCE_ID, TILE_OUTCROP_TOP)
-	for x: int in range(138, 144):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_TOP)
+	var layout: Dictionary = build_layout_cells()
+	var s_cells: Array[Vector2i] = layout["solid_cells"] as Array[Vector2i]
+	var s_atlas: Array[Vector2i] = layout["solid_atlas"] as Array[Vector2i]
+	for i: int in range(s_cells.size()):
+		_solid_layer.set_cell(s_cells[i], SOURCE_ID, s_atlas[i])
+	var o_cells: Array[Vector2i] = layout["one_way_cells"] as Array[Vector2i]
+	var o_atlas: Array[Vector2i] = layout["one_way_atlas"] as Array[Vector2i]
+	for i: int in range(o_cells.size()):
+		_one_way_layer.set_cell(o_cells[i], SOURCE_ID, o_atlas[i])
 
 	# Decorative recessed damp stonework behind Arrival Camp + twin root-carved archways at x = -448 (-14) and x = 0.
 	if _backdrop_layer != null:

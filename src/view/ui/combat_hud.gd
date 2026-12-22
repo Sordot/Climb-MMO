@@ -12,6 +12,9 @@ signal toggle_quests_requested()
 signal utility_item_pinned(item_id: String)
 signal utility_slot_activated()
 signal utility_slot_cleared()
+signal potion_item_pinned(item_id: String)
+signal potion_slot_activated()
+signal potion_slot_cleared()
 
 const SLOT_SIZE_PX: float = 36.0
 const STATUS_CHIP_POOL_SIZE: int = 6
@@ -19,11 +22,16 @@ const SETTINGS_PATH: String = "user://client_settings.cfg"
 
 
 ## Lightweight drag-and-drop + click catcher layered over the [G] Utility Quick-Use Slot.
+## Supports Bag -> [G] pinning AND dragging [G] off the hotbar to clear the pin cleanly.
 class UtilityDropArea extends Control:
 	signal item_dropped(item_id: String)
 	signal left_clicked()
 	signal right_clicked()
-	signal drag_highlight_changed(active: bool)
+	signal dragged_off_to_unpin()
+	signal drag_highlight_changed(state: int) ## 0 = idle, 1 = valid, -1 = invalid
+
+	var get_pinned_id_cb: Callable = Callable()
+	var _is_drag_source: bool = false
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -32,32 +40,69 @@ class UtilityDropArea extends Control:
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_DRAG_BEGIN:
 			var data: Variant = get_viewport().gui_get_drag_data() if get_viewport() != null else null
-			if _is_valid_utility_drag(data):
-				drag_highlight_changed.emit(true)
+			var st: int = _eval_utility_drag(data)
+			if st != 0:
+				drag_highlight_changed.emit(st)
 		elif what == NOTIFICATION_DRAG_END:
-			drag_highlight_changed.emit(false)
+			drag_highlight_changed.emit(0)
+			if _is_drag_source:
+				_is_drag_source = false
+				var vp: Viewport = get_viewport()
+				if vp != null and not get_global_rect().has_point(vp.get_mouse_position()):
+					dragged_off_to_unpin.emit()
 
-	func _is_valid_utility_drag(data: Variant) -> bool:
+	func _eval_utility_drag(data: Variant) -> int:
 		if not (data is Dictionary):
-			return false
+			return 0
 		var d: Dictionary = data as Dictionary
-		if str(d.get("type", "")) != "bag_item":
-			return false
+		var dtype: String = str(d.get("type", ""))
+		var src: String = str(d.get("source_container", ""))
+		if dtype != "bag_item" and not (dtype == "item_drag" and src == "bag"):
+			return 0
 		var iid: String = str(d.get("item_id", ""))
 		if iid.is_empty():
-			return false
+			return 0
 		var cfg: ItemConfig = ItemRegistry.get_item(iid)
-		return cfg != null and cfg.is_utility_quickslot_eligible()
+		if cfg == null:
+			return 0
+		return 1 if cfg.is_utility_quickslot_eligible() else -1
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if not get_pinned_id_cb.is_valid():
+			return null
+		var iid: String = str(get_pinned_id_cb.call())
+		if iid.is_empty():
+			return null
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if cfg == null:
+			return null
+		TooltipOverlay.hide_now()
+		_is_drag_source = true
+		set_drag_preview(ItemSlotWidget.make_drag_preview(cfg, 1, false))
+		return {
+			"type": "item_drag",
+			"source_container": "hud_utility",
+			"slot_index": -1,
+			"slot_key": "",
+			"instance_uid": 0,
+			"item_id": iid,
+			"quantity": 1,
+			"is_bop": false,
+			"shift_held": false,
+		}
 
 	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-		return _is_valid_utility_drag(data)
+		var st: int = _eval_utility_drag(data)
+		if st != 0:
+			drag_highlight_changed.emit(st)
+		return st == 1
 
 	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		drag_highlight_changed.emit(0)
 		if not (data is Dictionary):
 			return
 		var iid: String = str((data as Dictionary).get("item_id", ""))
 		if not iid.is_empty():
-			drag_highlight_changed.emit(false)
 			item_dropped.emit(iid)
 
 	func _gui_input(event: InputEvent) -> void:
@@ -66,7 +111,102 @@ class UtilityDropArea extends Control:
 			if not mb.pressed:
 				return
 			if mb.button_index == MOUSE_BUTTON_LEFT:
+				left_clicked.emit()
+			elif mb.button_index == MOUSE_BUTTON_RIGHT:
 				accept_event()
+				right_clicked.emit()
+
+
+## Drag-and-drop + click catcher layered over the [Q] Potion Slot.
+## Accepts any combat POTION-lane item from Bag to pin; right-click or drag off hotbar clears pin to auto-select.
+class PotionDropArea extends Control:
+	signal potion_dropped(item_id: String)
+	signal left_clicked()
+	signal right_clicked()
+	signal dragged_off_to_unpin()
+	signal drag_highlight_changed(state: int) ## 0 = idle, 1 = valid, -1 = invalid
+
+	var get_pinned_id_cb: Callable = Callable()
+	var _is_drag_source: bool = false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		focus_mode = Control.FOCUS_NONE
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_DRAG_BEGIN:
+			var data: Variant = get_viewport().gui_get_drag_data() if get_viewport() != null else null
+			var st: int = _eval_potion_drag(data)
+			if st != 0:
+				drag_highlight_changed.emit(st)
+		elif what == NOTIFICATION_DRAG_END:
+			drag_highlight_changed.emit(0)
+			if _is_drag_source:
+				_is_drag_source = false
+				var vp: Viewport = get_viewport()
+				if vp != null and not get_global_rect().has_point(vp.get_mouse_position()):
+					dragged_off_to_unpin.emit()
+
+	func _eval_potion_drag(data: Variant) -> int:
+		if not (data is Dictionary):
+			return 0
+		var d: Dictionary = data as Dictionary
+		var dtype: String = str(d.get("type", ""))
+		var src: String = str(d.get("source_container", ""))
+		if dtype != "bag_item" and not (dtype == "item_drag" and src == "bag"):
+			return 0
+		var iid: String = str(d.get("item_id", ""))
+		if iid.is_empty():
+			return 0
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if cfg == null:
+			return 0
+		return 1 if (cfg.is_combat_potion() and cfg.heal_amount > 0.0) else -1
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if not get_pinned_id_cb.is_valid():
+			return null
+		var iid: String = str(get_pinned_id_cb.call())
+		if iid.is_empty():
+			return null
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if cfg == null:
+			return null
+		TooltipOverlay.hide_now()
+		_is_drag_source = true
+		set_drag_preview(ItemSlotWidget.make_drag_preview(cfg, 1, false))
+		return {
+			"type": "item_drag",
+			"source_container": "hud_potion",
+			"slot_index": -1,
+			"slot_key": "",
+			"instance_uid": 0,
+			"item_id": iid,
+			"quantity": 1,
+			"is_bop": false,
+			"shift_held": false,
+		}
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		var st: int = _eval_potion_drag(data)
+		if st != 0:
+			drag_highlight_changed.emit(st)
+		return st == 1
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		drag_highlight_changed.emit(0)
+		if not (data is Dictionary):
+			return
+		var iid: String = str((data as Dictionary).get("item_id", ""))
+		if not iid.is_empty():
+			potion_dropped.emit(iid)
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if not mb.pressed:
+				return
+			if mb.button_index == MOUSE_BUTTON_LEFT:
 				left_clicked.emit()
 			elif mb.button_index == MOUSE_BUTTON_RIGHT:
 				accept_event()
@@ -195,13 +335,20 @@ var _utility_count: int = 0
 var _gadget_cd_rem: float = 0.0
 var _triage_cd_rem: float = 0.0
 var _utility_targeting_active: bool = false
-var _utility_drag_highlight: bool = false
+var _utility_drag_state: int = 0
+var _pinned_potion_item_id: String = ""
+var _effective_potion_item_id: String = "health_potion"
+var _effective_potion_count: int = -1
+var _potion_drag_state: int = 0
+var _potion_drop_area: PotionDropArea = null
+var _last_bag_snapshot: Array = []
 var _last_local_is_ghost: bool = false
 var _last_utility_cd_text: String = ""
 var _last_utility_count: int = -1
 var _last_utility_dim: int = -1
 var _last_utility_sb: StyleBoxFlat = null
 var _utility_drop_area: UtilityDropArea = null
+var _sb_drop_invalid: StyleBoxFlat = null
 var _last_player_status_sig: String = ""
 var _last_boss_status_sig: String = ""
 
@@ -427,6 +574,7 @@ func _build_slot_styles() -> void:
 	_sb_glow_violet = UiThemeFactory.make_box(Color(0.14, 0.07, 0.18, 0.98), Color(0.84, 0.56, 1.0, 1.0), 2, 4, 0, 0)
 	_sb_glow_cyan = UiThemeFactory.make_box(Color(0.06, 0.15, 0.20, 0.98), Color(0.36, 0.92, 1.0, 1.0), 2, 4, 0, 0)
 	_sb_glow_ember = UiThemeFactory.make_box(Color(0.18, 0.08, 0.04, 0.98), Color(1.0, 0.54, 0.18, 1.0), 2, 4, 0, 0)
+	_sb_drop_invalid = UiThemeFactory.make_box(Color(0.22, 0.055, 0.065, 0.96), UiThemeFactory.COL_DANGER, 2, 4, 0, 0)
 
 
 func _style_progress_bar(bar: ProgressBar, fill_color: Color, top_bevel: Color) -> void:
@@ -567,20 +715,43 @@ func _setup_potion_slot() -> void:
 	UiThemeFactory.apply_bold_font(_potion_cd_lbl, 13)
 	UiThemeFactory.apply_hud_outline(_potion_cd_lbl, 2)
 
-	var pot_cfg: ItemConfig = ItemRegistry.get_item("health_potion")
-	if pot_cfg != null and pot_cfg.icon != null:
-		_potion_icon.texture = pot_cfg.icon
-
-	_potion_slot.mouse_entered.connect(func() -> void:
-		_hovered_potion_slot = true
-		var cfg: ItemConfig = ItemRegistry.get_item("health_potion")
-		if cfg != null:
-			TooltipOverlay.show_item(cfg, null)
+	_potion_drop_area = PotionDropArea.new()
+	_potion_drop_area.name = "PotionDropArea"
+	_potion_drop_area.get_pinned_id_cb = func() -> String: return _pinned_potion_item_id
+	_potion_slot.add_child(_potion_drop_area)
+	_potion_drop_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_potion_drop_area.potion_dropped.connect(func(iid: String) -> void:
+		pin_potion_item(iid, true)
 	)
-	_potion_slot.mouse_exited.connect(func() -> void:
+	_potion_drop_area.drag_highlight_changed.connect(func(st: int) -> void:
+		if _potion_drag_state != st:
+			_potion_drag_state = st
+			_refresh_potion_slot_appearance()
+	)
+	_potion_drop_area.left_clicked.connect(func() -> void:
+		potion_slot_activated.emit()
+	)
+	_potion_drop_area.right_clicked.connect(func() -> void:
+		if not _pinned_potion_item_id.is_empty():
+			clear_potion_pin(true)
+	)
+	_potion_drop_area.dragged_off_to_unpin.connect(func() -> void:
+		if not _pinned_potion_item_id.is_empty():
+			clear_potion_pin(true)
+	)
+	_potion_drop_area.mouse_entered.connect(func() -> void:
+		_hovered_potion_slot = true
+		_refresh_potion_slot_appearance()
+		_show_potion_tooltip()
+	)
+	_potion_drop_area.mouse_exited.connect(func() -> void:
 		_hovered_potion_slot = false
+		_refresh_potion_slot_appearance()
 		TooltipOverlay.hide_now()
 	)
+
+	_load_pinned_potion_from_cfg()
+	_refresh_potion_slot_appearance()
 
 
 func _setup_utility_slot() -> void:
@@ -604,20 +775,25 @@ func _setup_utility_slot() -> void:
 
 	_utility_drop_area = UtilityDropArea.new()
 	_utility_drop_area.name = "UtilityDropArea"
+	_utility_drop_area.get_pinned_id_cb = func() -> String: return _pinned_utility_item_id
 	_utility_slot.add_child(_utility_drop_area)
 	_utility_drop_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_utility_drop_area.item_dropped.connect(func(iid: String) -> void:
 		pin_utility_item(iid, true)
 	)
-	_utility_drop_area.drag_highlight_changed.connect(func(active: bool) -> void:
-		if _utility_drag_highlight != active:
-			_utility_drag_highlight = active
+	_utility_drop_area.drag_highlight_changed.connect(func(st: int) -> void:
+		if _utility_drag_state != st:
+			_utility_drag_state = st
 			_refresh_utility_slot_visuals()
 	)
 	_utility_drop_area.left_clicked.connect(func() -> void:
 		utility_slot_activated.emit()
 	)
 	_utility_drop_area.right_clicked.connect(func() -> void:
+		if not _pinned_utility_item_id.is_empty():
+			clear_utility_item(true)
+	)
+	_utility_drop_area.dragged_off_to_unpin.connect(func() -> void:
 		if not _pinned_utility_item_id.is_empty():
 			clear_utility_item(true)
 	)
@@ -758,7 +934,150 @@ func set_utility_targeting_active(active: bool) -> void:
 	_refresh_utility_slot_visuals()
 
 
+func _load_pinned_potion_from_cfg() -> void:
+	if DisplayServer.get_name() == "headless" or _is_bot_cli():
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	var saved_id: String = str(cfg.get_value("hud", "pinned_potion_item_id", ""))
+	if not saved_id.is_empty():
+		var item_cfg: ItemConfig = ItemRegistry.get_item(saved_id)
+		if item_cfg != null and item_cfg.is_combat_potion() and item_cfg.heal_amount > 0.0:
+			_pinned_potion_item_id = saved_id
+			_effective_potion_item_id = saved_id
+
+
+func _save_pinned_potion_to_cfg() -> void:
+	if DisplayServer.get_name() == "headless" or _is_bot_cli():
+		return
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("hud", "pinned_potion_item_id", _pinned_potion_item_id)
+	cfg.save(SETTINGS_PATH)
+
+
+func pin_potion_item(item_id: String, save_cfg: bool = true) -> bool:
+	var cfg: ItemConfig = ItemRegistry.get_item(item_id)
+	if cfg == null or not cfg.is_combat_potion() or cfg.heal_amount <= 0.0:
+		return false
+	_pinned_potion_item_id = item_id
+	if save_cfg:
+		_save_pinned_potion_to_cfg()
+	_resolve_effective_potion(_last_bag_snapshot)
+	_refresh_potion_slot_appearance()
+	if _hovered_potion_slot:
+		_show_potion_tooltip()
+	potion_item_pinned.emit(item_id)
+	return true
+
+
+func clear_potion_pin(save_cfg: bool = true) -> void:
+	if _pinned_potion_item_id.is_empty():
+		return
+	_pinned_potion_item_id = ""
+	if save_cfg:
+		_save_pinned_potion_to_cfg()
+	_resolve_effective_potion(_last_bag_snapshot)
+	_refresh_potion_slot_appearance()
+	if _hovered_potion_slot:
+		_show_potion_tooltip()
+	potion_slot_cleared.emit()
+
+
+func get_pinned_potion_item_id() -> String:
+	return _pinned_potion_item_id
+
+
+func get_effective_potion_item_id() -> String:
+	return _effective_potion_item_id
+
+
+func get_effective_potion_count() -> int:
+	return maxi(0, _effective_potion_count)
+
+
+func get_main_panel_global_rect() -> Rect2:
+	return _main_panel.get_global_rect() if (_main_panel != null and visible) else Rect2()
+
+
+## Guardrail #3: Matches server InventoryService.consume_potion() priority 1:1 so [Q] always displays
+## the exact combat potion icon & stack count that will actually fire (with auto-fallback when pinned hits 0).
+func _resolve_effective_potion(bag_arr: Array) -> void:
+	var counts_by_id: Dictionary = {}
+	var first_avail_id: String = ""
+	for item_val: Variant in bag_arr:
+		if not (item_val is Dictionary):
+			continue
+		var d: Dictionary = item_val as Dictionary
+		var iid: String = str(d.get("item_id", ""))
+		if iid.is_empty():
+			continue
+		var cfg: ItemConfig = ItemRegistry.get_item(iid)
+		if cfg == null or not cfg.is_combat_potion() or cfg.heal_amount <= 0.0:
+			continue
+		var qty_val: int = maxi(1, int(d.get("qty", d.get("quantity", 1))))
+		counts_by_id[iid] = int(counts_by_id.get(iid, 0)) + qty_val
+		if first_avail_id.is_empty():
+			first_avail_id = iid
+
+	if not _pinned_potion_item_id.is_empty() and int(counts_by_id.get(_pinned_potion_item_id, 0)) > 0:
+		_effective_potion_item_id = _pinned_potion_item_id
+		_effective_potion_count = int(counts_by_id[_pinned_potion_item_id])
+	elif not first_avail_id.is_empty():
+		_effective_potion_item_id = first_avail_id
+		_effective_potion_count = int(counts_by_id[first_avail_id])
+	else:
+		_effective_potion_item_id = _pinned_potion_item_id if not _pinned_potion_item_id.is_empty() else "health_potion"
+		_effective_potion_count = 0
+
+
+func _refresh_potion_slot_appearance() -> void:
+	if _potion_slot == null or DisplayServer.get_name() == "headless":
+		return
+	var cfg: ItemConfig = ItemRegistry.get_item(_effective_potion_item_id)
+	if cfg == null:
+		cfg = ItemRegistry.get_item("health_potion")
+	if cfg != null and cfg.icon != null and _potion_icon.texture != cfg.icon:
+		_potion_icon.texture = cfg.icon
+	if _effective_potion_count >= 0 and _effective_potion_count != _last_potion_count:
+		_last_potion_count = _effective_potion_count
+		_potion_count_lbl.text = "x%d" % _effective_potion_count
+		_potion_count_lbl.add_theme_color_override(
+			&"font_color",
+			UiThemeFactory.COL_DANGER if _effective_potion_count <= 0 else UiThemeFactory.COL_EMERALD
+		)
+	var pot_sb: StyleBoxFlat = _sb_glow_gold if _potion_drag_state == 1 else (_sb_drop_invalid if _potion_drag_state == -1 else (_sb_hover if _hovered_potion_slot else _sb_normal))
+	if _last_potion_sb != pot_sb:
+		_last_potion_sb = pot_sb
+		_potion_slot.add_theme_stylebox_override(&"panel", pot_sb)
+
+
+func _show_potion_tooltip() -> void:
+	var cfg: ItemConfig = ItemRegistry.get_item(_effective_potion_item_id)
+	if cfg == null:
+		cfg = ItemRegistry.get_item("health_potion")
+	if cfg == null:
+		TooltipOverlay.hide_now()
+		return
+	var hint: String
+	if _pinned_potion_item_id.is_empty():
+		hint = "[Q] Drink (Auto-Select) · Drag any Potion here to pin"
+	elif _effective_potion_item_id != _pinned_potion_item_id:
+		var pin_cfg: ItemConfig = ItemRegistry.get_item(_pinned_potion_item_id)
+		var pin_nm: String = pin_cfg.display_name if pin_cfg != null else _pinned_potion_item_id
+		hint = "Fallback active (%s out of stock) · R-Click/Drag off: Unpin" % pin_nm
+	else:
+		hint = "[Q] Pinned Potion · R-Click or Drag off: Auto-Select"
+	TooltipOverlay.show_item(cfg, null, hint)
+
+
 func update_inventory_counts(bag_arr: Array) -> void:
+	_last_bag_snapshot = bag_arr
+	_resolve_effective_potion(bag_arr)
+	_refresh_potion_slot_appearance()
+	if _hovered_potion_slot:
+		_show_potion_tooltip()
 	if _pinned_utility_item_id.is_empty():
 		_utility_count = 0
 	else:
@@ -817,7 +1136,7 @@ func _refresh_utility_slot_visuals() -> void:
 			_utility_cd_fill.visible = false
 		if _utility_cd_lbl.visible:
 			_utility_cd_lbl.visible = false
-		var empty_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_highlight else (_sb_hover if _hovered_utility_slot else _sb_normal)
+		var empty_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_state == 1 else (_sb_drop_invalid if _utility_drag_state == -1 else (_sb_hover if _hovered_utility_slot else _sb_normal))
 		if _last_utility_sb != empty_sb:
 			_last_utility_sb = empty_sb
 			_utility_slot.add_theme_stylebox_override(&"panel", empty_sb)
@@ -867,7 +1186,7 @@ func _refresh_utility_slot_visuals() -> void:
 		_last_utility_dim = util_dim
 		_utility_icon.modulate = Color(0.42, 0.45, 0.54, 0.82) if util_dim == 1 else Color.WHITE
 
-	var util_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_highlight else (_sb_glow_ember if _utility_targeting_active else (_sb_hover if _hovered_utility_slot else _sb_normal))
+	var util_sb: StyleBoxFlat = _sb_glow_gold if _utility_drag_state == 1 else (_sb_drop_invalid if _utility_drag_state == -1 else (_sb_glow_ember if _utility_targeting_active else (_sb_hover if _hovered_utility_slot else _sb_normal)))
 	if _last_utility_sb != util_sb:
 		_last_utility_sb = util_sb
 		_utility_slot.add_theme_stylebox_override(&"panel", util_sb)
@@ -1083,20 +1402,21 @@ func apply_snapshot(snap: PlayerSnapshot) -> void:
 				_last_potion_cd_text = pcd_txt
 				_potion_cd_lbl.text = pcd_txt
 
-		if snap.potion_count != _last_potion_count:
-			_last_potion_count = snap.potion_count
-			_potion_count_lbl.text = "x%d" % snap.potion_count
+		var shown_pot_cnt: int = _effective_potion_count if _effective_potion_count >= 0 else snap.potion_count
+		if shown_pot_cnt != _last_potion_count:
+			_last_potion_count = shown_pot_cnt
+			_potion_count_lbl.text = "x%d" % shown_pot_cnt
 			_potion_count_lbl.add_theme_color_override(
 				&"font_color",
-				UiThemeFactory.COL_DANGER if snap.potion_count <= 0 else UiThemeFactory.COL_EMERALD
+				UiThemeFactory.COL_DANGER if shown_pot_cnt <= 0 else UiThemeFactory.COL_EMERALD
 			)
 
-		var pot_dim: int = 1 if (snap.is_ghost or pot_on_cd or snap.potion_count <= 0) else 0
+		var pot_dim: int = 1 if (snap.is_ghost or pot_on_cd or shown_pot_cnt <= 0) else 0
 		if _last_potion_dim != pot_dim:
 			_last_potion_dim = pot_dim
 			_potion_icon.modulate = Color(0.42, 0.45, 0.54, 0.82) if pot_dim == 1 else Color.WHITE
 
-		var pot_sb: StyleBoxFlat = _sb_hover if _hovered_potion_slot else _sb_normal
+		var pot_sb: StyleBoxFlat = _sb_glow_gold if _potion_drag_state == 1 else (_sb_drop_invalid if _potion_drag_state == -1 else (_sb_hover if _hovered_potion_slot else _sb_normal))
 		if _last_potion_sb != pot_sb:
 			_last_potion_sb = pot_sb
 			_potion_slot.add_theme_stylebox_override(&"panel", pot_sb)

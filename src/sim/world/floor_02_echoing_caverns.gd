@@ -53,6 +53,133 @@ func _ready() -> void:
 			add_child(dressing)
 
 
+static func build_layout_cells() -> Dictionary:
+	var solid_cells: Array[Vector2i] = []
+	var solid_atlas: Array[Vector2i] = []
+	var one_way_cells: Array[Vector2i] = []
+	var one_way_atlas: Array[Vector2i] = []
+
+	var add_solid: Callable = func(cell: Vector2i, atlas: Vector2i) -> void:
+		solid_cells.append(cell)
+		solid_atlas.append(atlas)
+
+	var add_one_way_span: Callable = func(x_start: int, x_end_exclusive: int, y: int) -> void:
+		for x: int in range(x_start, x_end_exclusive):
+			var tile: Vector2i
+			if x == x_start:
+				tile = TILE_ONEWAY_LEFT
+			elif x == x_end_exclusive - 1:
+				tile = TILE_ONEWAY_RIGHT
+			elif posmod(x - x_start, 3) == 2:
+				tile = TILE_ONEWAY_MID_B
+			else:
+				tile = TILE_ONEWAY_MID_A
+			one_way_cells.append(Vector2i(x, y))
+			one_way_atlas.append(tile)
+
+	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
+	for x: int in range(-161, 159):
+		var top_tile: Vector2i
+		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
+			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
+		else:
+			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A
+		add_solid.call(Vector2i(x, 0), top_tile)
+		add_solid.call(Vector2i(x, 1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+
+	# Hard outer cavern walls (-5152 at tile -161 and +5056 at tile 158).
+	for y: int in range(-15, 2):
+		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
+		add_solid.call(Vector2i(-161, y), wt)
+		add_solid.call(Vector2i(158, y), wt)
+
+	# === WEST WING: WEST ROOSTING VAULTS (x = -5120..-448) ===
+	# 1. Echoing Threshold (-1600..-448):
+	for x: int in range(-25, -20):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(-40, -29, -4)
+
+	# 2. Stalactite Gallery (-3072..-1600):
+	add_solid.call(Vector2i(-60, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-68, -60):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(-84, -66, -7)
+
+	# 3. Cartographer's Perch — Safe Field Alcove (-3648..-3072):
+	for x: int in range(-102, -100):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-104, -102):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	for x: int in range(-113, -104):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A)
+	for x: int in range(-115, -113):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	# 4. Guano Roost Abyss & Dead-End Vault (-5120..-3648):
+	add_one_way_span.call(-148, -140, -6)
+	add_one_way_span.call(-159, -150, -8)
+	for x: int in range(-153, -151):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(-160, -153):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_OUTCROP_SLAB)
+
+	# === EAST WING: EAST SHALE FISSURES (x = 0..5056) ===
+	# 1. Shale Shelf Approach (0..1536):
+	add_one_way_span.call(8, 11, -2)
+	add_one_way_span.call(12, 24, -5)
+	add_solid.call(Vector2i(24, -1), TILE_OUTCROP_SLAB)
+	add_solid.call(Vector2i(32, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(25, 32):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	add_one_way_span.call(33, 37, -5)
+
+	# 2. Stretcher Refuge — Safe Field Alcove (1536..2176):
+	for x: int in range(50, 52):
+		add_solid.call(Vector2i(x, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(52, 54):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+	for x: int in range(54, 63):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_BEDROCK_B if (x % 2 == 0) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -3), TILE_WILD_TOP_B if (x % 3 == 1) else TILE_WILD_TOP_A)
+	for x: int in range(63, 65):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	# 3. Echoing Fissures & Rope-Bridge Crossing (2176..3840):
+	add_one_way_span.call(68, 86, -7)
+	add_one_way_span.call(88, 106, -7)
+	add_one_way_span.call(91, 97, -9)
+	for x: int in range(84, 90):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	# 4. Whispering Chasm & Floor 4 Ascent Dais (3840..5056):
+	add_one_way_span.call(115, 124, -5)
+	add_solid.call(Vector2i(144, -1), TILE_OUTCROP_SLAB)
+	add_solid.call(Vector2i(152, -1), TILE_OUTCROP_SLAB)
+	for x: int in range(145, 152):
+		add_solid.call(Vector2i(x, -1), TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
+		add_solid.call(Vector2i(x, -2), TILE_OUTCROP_SLAB)
+
+	return {
+		"solid_cells": solid_cells,
+		"solid_atlas": solid_atlas,
+		"one_way_cells": one_way_cells,
+		"one_way_atlas": one_way_atlas,
+	}
+
+
 func _populate_layout(force: bool) -> void:
 	if _solid_layer == null or _one_way_layer == null:
 		return
@@ -64,119 +191,15 @@ func _populate_layout(force: bool) -> void:
 	if _backdrop_layer != null:
 		_backdrop_layer.clear()
 
-	# Ground floor spanning West Wing (-161..-15), Central Safe Hub (-14..-1), and East Wing (0..158).
-	for x: int in range(-161, 159):
-		var top_tile: Vector2i
-		if x >= HUB_MIN_TILE_X and x < HUB_MAX_TILE_X:
-			top_tile = TILE_HUB_TOP_B if (posmod(x, 3) == 1) else TILE_HUB_TOP_A
-		else:
-			top_tile = TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A
-		_solid_layer.set_cell(Vector2i(x, 0), SOURCE_ID, top_tile)
-		_solid_layer.set_cell(Vector2i(x, 1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-
-	# Hard outer cavern walls (-5152 at tile -161 and +5056 at tile 158).
-	for y: int in range(-15, 2):
-		var wt: Vector2i = TILE_BEDROCK_A if y == 1 else TILE_WALL_PILLAR
-		_solid_layer.set_cell(Vector2i(-161, y), SOURCE_ID, wt)
-		_solid_layer.set_cell(Vector2i(158, y), SOURCE_ID, wt)
-
-	# === WEST WING: WEST ROOSTING VAULTS (x = -5120..-448) ===
-	# 1. Echoing Threshold (-1600..-448):
-	# Solid limestone outcrop (-800..-672, top y = -64 -> f2_iron_w1 at -736, -64).
-	for x: int in range(-25, -20):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Rope-bridge perch (-1280..-928, one-way y = -4, top -128).
-	_fill_one_way_span(-40, -29, -4)
-
-	# 2. Stalactite Gallery (-3072..-1600):
-	# Step-stone (-1952..-1920, top y = -32) & solid stratified shelf (-2176..-1952, top y = -64 -> f2_iron_w2 & f2_surveyor_elevation).
-	_solid_layer.set_cell(Vector2i(-60, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-68, -60):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Upper Roost Rope-Bridge (-2688..-2112, one-way y = -7, top -224 -> LadderWestRoost at -2304 tops out here).
-	_fill_one_way_span(-84, -66, -7)
-
-	# 3. Cartographer's Perch — Safe Field Alcove (-3648..-3072):
-	# East step (-3264..-3200, y = -32), mid step (-3328..-3264, y = -64), main terrace (-3616..-3328, y = -96 -> Orla & f2_iron_w3), west step (-3680..-3616, y = -64).
-	for x: int in range(-102, -100):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-104, -102):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-113, -104):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_WILD_TOP_B if (posmod(x, 3) == 1) else TILE_WILD_TOP_A)
-	for x: int in range(-115, -113):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 4. Guano Roost Abyss & Dead-End Vault (-5120..-3648):
-	# Timber Trestle (-4736..-4480, one-way y = -6, top -192 -> LadderWestVault at -4544 tops out here).
-	# Guardrail: Extended west edge to -4736 so diagonal jump to High Guano Vault Loft (-4800, -256) is exact 64px horiz + 64px vert!
-	_fill_one_way_span(-148, -140, -6)
-	# High Guano Vault Loft (-5088..-4800, one-way y = -8, top -256 -> Cache #1 f2_cache_roost_vault, zero solid ceiling lips).
-	_fill_one_way_span(-159, -150, -8)
-	# Solid western bedrock ledge below (-5120..-4896, top y = -96 -> f2_guano_overlook & f2_iron_w4; step at -4896..-4832, y = -32).
-	for x: int in range(-153, -151):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(-160, -153):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (posmod(x, 2) == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (posmod(x, 2) == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# === EAST WING: EAST SHALE FISSURES (x = 0..5056) ===
-	# 1. Shale Shelf Approach (0..1536):
-	# Stepping ledge (256..352, one-way y = -2, top -64) -> Timber Catwalk (384..768, one-way y = -5, top -160).
-	_fill_one_way_span(8, 11, -2)
-	_fill_one_way_span(12, 24, -5)
-	# Solid shale outcrop (800..992, top y = -64 -> f2_iron_e1 at 896, -64; steps at 24 & 32).
-	_solid_layer.set_cell(Vector2i(24, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	_solid_layer.set_cell(Vector2i(32, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(25, 32):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	# Mid-east approach ledge (1056..1184, one-way y = -5, top -160 -> LadderEastShale at 1120 tops out here).
-	_fill_one_way_span(33, 37, -5)
-
-	# 2. Stretcher Refuge — Safe Field Alcove (1536..2176):
-	# West steps (50..51 y=-32, 52..53 y=-64), main refuge (54..62 -> 1728..1984, top y = -96 -> Scout Taren & Stretcher), east step (63..64 y=-64).
-	for x: int in range(50, 52):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(52, 54):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(54, 63):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 0) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -3), SOURCE_ID, TILE_WILD_TOP_B if (x % 3 == 1) else TILE_WILD_TOP_A)
-	for x: int in range(63, 65):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 3. Echoing Fissures & Rope-Bridge Crossing (2176..3840):
-	# Rope-Bridge West (2176..2752, one-way y = -7, top -224 -> LadderFissureWest at 2240 tops out here).
-	_fill_one_way_span(68, 86, -7)
-	# Rope-Bridge East (2816..3392, one-way y = -7, top -224 -> 64px jump from West bridge; LadderFissureEast at 3360 tops out here).
-	_fill_one_way_span(88, 106, -7)
-	# High Fissure Crown Loft (2912..3104, one-way y = -9, top -288 -> unobstructed 64px jump up to Cache #2 f2_cache_fissure_crown).
-	_fill_one_way_span(91, 97, -9)
-	# Solid shale spur beneath bridge gap (2688..2848, top y = -64 -> f2_iron_e2 at 2768, -64).
-	for x: int in range(84, 90):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_A if (x % 2 == 0) else TILE_BEDROCK_B)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
-
-	# 4. Whispering Chasm & Floor 4 Ascent Dais (3840..5056):
-	# High chasm overlook ledge (3680..3968, one-way y = -5, top -160).
-	_fill_one_way_span(115, 124, -5)
-	# Solid Whispering Ascent Bluff (4640..4832, top y = -64 -> f2_iron_e3 & f2_whispering_fissure; steps at 144 & 152).
-	_solid_layer.set_cell(Vector2i(144, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	_solid_layer.set_cell(Vector2i(152, -1), SOURCE_ID, TILE_OUTCROP_SLAB)
-	for x: int in range(145, 152):
-		_solid_layer.set_cell(Vector2i(x, -1), SOURCE_ID, TILE_BEDROCK_B if (x % 2 == 1) else TILE_BEDROCK_A)
-		_solid_layer.set_cell(Vector2i(x, -2), SOURCE_ID, TILE_OUTCROP_SLAB)
+	var layout: Dictionary = build_layout_cells()
+	var s_cells: Array[Vector2i] = layout["solid_cells"] as Array[Vector2i]
+	var s_atlas: Array[Vector2i] = layout["solid_atlas"] as Array[Vector2i]
+	for i: int in range(s_cells.size()):
+		_solid_layer.set_cell(s_cells[i], SOURCE_ID, s_atlas[i])
+	var o_cells: Array[Vector2i] = layout["one_way_cells"] as Array[Vector2i]
+	var o_atlas: Array[Vector2i] = layout["one_way_atlas"] as Array[Vector2i]
+	for i: int in range(o_cells.size()):
+		_one_way_layer.set_cell(o_cells[i], SOURCE_ID, o_atlas[i])
 
 	# Decorative recessed limestone stonework behind Arrival Camp + twin carved archways at x = -448 (-14) and x = 0.
 	if _backdrop_layer != null:
